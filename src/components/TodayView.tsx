@@ -7,8 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Copy,
   FileBarChart2,
@@ -41,18 +39,17 @@ import type {
 import { generateId } from '../services/storage';
 import { deduplicateDeliverablesList } from '../services/calendarTwoWaySync';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
+import { CalendarWorkspace } from './CalendarWorkspace';
 import {
   addDaysToDateKey,
   buildDeliverableIcs,
   downloadIcsFile,
   formatVnDateTime,
   formatVnDayMonth,
-  formatVnTimeHm,
   getDeadlineUrgency,
   getMultiStageReminder,
   getVietnamYearProgress,
   isDeliverableDone,
-  parseDateKeyToUtcNoon,
   resolveDeliverableItemType,
   resolveDeliverableQuadrant,
   toVnDateKey,
@@ -97,41 +94,39 @@ interface TodayViewProps {
   onOpenCalendarSync?: () => void;
 }
 
-const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-
 const COLOR_TAG_META: Record<
   DeliverableColorTag,
   { barHex: string; bgClass: string; textClass: string; label: string }
 > = {
-  ink: {
-    barHex: '#1E3A5F',
-    bgClass: 'bg-[#EEF2F6]',
-    textClass: 'text-[#1E3A5F]',
-    label: 'Xanh mực',
+  crimson: {
+    barHex: '#DC2626',
+    bgClass: 'bg-[#FEF2F2]',
+    textClass: 'text-[#991B1B]',
+    label: 'Đỏ trầm (Gấp / Thi cử)',
   },
   amber: {
-    barHex: '#B45309',
-    bgClass: 'bg-[#FEF7EC]',
+    barHex: '#D97706',
+    bgClass: 'bg-[#FFFBEB]',
     textClass: 'text-[#92400E]',
-    label: 'Hổ phách',
-  },
-  crimson: {
-    barHex: '#B91C1C',
-    bgClass: 'bg-[#FDF2F2]',
-    textClass: 'text-[#991B1B]',
-    label: 'Đỏ trầm',
+    label: 'Vàng hổ phách (Deadline)',
   },
   forest: {
-    barHex: '#1B4332',
-    bgClass: 'bg-[#EEF5F0]',
-    textClass: 'text-[#1B4332]',
-    label: 'Xanh rừng',
+    barHex: '#059669',
+    bgClass: 'bg-[#ECFDF5]',
+    textClass: 'text-[#065F46]',
+    label: 'Xanh lá rừng (Dự án / Sự kiện)',
   },
   slate: {
-    barHex: '#57534E',
-    bgClass: 'bg-[#F3F2EE]',
-    textClass: 'text-[#44403C]',
-    label: 'Xám đá',
+    barHex: '#2563EB',
+    bgClass: 'bg-[#EFF6FF]',
+    textClass: 'text-[#1E40AF]',
+    label: 'Xanh lam dịu (Họp / Học tập)',
+  },
+  ink: {
+    barHex: '#18181B',
+    bgClass: 'bg-[#F4F4F5]',
+    textClass: 'text-[#18181B]',
+    label: 'Xám mực (Cá nhân)',
   },
 };
 
@@ -176,22 +171,6 @@ const QUADRANT_CONFIG: Array<{
     icon: 'align',
   },
 ];
-
-function getMondayOfDateKey(dateKey: string): string {
-  const utc = parseDateKeyToUtcNoon(dateKey);
-  const dow = utc.getUTCDay(); // 0=Sun..6=Sat
-  const deltaToMonday = dow === 0 ? -6 : 1 - dow;
-  return addDaysToDateKey(dateKey, deltaToMonday);
-}
-
-function getEffectiveColorTag(del: Deliverable): DeliverableColorTag {
-  if (del.color_tag && COLOR_TAG_META[del.color_tag]) return del.color_tag;
-  const quad = resolveDeliverableQuadrant(del);
-  if (quad === 'urgent_important') return 'crimson';
-  if (quad === 'important') return 'ink';
-  if (quad === 'urgent') return 'amber';
-  return 'slate';
-}
 
 function buildPoliteReminderMessage(params: {
   deliverable: Deliverable;
@@ -266,17 +245,15 @@ export function TodayView({
   // === 100% React Hooks declared unconditionally at top ===
   const { flags } = useFeatureFlags();
   const [omniInput, setOmniInput] = useState('');
-  const [weekOffset, setWeekOffset] = useState(0);
   const [quickAddQuadrant, setQuickAddQuadrant] = useState<EisenhowerQuadrant | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickSpaceId, setQuickSpaceId] = useState<string>('');
   const [quickDueDate, setQuickDueDate] = useState<string>('');
-  const [quickColorTag, setQuickColorTag] = useState<DeliverableColorTag>('ink');
+  const [quickColorTag, setQuickColorTag] = useState<DeliverableColorTag>('amber');
 
   const [showWaitingFor, setShowWaitingFor] = useState(true);
   const [showCompletedInMatrix, setShowCompletedInMatrix] = useState(false);
   const [includeEventsInMatrix, setIncludeEventsInMatrix] = useState(false);
-  const [calendarTypeFilter, setCalendarTypeFilter] = useState<'all' | 'deadline' | 'event'>('all');
   const [showDeskSummary, setShowDeskSummary] = useState(false);
 
   const [activeReminderId, setActiveReminderId] = useState<string | null>(null);
@@ -338,146 +315,6 @@ export function TodayView({
     if (typeof navigator === 'undefined') return true;
     return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
   }, []);
-
-  // Khối B: 2-Week Calendar Grid starting on Monday of current week + weekOffset
-  const calendarWindow = useMemo(() => {
-    const baseMonday = getMondayOfDateKey(yearProgress.todayKey);
-    const startKey = addDaysToDateKey(baseMonday, weekOffset * 7);
-    const days: Array<{
-      dateKey: string;
-      dayNum: number;
-      monthNum: number;
-      isToday: boolean;
-      isWeekend: boolean;
-      weekIndex: number;
-      colIndex: number;
-    }> = [];
-
-    for (let i = 0; i < 14; i++) {
-      const dateKey = addDaysToDateKey(startKey, i);
-      const [, m, d] = dateKey.split('-').map(Number);
-      days.push({
-        dateKey,
-        dayNum: d,
-        monthNum: m,
-        isToday: dateKey === yearProgress.todayKey,
-        isWeekend: i % 7 >= 5,
-        weekIndex: Math.floor(i / 7),
-        colIndex: i % 7,
-      });
-    }
-
-    const endKey = days[13].dateKey;
-    const rangeLabel = `${formatVnDayMonth(startKey)} – ${formatVnDayMonth(endKey)}`;
-
-    return {
-      startKey,
-      endKey,
-      rangeLabel,
-      days,
-      weeks: [days.slice(0, 7), days.slice(7, 14)],
-    };
-  }, [yearProgress.todayKey, weekOffset]);
-
-  // Compute multi-day spanning bars + single-day items + deadline congestion radar
-  const calendarData = useMemo(() => {
-    const { startKey, endKey, weeks } = calendarWindow;
-
-    type MultiDaySegment = {
-      deliverable: Deliverable;
-      startCol: number;
-      spanCols: number;
-      continuesLeft: boolean;
-      continuesRight: boolean;
-      colorTag: DeliverableColorTag;
-    };
-
-    const weekSpanningBars: [MultiDaySegment[], MultiDaySegment[]] = [[], []];
-    const singleDayMap = new Map<string, Deliverable[]>();
-    const dueCountByDay = new Map<string, number>();
-    const inWindowIds = new Set<string>();
-    let deadlineCountInWindow = 0;
-    let eventCountInWindow = 0;
-
-    const sorted = [...uniqueDeliverables].sort(
-      (a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime()
-    );
-
-    for (const del of sorted) {
-      const dueKey = toVnDateKey(del.due_at);
-      if (!dueKey) continue;
-      const startKeyDel = del.start_at ? toVnDateKey(del.start_at) : '';
-      const hasValidRange = Boolean(startKeyDel && startKeyDel < dueKey);
-      const effectiveStart = hasValidRange ? startKeyDel : dueKey;
-
-      // Check overlap with 2-week window
-      if (dueKey < startKey || effectiveStart > endKey) continue;
-      inWindowIds.add(del.id);
-
-      const itemType = resolveDeliverableItemType(del);
-      if (itemType === 'event') {
-        eventCountInWindow += 1;
-      } else {
-        deadlineCountInWindow += 1;
-      }
-
-      // Count ONLY open deadlines landing on each due day for congestion radar
-      if (
-        itemType === 'deadline' &&
-        !isDeliverableDone(del.pipeline_stage) &&
-        dueKey >= startKey &&
-        dueKey <= endKey
-      ) {
-        dueCountByDay.set(dueKey, (dueCountByDay.get(dueKey) || 0) + 1);
-      }
-
-      // Apply user calendar filter for visible bars/cells
-      if (calendarTypeFilter !== 'all' && itemType !== calendarTypeFilter) {
-        continue;
-      }
-
-      if (hasValidRange) {
-        weeks.forEach((weekDays, wIdx) => {
-          const wStart = weekDays[0].dateKey;
-          const wEnd = weekDays[6].dateKey;
-          if (dueKey < wStart || effectiveStart > wEnd) return;
-
-          const clampedStart = effectiveStart < wStart ? wStart : effectiveStart;
-          const clampedEnd = dueKey > wEnd ? wEnd : dueKey;
-          const startCol = weekDays.findIndex((d) => d.dateKey === clampedStart);
-          const endCol = weekDays.findIndex((d) => d.dateKey === clampedEnd);
-          if (startCol === -1 || endCol === -1) return;
-
-          weekSpanningBars[wIdx].push({
-            deliverable: del,
-            startCol,
-            spanCols: endCol - startCol + 1,
-            continuesLeft: effectiveStart < wStart,
-            continuesRight: dueKey > wEnd,
-            colorTag: getEffectiveColorTag(del),
-          });
-        });
-      } else {
-        const list = singleDayMap.get(dueKey) || [];
-        list.push(del);
-        singleDayMap.set(dueKey, list);
-      }
-    }
-
-    const congestedDays = Array.from(dueCountByDay.entries())
-      .filter(([, count]) => count >= 3)
-      .sort((a, b) => a[0].localeCompare(b[0]));
-
-    return {
-      weekSpanningBars,
-      singleDayMap,
-      dueCountByDay,
-      totalInWindow: inWindowIds.size,
-      deadlineCountInWindow,
-      eventCountInWindow,
-      congestedDays,
-    };
-  }, [calendarWindow, uniqueDeliverables, calendarTypeFilter]);
 
   // Khối C: Eisenhower 4-Quadrant buckets (default: Deadline only; optional includeEventsInMatrix)
   const eisenhowerBuckets = useMemo(() => {
@@ -1029,7 +866,7 @@ export function TodayView({
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-10 space-y-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10">
       {/* Editorial Hero Header: Bold × Light + Minimal * Pills */}
       <div className="space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
@@ -1200,314 +1037,21 @@ export function TodayView({
       </section>
       )}
 
-      {/* KHỐI B — LỊCH 2 TUẦN & RADAR TRÙNG DEADLINE (2-Week Calendar Grid) */}
+      {/* KHỐI B — HỆ THỐNG LỊCH (CALENDAR WORKSPACE: 2 TUẦN · THÁNG · TUẦN GIỜ) */}
       {flags.homeTwoWeekCalendar && (
-      <section className="bg-white border border-[#E4E4E7] rounded-xl p-6 space-y-4">
-        {/* Calendar Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-sm font-bold text-[#111111] tracking-tight">
-              Lịch 2 tuần
-            </h2>
-            <span className="text-xs font-mono tabular-nums text-[#71717A]">
-              {calendarWindow.rangeLabel}
-            </span>
-            <div className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9]">
-              <button
-                type="button"
-                onClick={() => setWeekOffset((w) => w - 1)}
-                aria-label="Tuần trước"
-                className="p-1 text-[#71717A] hover:text-[#111111] hover:bg-[#EFEFEF] transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setWeekOffset(0)}
-                className="px-2.5 py-0.5 text-[11px] font-medium text-[#111111] hover:bg-[#EFEFEF] border-x border-[#E4E4E7] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Hôm nay
-              </button>
-              <button
-                type="button"
-                onClick={() => setWeekOffset((w) => w + 1)}
-                aria-label="Tuần sau"
-                className="p-1 text-[#71717A] hover:text-[#111111] hover:bg-[#EFEFEF] transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-              </button>
-            </div>
-
-            {/* Segmented Filter: Tất cả | Deadline | Sự kiện */}
-            <div
-              role="group"
-              aria-label="Lọc loại mục trên lịch 2 tuần"
-              className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9] p-0.5"
-            >
-              {(
-                [
-                  { key: 'all', label: 'Tất cả' },
-                  { key: 'deadline', label: 'Deadline' },
-                  { key: 'event', label: 'Sự kiện' },
-                ] as const
-              ).map((opt) => {
-                const active = calendarTypeFilter === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setCalendarTypeFilter(opt.key)}
-                    className={`px-2.5 py-0.5 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-[#111111] text-[#FFFFFF]'
-                        : 'text-[#71717A] hover:text-[#111111]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            {calendarData.congestedDays.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onSelectCalendarDate(calendarData.congestedDays[0][0])}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[#B91C1C] bg-[#FFFFFF] border border-[#B91C1C]/40 rounded cursor-pointer whitespace-nowrap"
-              >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
-                Cảnh báo dồn lịch ({formatVnDayMonth(calendarData.congestedDays[0][0])}:{' '}
-                <span className="font-mono tabular-nums">
-                  {calendarData.congestedDays[0][1]}
-                </span>{' '}
-                hạn)
-              </button>
-            )}
-            <span className="font-mono tabular-nums text-[11px] text-[#52525B] bg-[#F9F9F9] border border-[#E4E4E7] px-2.5 py-1 rounded">
-              <strong className="font-semibold text-[#111111]">
-                {calendarData.deadlineCountInWindow}
-              </strong>{' '}
-              hạn ·{' '}
-              <strong className="font-semibold text-[#111111]">
-                {calendarData.eventCountInWindow}
-              </strong>{' '}
-              sự kiện
-            </span>
-          </div>
-        </div>
-
-        {/* 7-Column Weekday Header + 2-Week Rows */}
-        <div className="overflow-x-auto">
-          <div className="min-w-[640px] border border-[#E2DFD7] rounded overflow-hidden">
-            {/* Weekday Labels */}
-            <div className="grid grid-cols-7 bg-[#F7F6F2] border-b border-[#E2DFD7]">
-              {WEEKDAY_LABELS.map((label, idx) => (
-                <div
-                  key={label}
-                  className={`px-2.5 py-1.5 text-[11px] font-mono font-semibold text-center ${
-                    idx >= 5 ? 'text-[#8A857C]' : 'text-[#57534E]'
-                  } ${idx > 0 ? 'border-l border-[#E2DFD7]' : ''}`}
-                >
-                  {label}
-                </div>
-              ))}
-            </div>
-
-            {/* 2 Week Rows */}
-            {calendarWindow.weeks.map((weekDays, wIdx) => {
-              const spanningBars = calendarData.weekSpanningBars[wIdx];
-              return (
-                <div
-                  key={weekDays[0].dateKey}
-                  className={wIdx > 0 ? 'border-t border-[#E2DFD7]' : ''}
-                >
-                  {/* Multi-day Spanning Bars Track (when deliverables have start_at < due_at) */}
-                  {spanningBars.length > 0 && (
-                    <div className="bg-[#F9F9F9] border-b border-[#E4E4E7] px-0 py-1.5 space-y-1">
-                      {spanningBars.map((seg) => {
-                        const sp = spaceMap.get(seg.deliverable.space_id);
-                        const done = isDeliverableDone(seg.deliverable.pipeline_stage);
-                        const itemType = resolveDeliverableItemType(seg.deliverable);
-                        const isEvent = itemType === 'event';
-                        const dueKeySeg = toVnDateKey(seg.deliverable.due_at);
-                        const isOverdueDeadline =
-                          !isEvent && !done && Boolean(dueKeySeg && dueKeySeg < yearProgress.todayKey);
-                        const shouldBlur =
-                          privacyMode &&
-                          (seg.deliverable.is_sensitive || sp?.is_sensitive || isWork);
-                        const isSelected = selectedDeliverableId === seg.deliverable.id;
-
-                        return (
-                          <div key={`${wIdx}-${seg.deliverable.id}`} className="grid grid-cols-7 px-1">
-                            <button
-                              type="button"
-                              onClick={() => onSelectDeliverable(seg.deliverable.id)}
-                              style={{
-                                gridColumn: `${seg.startCol + 1} / span ${seg.spanCols}`,
-                              }}
-                              title={`${isEvent ? 'Sự kiện' : 'Deadline'} · ${sp?.code || ''} · ${seg.deliverable.title}`}
-                              className={`flex items-center gap-1.5 text-left px-2 py-0.5 text-[11px] truncate border transition-colors cursor-pointer ${
-                                isEvent
-                                  ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#3F3F46] font-normal hover:border-[#A1A1AA]'
-                                  : `bg-[#FFFFFF] border-[#E4E4E7] border-l-[3px] ${
-                                      isOverdueDeadline ? 'border-l-[#B91C1C]' : 'border-l-[#111111]'
-                                    } text-[#111111] font-medium hover:border-[#111111]`
-                              } ${
-                                seg.continuesLeft ? 'rounded-l-none' : 'rounded-l-[3px]'
-                              } ${seg.continuesRight ? 'rounded-r-none' : 'rounded-r-[3px]'} ${
-                                isSelected ? 'ring-1 ring-[#111111]' : ''
-                              } ${done ? 'opacity-55 line-through' : ''} ${
-                                shouldBlur ? 'privacy-blur' : ''
-                              }`}
-                            >
-                              {isEvent && (
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full border border-[#71717A] shrink-0"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span className="font-mono text-[10px] text-[#71717A] shrink-0">
-                                {sp?.code || (isEvent ? 'CAL' : 'TASK')}
-                              </span>
-                              <span className="truncate">{seg.deliverable.title}</span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* 7 Day Cells */}
-                  <div className="grid grid-cols-7">
-                    {weekDays.map((day, colIdx) => {
-                      const dayItems = calendarData.singleDayMap.get(day.dateKey) || [];
-                      const openDueHere = calendarData.dueCountByDay.get(day.dateKey) || 0;
-                      const isCongested = openDueHere >= 3;
-                      const isSelectedDay = selectedCalendarDate === day.dateKey;
-                      const visibleItems = dayItems.slice(0, 2);
-                      const overflowCount = Math.max(0, dayItems.length - 2);
-
-                      return (
-                        <div
-                          key={day.dateKey}
-                          onClick={() => onSelectCalendarDate(day.dateKey)}
-                          className={`min-h-[96px] p-2 flex flex-col justify-between transition-colors cursor-pointer ${
-                            colIdx > 0 ? 'border-l border-[#E2DFD7]' : ''
-                          } ${
-                            isSelectedDay
-                              ? 'bg-[#F0EEE8]'
-                              : day.isWeekend
-                                ? 'bg-[#FAF9F6] hover:bg-[#F5F3EE]'
-                                : 'bg-white hover:bg-[#FAF9F6]'
-                          }`}
-                        >
-                          <div className="space-y-1.5">
-                            {/* Day Number Row */}
-                            <div className="flex items-center justify-between gap-1">
-                              <span
-                                className={`inline-flex items-center justify-center font-mono tabular-nums text-[11px] leading-none ${
-                                  day.isToday
-                                    ? 'bg-[#18181B] text-white font-semibold px-1.5 py-1 rounded-[3px]'
-                                    : 'text-[#57534E] font-medium'
-                                }`}
-                              >
-                                {day.dayNum === 1 || (wIdx === 0 && colIdx === 0)
-                                  ? `${day.dayNum}/${day.monthNum}`
-                                  : day.dayNum}
-                              </span>
-
-                              {isCongested && (
-                                <span
-                                  title={`Ngày có ${openDueHere} hạn nộp`}
-                                  className="text-[10px] font-mono tabular-nums font-semibold text-[#B42318]"
-                                >
-                                  {openDueHere} hạn
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Single-Day Task / Event Bars (Max 2 visible + "+N") */}
-                            <div className="space-y-1">
-                              {visibleItems.map((del) => {
-                                const sp = spaceMap.get(del.space_id);
-                                const done = isDeliverableDone(del.pipeline_stage);
-                                const itemType = resolveDeliverableItemType(del);
-                                const isEvent = itemType === 'event';
-                                const dueKeyDel = toVnDateKey(del.due_at);
-                                const isOverdueDeadline =
-                                  !isEvent &&
-                                  !done &&
-                                  Boolean(dueKeyDel && dueKeyDel < yearProgress.todayKey);
-                                const eventTimeHm = isEvent
-                                  ? formatVnTimeHm(del.start_at || del.due_at)
-                                  : '';
-                                const shouldBlur =
-                                  privacyMode && (del.is_sensitive || sp?.is_sensitive || isWork);
-                                const isSel = selectedDeliverableId === del.id;
-
-                                return (
-                                  <button
-                                    key={del.id}
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onSelectDeliverable(del.id);
-                                    }}
-                                    title={`${isEvent ? 'Sự kiện' : 'Deadline'}${eventTimeHm ? ` (${eventTimeHm})` : ''} · ${sp?.code || ''} · ${del.title}`}
-                                    className={`w-full flex items-center gap-1 text-left px-1.5 py-0.5 text-[11px] leading-tight rounded-[2px] border transition-colors cursor-pointer ${
-                                      isEvent
-                                        ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#3F3F46] font-normal hover:border-[#A1A1AA]'
-                                        : `bg-[#FFFFFF] border-[#E4E4E7] border-l-[3px] ${
-                                            isOverdueDeadline
-                                              ? 'border-l-[#B91C1C]'
-                                              : 'border-l-[#111111]'
-                                          } text-[#111111] font-medium hover:border-[#111111]`
-                                    } ${isSel ? 'ring-1 ring-[#111111]' : ''} ${
-                                      done ? 'opacity-55 line-through' : ''
-                                    } ${shouldBlur ? 'privacy-blur' : ''}`}
-                                  >
-                                    {isEvent &&
-                                      (eventTimeHm ? (
-                                        <span className="font-mono text-[10px] tabular-nums text-[#71717A] shrink-0">
-                                          {eventTimeHm}
-                                        </span>
-                                      ) : (
-                                        <span
-                                          className="w-1.5 h-1.5 rounded-full border border-[#71717A] shrink-0"
-                                          aria-hidden="true"
-                                        />
-                                      ))}
-                                    <span className="truncate">{del.title}</span>
-                                  </button>
-                                );
-                              })}
-
-                              {overflowCount > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onSelectCalendarDate(day.dateKey);
-                                  }}
-                                  className="w-full text-left px-1 text-[10px] font-mono tabular-nums font-semibold text-[#57534E] hover:text-[#18181B] cursor-pointer"
-                                >
-                                  +{overflowCount} việc khác
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+        <CalendarWorkspace
+          deliverables={uniqueDeliverables}
+          spaces={spaces}
+          isWork={isWork}
+          privacyMode={privacyMode}
+          todayKey={yearProgress.todayKey}
+          selectedCalendarDate={selectedCalendarDate}
+          selectedDeliverableId={selectedDeliverableId}
+          onSelectCalendarDate={onSelectCalendarDate}
+          onSelectDeliverable={onSelectDeliverable}
+          onCreateDeliverable={onCreateDeliverable}
+          onUpdateDeliverable={onUpdateDeliverable}
+        />
       )}
 
       {/* KHỐI C — MA TRẬN EISENHOWER 4 Ô (2×2 Grid) */}

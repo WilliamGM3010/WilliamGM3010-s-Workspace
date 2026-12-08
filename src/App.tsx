@@ -1286,6 +1286,20 @@ export default function App() {
     scheduleDeliverableCalendarPush(del);
   };
 
+  const handleDeleteDeliverable = (delId: string) => {
+    const targetDel = dbRef.current.deliverables.find((d) => d.id === delId);
+    setDb((prev) => ({
+      ...prev,
+      deliverables: prev.deliverables.filter((d) => d.id !== delId),
+    }));
+    setSelectedDeliverableId((prev) => (prev === delId ? null : prev));
+    void syncDeleteDeliverable(delId);
+    scheduleDeliverableCalendarDelete(targetDel);
+    if (targetDel) {
+      showToast(`Đã xóa "${targetDel.title}".`);
+    }
+  };
+
   const handleCreateSopTemplate = (tpl: SopTemplate) => {
     setDb((prev) => ({
       ...prev,
@@ -2267,15 +2281,7 @@ export default function App() {
             }}
             onAddDeliverable={handleCreateDeliverable}
             onUpdateDeliverable={handleUpdateDeliverable}
-            onDeleteDeliverable={(delId) => {
-              const targetDel = dbRef.current.deliverables.find((d) => d.id === delId);
-              setDb((prev) => ({
-                ...prev,
-                deliverables: prev.deliverables.filter((d) => d.id !== delId),
-              }));
-              void syncDeleteDeliverable(delId);
-              scheduleDeliverableCalendarDelete(targetDel);
-            }}
+            onDeleteDeliverable={handleDeleteDeliverable}
             onOpenAuditor={(delId, prefillDoc) => handleOpenAuditor(delId, prefillDoc)}
             onOpenVault={() => setActiveView('vault')}
             onShowToast={showToast}
@@ -2363,6 +2369,7 @@ export default function App() {
         onSelectDeliverable={handleSelectHomeDeliverable}
         onCreateDeliverable={handleCreateDeliverable}
         onUpdateDeliverable={handleUpdateDeliverable}
+        onDeleteDeliverable={handleDeleteDeliverable}
         onClearSelectedDoc={() => {
           setSidecarDocId(null);
           setSidecarDocPage(null);

@@ -59,6 +59,13 @@ import {
   resolveDeliverableQuadrant,
   toVnDateKey,
 } from '../utils/format';
+import {
+  CALENDAR_COLOR_ORDER,
+  EDITORIAL_CALENDAR_COLORS,
+  buildVnIsoFromDateAndTime,
+  getExactVnTimeHm,
+  resolveEditorialColorTag,
+} from '../utils/calendarColors';
 
 export type SidecarMainView =
   | 'today'
@@ -109,6 +116,7 @@ interface SmartSidecarProps {
   onSelectDeliverable: (deliverableId: string) => void;
   onCreateDeliverable: (deliverable: Deliverable) => void;
   onUpdateDeliverable: (deliverable: Deliverable) => void;
+  onDeleteDeliverable?: (deliverableId: string) => void;
   onClearSelectedDoc: () => void;
   onDeleteDocument: (docId: string) => void;
   onSendDocToAuditor: (doc: DocumentItem) => void;
@@ -156,21 +164,12 @@ const QUADRANT_CHOICES: Array<{ value: EisenhowerQuadrant; label: string }> = [
   { value: 'later', label: 'Để sau' },
 ];
 
-const COLOR_SWATCHES: Array<{ value: DeliverableColorTag; label: string; hex: string }> = [
-  { value: 'ink', label: 'Xanh mực', hex: '#1E3A5F' },
-  { value: 'crimson', label: 'Đỏ trầm', hex: '#B91C1C' },
-  { value: 'amber', label: 'Hổ phách', hex: '#B45309' },
-  { value: 'forest', label: 'Xanh rừng', hex: '#1B4332' },
-  { value: 'slate', label: 'Xám đá', hex: '#57534E' },
-];
-
-const COLOR_HEX_MAP: Record<DeliverableColorTag, string> = {
-  ink: '#1E3A5F',
-  crimson: '#B91C1C',
-  amber: '#B45309',
-  forest: '#1B4332',
-  slate: '#57534E',
-};
+const COLOR_SWATCHES: Array<{ value: DeliverableColorTag; label: string; hex: string }> =
+  CALENDAR_COLOR_ORDER.map((tag) => ({
+    value: tag,
+    label: `${EDITORIAL_CALENDAR_COLORS[tag].name} — ${EDITORIAL_CALENDAR_COLORS[tag].legendLabel}`,
+    hex: EDITORIAL_CALENDAR_COLORS[tag].accentHex,
+  }));
 
 export function SmartSidecar({
   desktopOpen,
@@ -210,6 +209,7 @@ export function SmartSidecar({
   onSelectDeliverable,
   onCreateDeliverable,
   onUpdateDeliverable,
+  onDeleteDeliverable,
   onClearSelectedDoc,
   onDeleteDocument,
   onSendDocToAuditor,
@@ -231,18 +231,22 @@ export function SmartSidecar({
   const [dayNewSpaceId, setDayNewSpaceId] = useState('');
   const [dayNewItemType, setDayNewItemType] = useState<DeliverableItemType>('deadline');
   const [dayNewQuadrant, setDayNewQuadrant] = useState<EisenhowerQuadrant>('important');
-  const [dayNewColor, setDayNewColor] = useState<DeliverableColorTag>('ink');
+  const [dayNewColor, setDayNewColor] = useState<DeliverableColorTag>('amber');
   const [dayNewStartDate, setDayNewStartDate] = useState('');
 
   // Editable state inside Selected Deliverable Inspector panel
   const [editTitle, setEditTitle] = useState('');
+  const [editNote, setEditNote] = useState('');
   const [editItemType, setEditItemType] = useState<DeliverableItemType>('deadline');
   const [editStartDate, setEditStartDate] = useState('');
+  const [editStartTime, setEditStartTime] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
+  const [editDueTime, setEditDueTime] = useState('23:59');
   const [editQuadrant, setEditQuadrant] = useState<EisenhowerQuadrant>('important');
-  const [editColor, setEditColor] = useState<DeliverableColorTag>('ink');
+  const [editColor, setEditColor] = useState<DeliverableColorTag>('amber');
   const [editStage, setEditStage] = useState<PipelineStage>('Chưa bắt đầu');
   const [savedInspectorFlag, setSavedInspectorFlag] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const isWork = workspaceType === 'work';
   const accentBg = 'bg-[#111111] hover:bg-[#27272A] text-white';
@@ -281,17 +285,23 @@ export function SmartSidecar({
   useEffect(() => {
     if (!selectedHomeDeliverable) return;
     setEditTitle(selectedHomeDeliverable.title);
+    setEditNote(selectedHomeDeliverable.note || '');
     setEditItemType(resolveDeliverableItemType(selectedHomeDeliverable));
     const dueKey = toVnDateKey(selectedHomeDeliverable.due_at);
     const startKey = selectedHomeDeliverable.start_at
       ? toVnDateKey(selectedHomeDeliverable.start_at)
       : dueKey;
     setEditStartDate(startKey);
+    setEditStartTime(
+      selectedHomeDeliverable.start_at ? getExactVnTimeHm(selectedHomeDeliverable.start_at) : ''
+    );
     setEditDueDate(dueKey);
+    setEditDueTime(getExactVnTimeHm(selectedHomeDeliverable.due_at) || '23:59');
     setEditQuadrant(resolveDeliverableQuadrant(selectedHomeDeliverable));
-    setEditColor(selectedHomeDeliverable.color_tag || (isWork ? 'forest' : 'ink'));
+    setEditColor(resolveEditorialColorTag(selectedHomeDeliverable));
     setEditStage(selectedHomeDeliverable.pipeline_stage);
     setSavedInspectorFlag(false);
+    setConfirmDeleteId(null);
   }, [selectedHomeDeliverable, isWork]);
 
   // Sync quick-add day defaults when selectedCalendarDate or spaces change
@@ -416,20 +426,29 @@ export function SmartSidecar({
     });
   };
 
+  const handleQuickSwitchColorTag = (del: Deliverable, nextColor: DeliverableColorTag) => {
+    setEditColor(nextColor);
+    onUpdateDeliverable({
+      ...del,
+      color_tag: nextColor,
+    });
+  };
+
   const handleSaveInspector = (e: FormEvent) => {
     e.preventDefault();
     if (!selectedHomeDeliverable || !editTitle.trim() || !editDueDate) return;
-    const dueIso = `${editDueDate}T23:59:00+07:00`;
-    const startIso =
-      editStartDate && editStartDate < editDueDate
-        ? `${editStartDate}T08:00:00+07:00`
-        : selectedHomeDeliverable.start_at &&
-            toVnDateKey(selectedHomeDeliverable.start_at) === editDueDate
-          ? selectedHomeDeliverable.start_at
-          : null;
+    const dueIso = buildVnIsoFromDateAndTime(editDueDate, editDueTime || '23:59');
+    let startIso: string | null = null;
+    if (editStartDate && editStartDate < editDueDate) {
+      startIso = buildVnIsoFromDateAndTime(editStartDate, editStartTime || '08:00');
+    } else if (editStartTime && /^\d{2}:\d{2}$/.test(editStartTime)) {
+      startIso = buildVnIsoFromDateAndTime(editStartDate || editDueDate, editStartTime);
+    }
+
     onUpdateDeliverable({
       ...selectedHomeDeliverable,
       title: editTitle.trim(),
+      note: editNote.trim(),
       item_type: editItemType,
       start_at: startIso,
       due_at: dueIso,
@@ -795,53 +814,117 @@ export function SmartSidecar({
               </div>
             </div>
 
+            {/* 1-Tap Instant 5 Editorial Pastel Color Dots */}
+            <div className="space-y-1.5">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+                Màu sắc phân loại (1 chạm)
+              </span>
+              <div className="flex items-center gap-2">
+                {COLOR_SWATCHES.map((sw) => {
+                  const active = editColor === sw.value;
+                  return (
+                    <button
+                      key={sw.value}
+                      type="button"
+                      title={sw.label}
+                      onClick={() => handleQuickSwitchColorTag(selectedHomeDeliverable, sw.value)}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
+                        active ? 'ring-2 ring-offset-2 ring-[#111111] scale-105' : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: sw.hex }}
+                    >
+                      {active && <Check className="w-3 h-3 text-white" strokeWidth={2.5} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
-                Tên đầu việc
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                Tên đầu việc / Sự kiện
               </label>
               <input
                 type="text"
                 required
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+                className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white focus:outline-none rounded text-[#111111]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                Ghi chú / Mô tả
+              </label>
+              <textarea
+                rows={2}
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                placeholder="Ghi chú địa điểm, link họp, yêu cầu chi tiết..."
+                className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white focus:outline-none rounded text-[#111111] resize-y"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
                   Ngày bắt đầu
                 </label>
                 <input
                   type="date"
                   value={editStartDate}
                   onChange={(e) => setEditStartDate(e.target.value)}
-                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
-                  Hạn chót (T-0)
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                  Giờ bắt đầu
+                </label>
+                <input
+                  type="time"
+                  value={editStartTime}
+                  onChange={(e) => setEditStartTime(e.target.value)}
+                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                  Ngày kết thúc / Hạn
                 </label>
                 <input
                   type="date"
                   required
                   value={editDueDate}
                   onChange={(e) => setEditDueDate(e.target.value)}
-                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                  Giờ kết thúc / Hạn
+                </label>
+                <input
+                  type="time"
+                  value={editDueTime}
+                  onChange={(e) => setEditDueTime(e.target.value)}
+                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
                 Ô Ma trận Eisenhower
               </label>
               <select
                 value={editQuadrant}
                 onChange={(e) => setEditQuadrant(e.target.value as EisenhowerQuadrant)}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+                className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
               >
                 {QUADRANT_CHOICES.map((q) => (
                   <option key={q.value} value={q.value}>
@@ -852,7 +935,7 @@ export function SmartSidecar({
             </div>
 
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
                 Tiến độ quy trình
               </label>
               <select
@@ -868,31 +951,6 @@ export function SmartSidecar({
               </select>
             </div>
 
-            <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1.5">
-                Dải màu trên Lịch 2 tuần
-              </label>
-              <div className="flex items-center gap-2">
-                {COLOR_SWATCHES.map((sw) => {
-                  const active = editColor === sw.value;
-                  return (
-                    <button
-                      key={sw.value}
-                      type="button"
-                      title={sw.label}
-                      onClick={() => setEditColor(sw.value)}
-                      className={`w-6 h-6 rounded border flex items-center justify-center cursor-pointer ${
-                        active ? 'border-[#18181B] ring-1 ring-[#18181B]' : 'border-[#E2DFD7]'
-                      }`}
-                      style={{ backgroundColor: sw.hex }}
-                    >
-                      {active && <Check className="w-3 h-3 text-white" strokeWidth={2} />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             <button
               type="submit"
               className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${accentBg}`}
@@ -903,9 +961,51 @@ export function SmartSidecar({
                   Đã lưu thay đổi
                 </>
               ) : (
-                'Lưu cập nhật đầu việc'
+                'Lưu cập nhật & đồng bộ'
               )}
             </button>
+
+            {onDeleteDeliverable && (
+              <div className="pt-2 border-t border-[#E4E4E7]">
+                {confirmDeleteId === selectedHomeDeliverable.id ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#991B1B] font-medium">
+                      Xóa hẳn (gồm Google Calendar)?
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 py-1 text-[11px] text-[#52525B] bg-white border border-[#E4E4E7] rounded cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = selectedHomeDeliverable.id;
+                          setConfirmDeleteId(null);
+                          onDeleteDeliverable(targetId);
+                          onClearSelectedDeliverable();
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded cursor-pointer"
+                      >
+                        Xác nhận xóa
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(selectedHomeDeliverable.id)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] rounded transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Xóa lịch này
+                  </button>
+                )}
+              </div>
+            )}
           </form>
 
           {/* Direct Jumps */}

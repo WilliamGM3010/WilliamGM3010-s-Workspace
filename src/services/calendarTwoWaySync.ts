@@ -10,6 +10,7 @@ import type {
   Workspace,
 } from '../types/schema';
 import { isDeliverableDone, normalizeVietnamese, toVnDateKey } from '../utils/format';
+import { classifyCalendarColorTag } from '../utils/calendarColors';
 import { readAppSettingsRow, writeAppSettingsPatch } from './appSettings';
 import { fetchDeliverablesFromSupabase, generateId, syncCreateSpace } from './storage';
 
@@ -1048,14 +1049,19 @@ export function reclassifySyncedDeliverables(deliverables: Deliverable[]): {
     const dueKey = toVnDateKey(del.due_at);
     const isMultiDay = Boolean(startKey && dueKey && startKey < dueKey);
     const nextType = classifyCalendarItemType(del.title, { isMultiDay });
+    const nextColor = classifyCalendarColorTag(del.title, {
+      itemType: nextType,
+      quadrant: del.eisenhower_quadrant,
+    });
 
     if (nextType === 'deadline') deadlineCount += 1;
     else eventCount += 1;
 
-    if (del.item_type !== nextType) {
+    if (del.item_type !== nextType || del.color_tag !== nextColor) {
       updated.push({
         ...del,
         item_type: nextType,
+        color_tag: nextColor,
       });
     }
   }
@@ -1607,6 +1613,9 @@ export async function pullFromGoogleCalendar(params: {
       const hasTimedStart = Boolean(evt.start?.dateTime && parsedStart);
       const startToSave = isMultiDay || hasTimedStart ? parsedStart : null;
       const classifiedType = classifyCalendarItemType(title, { isMultiDay });
+      const classifiedColor = classifyCalendarColorTag(title, {
+        itemType: classifiedType,
+      });
 
       const newDeliverable: Deliverable = {
         id: generateId('del'),
@@ -1622,8 +1631,8 @@ export async function pullFromGoogleCalendar(params: {
         naming_pattern: '',
         pipeline_stage: 'not_started',
         direction: 'mine',
-        eisenhower_quadrant: 'important',
-        color_tag: 'ink',
+        eisenhower_quadrant: classifiedColor === 'crimson' ? 'urgent_important' : 'important',
+        color_tag: classifiedColor,
         note: typeof evt.description === 'string' ? evt.description.trim() : '',
         proof_url: '',
         proof_note: '',
