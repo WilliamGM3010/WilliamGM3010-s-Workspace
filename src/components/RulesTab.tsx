@@ -1,0 +1,342 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Lock, Plus, Trash2 } from 'lucide-react';
+import type {
+  AtomicRule,
+  RuleCheckMode,
+  RuleScope,
+  RuleSeverity,
+  RuleVisibility,
+  Space,
+  WorkspaceType,
+} from '../types/schema';
+import { generateId } from '../services/storage';
+import { getSeverityMeta } from '../utils/format';
+
+interface RulesTabProps {
+  space: Space;
+  workspaceType: WorkspaceType;
+  rules: AtomicRule[];
+  onAddRule: (rule: AtomicRule) => void;
+  onUpdateRule: (rule: AtomicRule) => void;
+  onDeleteRule: (ruleId: string) => void;
+}
+
+export function RulesTab({
+  space,
+  workspaceType,
+  rules,
+  onAddRule,
+  onUpdateRule,
+  onDeleteRule,
+}: RulesTabProps) {
+  const [severityFilter, setSeverityFilter] = useState<'all' | RuleSeverity>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | RuleCheckMode>('all');
+  const [showForm, setShowForm] = useState(false);
+
+  const [content, setContent] = useState('');
+  const [severity, setSeverity] = useState<RuleSeverity>('forbidden');
+  const [checkMode, setCheckMode] = useState<RuleCheckMode>('auto');
+  const [activityType, setActivityType] = useState(
+    workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận'
+  );
+  const [scope, setScope] = useState<RuleScope>('space');
+  const [visibility, setVisibility] = useState<RuleVisibility>('private');
+
+  const isWork = workspaceType === 'work';
+
+  const filteredRules = useMemo(() => {
+    const weight: Record<RuleSeverity, number> = { forbidden: 0, warning: 1, tip: 2 };
+    return rules
+      .filter((r) => {
+        if (severityFilter !== 'all' && r.severity !== severityFilter) return false;
+        if (modeFilter !== 'all' && r.check_mode !== modeFilter) return false;
+        return true;
+      })
+      .sort((a, b) => weight[a.severity] - weight[b.severity]);
+  }, [rules, severityFilter, modeFilter]);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!content.trim()) return;
+    const rule: AtomicRule = {
+      id: generateId('rule'),
+      space_id: space.id,
+      stakeholder_id: space.stakeholder_id,
+      content: content.trim(),
+      activity_type: activityType,
+      note_type:
+        severity === 'forbidden'
+          ? 'Lỗi trừ điểm'
+          : severity === 'tip'
+            ? 'Mẹo thực thi'
+            : 'Bảng kiểm tra',
+      severity,
+      check_mode: checkMode,
+      scope,
+      visibility: isWork ? 'private' : visibility,
+      created_at: new Date().toISOString(),
+    };
+    onAddRule(rule);
+    setContent('');
+    setShowForm(false);
+  };
+
+  const accentBtn = isWork
+    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
+    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+
+  return (
+    <div className="space-y-5">
+      {/* Filter & Action Toolbar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Interactive Severity Filter Segmented Control */}
+          <div className="inline-flex items-center p-0.5 bg-[#EFECE6] rounded-md border border-[#E2DFD7]">
+            {(
+              [
+                ['all', 'Tất cả'],
+                ['forbidden', 'Cấm kỵ'],
+                ['warning', 'Cảnh báo'],
+                ['tip', 'Mẹo hay'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setSeverityFilter(val)}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  severityFilter === val
+                    ? 'bg-white text-[#1A1A1A]'
+                    : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Interactive Check Mode Filter */}
+          <div className="inline-flex items-center p-0.5 bg-[#EFECE6] rounded-md border border-[#E2DFD7]">
+            {(
+              [
+                ['all', 'Mọi chế độ'],
+                ['auto', 'Tự động (auto)'],
+                ['manual', 'Thủ công (manual)'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setModeFilter(val)}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  modeFilter === val
+                    ? 'bg-white text-[#1A1A1A]'
+                    : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowForm((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${accentBtn}`}
+        >
+          <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Thêm quy tắc mới
+        </button>
+      </div>
+
+      {/* Work Mode Privacy Notice */}
+      {isWork && (
+        <div className="flex items-center gap-2 text-xs text-[#1B4332] bg-[#F0FDF4]/60 border border-[#D1E7DD] rounded-md px-4 py-2.5">
+          <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+          <span>
+            My Work Mode khóa hoàn toàn tính năng chia sẻ ra cộng đồng. Mọi quy tắc và SOP dự án chỉ lưu trữ riêng tư nội bộ.
+          </span>
+        </div>
+      )}
+
+      {/* Add Rule Form */}
+      {showForm && (
+        <form
+          onSubmit={handleSubmit}
+          className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+              Nội dung quy tắc nguyên tử (Atomic Rule) *
+            </label>
+            <textarea
+              required
+              rows={2}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="VD: Mọi biểu đồ phải ghi rõ đơn vị tính trên trục tung và ghi nguồn dữ liệu ở chân biểu đồ."
+              className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Mức độ nghiêm trọng
+              </label>
+              <select
+                value={severity}
+                onChange={(e) => setSeverity(e.target.value as RuleSeverity)}
+                className="w-full px-2.5 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md"
+              >
+                <option value="forbidden">Cấm kỵ (lỗi trừ điểm)</option>
+                <option value="warning">Cảnh báo cần tối ưu</option>
+                <option value="tip">Mẹo hay thực thi</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Cơ chế kiểm thử
+              </label>
+              <select
+                value={checkMode}
+                onChange={(e) => setCheckMode(e.target.value as RuleCheckMode)}
+                className="w-full px-2.5 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md"
+              >
+                <option value="auto">Tự động trên văn bản (auto)</option>
+                <option value="manual">Kiểm tra thực tế (manual)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Loại hoạt động
+              </label>
+              <select
+                value={activityType}
+                onChange={(e) => setActivityType(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md"
+              >
+                <option value="Tiểu luận">Tiểu luận</option>
+                <option value="Thuyết trình">Thuyết trình</option>
+                <option value="NCKH">NCKH</option>
+                <option value="Báo cáo công việc">Báo cáo công việc</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Phạm vi & Quyền riêng tư
+              </label>
+              <select
+                value={isWork ? 'private' : visibility}
+                disabled={isWork}
+                onChange={(e) => setVisibility(e.target.value as RuleVisibility)}
+                className="w-full px-2.5 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md disabled:bg-[#EFECE6] disabled:text-[#5C5A54]"
+              >
+                <option value="private">Lưu trữ riêng tư</option>
+                {!isWork && <option value="anonymous">Sẵn sàng đóng góp ẩn danh (V3)</option>}
+                {!isWork && <option value="public">Sẵn sàng đóng góp định danh (V3)</option>}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-[#E2DFD7]">
+            <div className="flex items-center gap-3 text-xs text-[#5C5A54]">
+              <span>Phạm vi áp dụng:</span>
+              <select
+                value={scope}
+                onChange={(e) => setScope(e.target.value as RuleScope)}
+                className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+              >
+                <option value="space">Toàn bộ {isWork ? 'dự án' : 'môn học'}</option>
+                <option value="deliverable">Riêng bài nộp ưu tiên cao</option>
+                <option value="general">Quy tắc chung</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="px-3 py-1.5 text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className={`px-4 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+              >
+                Lưu quy tắc
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Rules List — Hairline table, zero pill enclosures */}
+      {filteredRules.length === 0 ? (
+        <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center text-sm text-[#5C5A54]">
+          Không có quy tắc nào trong bộ lọc hiện tại.
+        </div>
+      ) : (
+        <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+          {filteredRules.map((rule) => {
+            const sevMeta = getSeverityMeta(rule.severity);
+            return (
+              <div
+                key={rule.id}
+                className="px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[#F7F6F2]/60 transition-colors"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
+                    <span className={sevMeta.textClass}>{sevMeta.label}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-[#1A1A1A]">{rule.check_mode}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{rule.activity_type}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {rule.scope === 'deliverable'
+                        ? 'Ưu tiên bài nộp'
+                        : rule.scope === 'space'
+                          ? 'Cấp không gian'
+                          : 'Quy tắc chung'}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#1A1A1A] leading-relaxed">{rule.content}</p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateRule({
+                        ...rule,
+                        check_mode: rule.check_mode === 'auto' ? 'manual' : 'auto',
+                      })
+                    }
+                    className="px-2.5 py-1 text-xs font-mono text-[#5C5A54] hover:text-[#1A1A1A] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                    title="Đổi chế độ kiểm tự động / thủ công"
+                  >
+                    Đổi sang {rule.check_mode === 'auto' ? 'manual' : 'auto'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteRule(rule.id)}
+                    aria-label="Xóa quy tắc"
+                    className="p-1.5 text-[#5C5A54] hover:text-[#B42318] rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

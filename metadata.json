@@ -1,0 +1,6 @@
+{
+  "name": "Academic & Work OS",
+  "description": "Hệ điều hành Học tập, Công việc & Kiểm duyệt AI Toàn diện theo ngôn ngữ thiết kế Calm Paper Desk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

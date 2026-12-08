@@ -1,0 +1,537 @@
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Image as ImageIcon,
+  Plus,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import {
+  STUDY_PIPELINE_STAGES,
+  WORK_PIPELINE_STAGES,
+  type AtomicRule,
+  type AuditSession,
+  type Deliverable,
+  type PipelineStage,
+  type Space,
+  type WorkspaceType,
+} from '../types/schema';
+import { generateId } from '../services/storage';
+import {
+  formatVnDateTime,
+  fromDatetimeLocalValue,
+  getDeadlineUrgency,
+  isDeliverableDone,
+} from '../utils/format';
+
+interface DeliverablesTabProps {
+  space: Space;
+  workspaceType: WorkspaceType;
+  deliverables: Deliverable[];
+  rules: AtomicRule[];
+  auditSessions: AuditSession[];
+  onAddDeliverable: (d: Deliverable) => void;
+  onUpdateDeliverable: (d: Deliverable) => void;
+  onDeleteDeliverable: (id: string) => void;
+  onOpenAuditor: (deliverableId: string) => void;
+}
+
+export function DeliverablesTab({
+  space,
+  workspaceType,
+  deliverables,
+  rules,
+  auditSessions,
+  onAddDeliverable,
+  onUpdateDeliverable,
+  onDeleteDeliverable,
+  onOpenAuditor,
+}: DeliverablesTabProps) {
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingProofId, setEditingProofId] = useState<string | null>(null);
+  const [proofUrlInput, setProofUrlInput] = useState('');
+  const [proofNoteInput, setProofNoteInput] = useState('');
+
+  // New deliverable form
+  const [title, setTitle] = useState('');
+  const [dueLocal, setDueLocal] = useState(() => {
+    const d = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T23:59`;
+  });
+  const [channel, setChannel] = useState(workspaceType === 'work' ? 'Email đối tác' : 'LMS');
+  const [submissionUrl, setSubmissionUrl] = useState('');
+  const [requiredFormat, setRequiredFormat] = useState('.pdf');
+  const [namingPattern, setNamingPattern] = useState('');
+  const [direction, setDirection] = useState<'mine' | 'waiting_for'>('mine');
+
+  const isWork = workspaceType === 'work';
+  const stages: PipelineStage[] = isWork ? WORK_PIPELINE_STAGES : STUDY_PIPELINE_STAGES;
+
+  const sortedDeliverables = useMemo(() => {
+    return [...deliverables].sort(
+      (a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime()
+    );
+  }, [deliverables]);
+
+  const autoRuleCount = useMemo(
+    () => rules.filter((r) => r.check_mode === 'auto').length,
+    [rules]
+  );
+  const manualRuleCount = useMemo(
+    () => rules.filter((r) => r.check_mode === 'manual').length,
+    [rules]
+  );
+
+  const handleAdd = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const item: Deliverable = {
+      id: generateId('del'),
+      space_id: space.id,
+      title: title.trim(),
+      due_at: fromDatetimeLocalValue(dueLocal),
+      channel: channel.trim() || (isWork ? 'Email' : 'LMS'),
+      submission_url: submissionUrl.trim(),
+      required_format: requiredFormat.trim() || '.pdf',
+      naming_pattern: namingPattern.trim(),
+      pipeline_stage: stages[0],
+      direction,
+      proof_url: '',
+      proof_note: '',
+      is_sensitive: isWork,
+      created_at: new Date().toISOString(),
+    };
+    onAddDeliverable(item);
+    setTitle('');
+    setSubmissionUrl('');
+    setNamingPattern('');
+    setShowAddForm(false);
+  };
+
+  const openProofEditor = (del: Deliverable) => {
+    setEditingProofId(del.id);
+    setProofUrlInput(del.proof_url || '');
+    setProofNoteInput(del.proof_note || '');
+  };
+
+  const handleSaveProof = (del: Deliverable) => {
+    onUpdateDeliverable({
+      ...del,
+      proof_url: proofUrlInput.trim(),
+      proof_note: proofNoteInput.trim(),
+    });
+    setEditingProofId(null);
+  };
+
+  const handleProofImageUpload = (
+    e: ChangeEvent<HTMLInputElement>,
+    del: Deliverable
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (dataUrl) {
+        setProofUrlInput(dataUrl);
+        if (!proofNoteInput) {
+          setProofNoteInput(`Ảnh biên nhận: ${file.name}`);
+        }
+        onUpdateDeliverable({
+          ...del,
+          proof_url: dataUrl,
+          proof_note: proofNoteInput || `Ảnh biên nhận: ${file.name}`,
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const accentBtn = isWork
+    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
+    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="text-xs text-[#5C5A54] tabular-nums">
+          Mỗi đầu việc tự động liên kết với{' '}
+          <span className="font-medium text-[#1A1A1A]">{rules.length} quy tắc</span> của không gian{' '}
+          <span className="font-mono text-[#1A1A1A]">{space.code}</span> ({autoRuleCount} tự động ·{' '}
+          {manualRuleCount} thủ công).
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddForm((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${accentBtn}`}
+        >
+          <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Thêm đầu việc nộp bài
+        </button>
+      </div>
+
+      {/* Add Deliverable Form */}
+      {showAddForm && (
+        <form
+          onSubmit={handleAdd}
+          className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Tên đầu việc / Sản phẩm bàn giao *
+              </label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="VD: Báo cáo Tiểu luận cuối kỳ — Bản hoàn chỉnh"
+                className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Hạn chót (Asia/Ho_Chi_Minh)
+              </label>
+              <input
+                type="datetime-local"
+                value={dueLocal}
+                onChange={(e) => setDueLocal(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2DFD7] rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Kênh nộp / Bàn giao
+              </label>
+              <input
+                type="text"
+                value={channel}
+                onChange={(e) => setChannel(e.target.value)}
+                placeholder="LMS, Email, Slack..."
+                className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Định dạng tệp bắt buộc
+              </label>
+              <input
+                type="text"
+                value={requiredFormat}
+                onChange={(e) => setRequiredFormat(e.target.value)}
+                placeholder=".pdf"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2DFD7] rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Biểu thức Regex đặt tên tệp (tùy chọn)
+              </label>
+              <input
+                type="text"
+                value={namingPattern}
+                onChange={(e) => setNamingPattern(e.target.value)}
+                placeholder="VD: ^\d{8}_[A-Za-z]+_NCKH301\.pdf$"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2DFD7] rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Đường dẫn cổng nộp bài trực tiếp
+              </label>
+              <input
+                type="url"
+                value={submissionUrl}
+                onChange={(e) => setSubmissionUrl(e.target.value)}
+                placeholder="https://lms..."
+                className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                Loại theo dõi
+              </label>
+              <select
+                value={direction}
+                onChange={(e) => setDirection(e.target.value as 'mine' | 'waiting_for')}
+                className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md"
+              >
+                <option value="mine">Đầu việc cá nhân cần nộp</option>
+                <option value="waiting_for">Chờ phản hồi bên thứ ba (Waiting-For)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2DFD7]">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="px-3 py-1.5 text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className={`px-4 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+            >
+              Lưu đầu việc
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Deliverables List */}
+      {sortedDeliverables.length === 0 ? (
+        <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center text-sm text-[#5C5A54]">
+          Chưa có đầu việc nộp bài nào cho không gian này.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {sortedDeliverables.map((del) => {
+            const done = isDeliverableDone(del.pipeline_stage);
+            const urgency = getDeadlineUrgency(del.due_at, done);
+            const sessionsForDel = auditSessions
+              .filter((s) => s.deliverable_id === del.id)
+              .sort((a, b) => b.version_number - a.version_number);
+            const latestAudit = sessionsForDel[0] || null;
+            const isEditingProof = editingProofId === del.id;
+            const isDataImage = del.proof_url.startsWith('data:image/');
+
+            const urgencyClass =
+              urgency.tone === 'error'
+                ? 'text-[#B42318] font-medium'
+                : urgency.tone === 'warning'
+                  ? 'text-[#B54708] font-medium'
+                  : urgency.tone === 'pass'
+                    ? 'text-[#166534] font-medium'
+                    : 'text-[#5C5A54]';
+
+            return (
+              <div
+                key={del.id}
+                className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
+                      <span>
+                        {del.direction === 'waiting_for' ? 'Chờ phản hồi' : del.channel}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#1A1A1A]">
+                        <Clock className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                        {formatVnDateTime(del.due_at)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className={urgencyClass}>{urgency.label}</span>
+                      {latestAudit && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-[#1A1A1A]">
+                            AI Audit v{latestAudit.version_number}: {latestAudit.readiness_score}%
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <h3 className="text-base font-semibold text-[#1A1A1A]">{del.title}</h3>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5C5A54]">
+                      {del.required_format && (
+                        <span>
+                          Định dạng:{' '}
+                          <span className="font-mono text-[#1A1A1A]">{del.required_format}</span>
+                        </span>
+                      )}
+                      {del.naming_pattern && (
+                        <span>
+                          Regex tên tệp:{' '}
+                          <span className="font-mono text-[#1A1A1A]">{del.naming_pattern}</span>
+                        </span>
+                      )}
+                      {del.submission_url && (
+                        <a
+                          href={del.submission_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#1E3A5F] hover:underline"
+                        >
+                          Mở cổng nộp bài
+                          <ExternalLink className="w-3 h-3" strokeWidth={1.5} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onOpenAuditor(del.id)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${accentBtn}`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Kiểm duyệt bản nháp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteDeliverable(del.id)}
+                      aria-label="Xóa đầu việc"
+                      className="p-2 text-[#5C5A54] hover:text-[#B42318] rounded-md cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Pipeline Stage Progression */}
+                <div className="pt-3 border-t border-[#E2DFD7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {stages.map((stage, idx) => {
+                      const isCurrent = del.pipeline_stage === stage;
+                      const currentIdx = stages.indexOf(del.pipeline_stage);
+                      const isPassed = idx < currentIdx;
+                      return (
+                        <button
+                          key={stage}
+                          type="button"
+                          onClick={() =>
+                            onUpdateDeliverable({ ...del, pipeline_stage: stage })
+                          }
+                          className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap cursor-pointer ${
+                            isCurrent
+                              ? isWork
+                                ? 'bg-[#1B4332] text-white font-medium'
+                                : 'bg-[#1E3A5F] text-white font-medium'
+                              : isPassed
+                                ? 'bg-[#EFECE6] text-[#1A1A1A]'
+                                : 'bg-[#F7F6F2] text-[#5C5A54] hover:bg-[#EFECE6]'
+                          }`}
+                        >
+                          {idx + 1}. {stage}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isEditingProof ? setEditingProofId(null) : openProofEditor(del)
+                    }
+                    className="text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap cursor-pointer self-start sm:self-center"
+                  >
+                    {del.proof_url || del.proof_note
+                      ? 'Cập nhật biên nhận nộp bài'
+                      : '+ Lưu biên nhận nộp bài'}
+                  </button>
+                </div>
+
+                {/* Proof of submission display */}
+                {(del.proof_url || del.proof_note) && !isEditingProof && (
+                  <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <CheckCircle2
+                        className="w-4 h-4 text-[#166534] shrink-0 mt-0.5"
+                        strokeWidth={1.5}
+                      />
+                      <div className="text-xs space-y-1 min-w-0">
+                        <div className="font-medium text-[#1A1A1A]">
+                          Minh chứng / Biên nhận đã lưu
+                        </div>
+                        {del.proof_note && (
+                          <p className="text-[#5C5A54]">{del.proof_note}</p>
+                        )}
+                        {del.proof_url && !isDataImage && (
+                          <a
+                            href={del.proof_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[#1E3A5F] hover:underline break-all"
+                          >
+                            {del.proof_url}
+                            <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    {isDataImage && (
+                      <img
+                        src={del.proof_url}
+                        alt="Ảnh biên nhận nộp bài"
+                        className="w-28 h-18 object-cover rounded border border-[#E2DFD7] shrink-0"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* Proof Editor */}
+                {isEditingProof && (
+                  <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-3">
+                    <div className="text-xs font-semibold text-[#1A1A1A]">
+                      Lưu link hoặc ảnh chụp biên nhận nộp bài
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={proofUrlInput.startsWith('data:') ? '(Đã đính kèm ảnh chụp cục bộ)' : proofUrlInput}
+                        onChange={(e) => setProofUrlInput(e.target.value)}
+                        placeholder="Link biên nhận LMS / Drive / Email..."
+                        className="px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded"
+                      />
+                      <input
+                        type="text"
+                        value={proofNoteInput}
+                        onChange={(e) => setProofNoteInput(e.target.value)}
+                        placeholder="Ghi chú biên nhận (VD: Nộp lúc 21:10, mã #88412)"
+                        className="px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer">
+                        <ImageIcon className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        Tải ảnh chụp biên nhận
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleProofImageUpload(e, del)}
+                          className="hidden"
+                        />
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingProofId(null)}
+                          className="px-3 py-1.5 text-xs text-[#5C5A54] cursor-pointer"
+                        >
+                          Đóng
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveProof(del)}
+                          className={`px-3.5 py-1.5 text-xs font-medium rounded cursor-pointer ${accentBtn}`}
+                        >
+                          Lưu biên nhận
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

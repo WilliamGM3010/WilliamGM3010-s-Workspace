@@ -1,0 +1,187 @@
+export type WorkspaceType = 'study' | 'work';
+
+export interface Workspace {
+  id: string;
+  owner_id: string;
+  name: string;
+  type: WorkspaceType;
+  allow_public_share: boolean;
+}
+
+export interface PinnedLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface Space {
+  id: string;
+  workspace_id: string;
+  name: string;
+  code: string;
+  stakeholder_id: string | null;
+  pinned_links_json: PinnedLink[];
+  calendar_keyword: string;
+  semester_or_client: string;
+  is_sensitive?: boolean;
+}
+
+export interface Stakeholder {
+  id: string;
+  workspace_id: string;
+  name: string;
+  role: string;
+  contact_info: string;
+  unspoken_rules_text: string;
+}
+
+export type DocumentFileType = 'pdf' | 'docx' | 'pptx' | 'image' | 'link' | 'txt';
+
+export interface DocumentItem {
+  id: string;
+  workspace_id: string;
+  space_id: string;
+  uploader_id: string;
+  title: string;
+  file_url: string;
+  file_type: DocumentFileType;
+  tags_array: string[];
+  exam_or_phase_tag: string;
+  summary_text: string;
+  content_text: string;
+  is_sensitive?: boolean;
+  created_at: string;
+}
+
+export type NoteKind = 'lecture' | 'meeting' | 'brief' | 'sop';
+
+export interface NoteItem {
+  id: string;
+  space_id: string;
+  title: string;
+  content_json: {
+    body: string;
+  };
+  note_kind: NoteKind;
+  attached_document_id: string | null;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface RawCapture {
+  id: string;
+  user_id: string;
+  source_text: string;
+  created_at: string;
+}
+
+export type RuleSeverity = 'forbidden' | 'warning' | 'tip';
+export type RuleCheckMode = 'auto' | 'manual';
+export type RuleScope = 'deliverable' | 'space' | 'general';
+export type RuleVisibility = 'private' | 'anonymous' | 'public';
+
+export interface AtomicRule {
+  id: string;
+  space_id: string;
+  stakeholder_id: string | null;
+  content: string;
+  activity_type: string;
+  note_type: string;
+  severity: RuleSeverity;
+  check_mode: RuleCheckMode;
+  scope: RuleScope;
+  visibility: RuleVisibility;
+  created_at: string;
+}
+
+export type StudyPipelineStage =
+  | 'Chưa bắt đầu'
+  | 'Đang soạn thảo'
+  | 'Đã qua AI Audit'
+  | 'Đã hoàn thành nộp bài';
+
+export type WorkPipelineStage =
+  | 'Dự thảo (Draft)'
+  | 'Đã qua AI QA'
+  | 'Kiểm duyệt nội bộ'
+  | 'Đã gửi đối tác'
+  | 'Đang sửa đổi (Revision)'
+  | 'Đã nghiệm thu (Approved)';
+
+export type PipelineStage = StudyPipelineStage | WorkPipelineStage;
+
+export interface Deliverable {
+  id: string;
+  space_id: string;
+  title: string;
+  due_at: string;
+  channel: string;
+  submission_url: string;
+  required_format: string;
+  naming_pattern: string;
+  pipeline_stage: PipelineStage;
+  direction: 'mine' | 'waiting_for';
+  proof_url: string;
+  proof_note: string;
+  is_sensitive?: boolean;
+  created_at: string;
+}
+
+export type AuditStatus = 'fail' | 'warning' | 'pass';
+
+export interface AuditItem {
+  id: string;
+  session_id: string;
+  rule_id: string;
+  rule_content: string;
+  status: AuditStatus;
+  location: string;
+  evidence_quote: string;
+  fix_suggestion: string;
+  is_technical?: boolean;
+}
+
+export interface AuditSession {
+  id: string;
+  deliverable_id: string;
+  space_id: string;
+  file_name: string;
+  version_number: number;
+  readiness_score: number;
+  engine: 'gemini' | 'local_fallback';
+  engine_note: string;
+  summary: string;
+  manual_rule_ids: string[];
+  manual_checked_ids: string[];
+  pii_masked_count?: number;
+  created_at: string;
+}
+
+export interface DatabaseState {
+  workspaces: Workspace[];
+  spaces: Space[];
+  stakeholders: Stakeholder[];
+  documents: DocumentItem[];
+  notes: NoteItem[];
+  raw_captures: RawCapture[];
+  rules: AtomicRule[];
+  deliverables: Deliverable[];
+  audit_sessions: AuditSession[];
+  audit_items: AuditItem[];
+}
+
+export const STUDY_PIPELINE_STAGES: StudyPipelineStage[] = [
+  'Chưa bắt đầu',
+  'Đang soạn thảo',
+  'Đã qua AI Audit',
+  'Đã hoàn thành nộp bài',
+];
+
+export const WORK_PIPELINE_STAGES: WorkPipelineStage[] = [
+  'Dự thảo (Draft)',
+  'Đã qua AI QA',
+  'Kiểm duyệt nội bộ',
+  'Đã gửi đối tác',
+  'Đang sửa đổi (Revision)',
+  'Đã nghiệm thu (Approved)',
+];
