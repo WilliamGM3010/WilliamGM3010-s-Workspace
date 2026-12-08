@@ -53,7 +53,59 @@ export interface DocumentItem {
   created_at: string;
 }
 
+export interface DocumentChunk {
+  id: string;
+  document_id: string;
+  page_number: number;
+  content_snippet: string;
+  embedding?: number[] | null;
+}
+
+export interface CheatSheetItem {
+  topic: string;
+  formula_or_definition: string;
+  core_points: string[];
+  common_mistake: string;
+}
+
+export interface FlashcardItem {
+  id: string;
+  front: string;
+  back: string;
+  mastery: 'new' | 'mastered' | 'review';
+}
+
+export interface PracticeQuestionItem {
+  id: string;
+  kind: 'open' | 'mcq';
+  question: string;
+  options?: string[];
+  suggested_answer: string;
+  counter_argument: string;
+}
+
+export interface StudyPack {
+  id: string;
+  workspace_id: string;
+  space_id: string | null;
+  title: string;
+  source_document_ids: string[];
+  source_note_ids?: string[];
+  cheat_sheet_json?: CheatSheetItem[];
+  flashcards_json?: FlashcardItem[];
+  practice_questions_json?: PracticeQuestionItem[];
+  updated_at?: string;
+  created_at: string;
+}
+
 export type NoteKind = 'lecture' | 'meeting' | 'brief' | 'sop';
+
+export interface AudioBookmark {
+  id: string;
+  timestamp_sec: number;
+  label: string;
+  created_at: string;
+}
 
 export interface NoteItem {
   id: string;
@@ -64,6 +116,7 @@ export interface NoteItem {
   };
   note_kind: NoteKind;
   attached_document_id: string | null;
+  audio_bookmarks_json?: AudioBookmark[];
   updated_at: string;
   created_at: string;
 }
@@ -110,6 +163,13 @@ export type WorkPipelineStage =
 
 export type PipelineStage = StudyPipelineStage | WorkPipelineStage;
 
+export interface DeadlineHistoryEntry {
+  old_due_at: string;
+  new_due_at: string;
+  reason: string;
+  changed_at: string;
+}
+
 export interface Deliverable {
   id: string;
   space_id: string;
@@ -123,11 +183,13 @@ export interface Deliverable {
   direction: 'mine' | 'waiting_for';
   proof_url: string;
   proof_note: string;
+  deadline_history_json?: DeadlineHistoryEntry[];
   is_sensitive?: boolean;
   created_at: string;
 }
 
 export type AuditStatus = 'fail' | 'warning' | 'pass';
+export type AuditCluster = 'technical' | 'format' | 'content' | 'consistency';
 
 export interface AuditItem {
   id: string;
@@ -139,6 +201,13 @@ export interface AuditItem {
   evidence_quote: string;
   fix_suggestion: string;
   is_technical?: boolean;
+  cluster?: AuditCluster;
+  is_resolved?: boolean;
+}
+
+export interface ManualChecklistEntry {
+  rule_id: string;
+  checked: boolean;
 }
 
 export interface AuditSession {
@@ -148,11 +217,16 @@ export interface AuditSession {
   file_name: string;
   version_number: number;
   readiness_score: number;
+  previous_session_id?: string | null;
+  previous_readiness_score?: number | null;
+  brief_reference_title?: string;
+  slide_image_count?: number;
   engine: 'gemini' | 'local_fallback';
   engine_note: string;
   summary: string;
   manual_rule_ids: string[];
   manual_checked_ids: string[];
+  manual_checklist_json?: ManualChecklistEntry[];
   pii_masked_count?: number;
   created_at: string;
 }
@@ -162,6 +236,8 @@ export interface DatabaseState {
   spaces: Space[];
   stakeholders: Stakeholder[];
   documents: DocumentItem[];
+  document_chunks: DocumentChunk[];
+  study_packs: StudyPack[];
   notes: NoteItem[];
   raw_captures: RawCapture[];
   rules: AtomicRule[];

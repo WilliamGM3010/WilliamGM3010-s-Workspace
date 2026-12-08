@@ -1,19 +1,28 @@
 import JSZip from 'jszip';
 import type {
   AtomicRule,
+  AuditCluster,
+  AudioBookmark,
+  CheatSheetItem,
   Deliverable,
+  FlashcardItem,
+  PracticeQuestionItem,
   RuleCheckMode,
   RuleScope,
   RuleSeverity,
   Space,
+  Stakeholder,
   WorkspaceType,
 } from '../types/schema';
+
+export type CaptureMode = 'quick' | 'bulk_import' | 'feedback_to_rule';
 
 export interface CaptureRuleDraft {
   id: string;
   selected: boolean;
   content: string;
   space_id: string;
+  stakeholder_id?: string | null;
   severity: RuleSeverity;
   check_mode: RuleCheckMode;
   activity_type: string;
@@ -59,6 +68,32 @@ export interface AuditApiItem {
   evidence_quote: string;
   fix_suggestion: string;
   is_technical: boolean;
+  cluster?: AuditCluster;
+  is_resolved?: boolean;
+}
+
+export interface SlideImagePayload {
+  name: string;
+  base64: string;
+  mimeType: string;
+  previewUrl?: string;
+}
+
+export interface SessionSummaryResponse {
+  zalo_slack_message: string;
+  formal_email_subject: string;
+  formal_email_body: string;
+  audio_highlights: string[];
+  engine: 'gemini' | 'local_fallback';
+  engine_note: string;
+}
+
+export interface StudyPackGenerationResponse {
+  cheat_sheet: CheatSheetItem[];
+  flashcards: FlashcardItem[];
+  practice_questions: PracticeQuestionItem[];
+  engine: 'gemini' | 'local_fallback';
+  engine_note: string;
 }
 
 export interface AuditApiResponse {
@@ -74,8 +109,12 @@ export interface AuditApiResponse {
 export async function runAiCapture(params: {
   rawText: string;
   spaces: Space[];
+  stakeholders?: Stakeholder[];
   openDeliverables: Deliverable[];
   workspaceType: WorkspaceType;
+  captureMode?: CaptureMode;
+  preferredSpaceId?: string;
+  preferredStakeholderId?: string | null;
 }): Promise<CaptureResponse> {
   const res = await fetch('/api/ai/capture', {
     method: 'POST',
@@ -87,6 +126,13 @@ export async function runAiCapture(params: {
         name: s.name,
         code: s.code,
         workspace_id: s.workspace_id,
+        stakeholder_id: s.stakeholder_id,
+      })),
+      stakeholders: (params.stakeholders || []).map((st) => ({
+        id: st.id,
+        name: st.name,
+        role: st.role,
+        workspace_id: st.workspace_id,
       })),
       openDeliverables: params.openDeliverables.map((d) => ({
         id: d.id,
@@ -95,6 +141,9 @@ export async function runAiCapture(params: {
         due_at: d.due_at,
       })),
       workspaceType: params.workspaceType,
+      captureMode: params.captureMode || 'quick',
+      preferredSpaceId: params.preferredSpaceId,
+      preferredStakeholderId: params.preferredStakeholderId,
     }),
   });
 
@@ -105,6 +154,119 @@ export async function runAiCapture(params: {
   return res.json();
 }
 
+export interface TextChunkDraft {
+  page_number: number;
+  content_snippet: string;
+}
+
+/**
+ * Splits extracted document text into clean ~500-800 character semantic chunks
+ * while respecting explicit page/slide markers when present.
+ */
+export function splitDocumentIntoChunks(rawText: string): TextChunkDraft[] {
+  const text = (rawText || '').trim();
+  if (!text) return [];
+
+  // Check if text has explicit Slide/Page sections (e.g., from PPTX or form-feeds)
+  const explicitPages = text.split(/\f|\n(?=(?:Slide|Trang)\s+\d+[:.\s-])/i).filter((p) => p.trim().length > 0);
+  const chunks: TextChunkDraft[] = [];
+
+  const MIN_LEN = 480;
+  const MAX_LEN = 800;
+
+  let runningPage = 1;
+
+  for (const section of explicitPages) {
+    const pageMatch = section.match(/^(?:Slide|Trang)\s+(\d+)/i);
+    if (pageMatch) {
+      runningPage = Math.max(1, Number(pageMatch[1]));
+    }
+
+    const trimmed = section.trim();
+    if (trimmed.length <= MAX_LEN) {
+      chunks.push({ page_number: runningPage, content_snippet: trimmed });
+      runningPage += 1;
+      continue;
+    }
+
+    // Slice longer sections cleanly on paragraph / sentence boundaries
+    const paragraphs = trimmed.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+    let buffer = '';
+
+    for (const para of paragraphs) {
+      if (buffer.length > 0 && buffer.length + para.length + 1 > MAX_LEN) {
+        chunks.push({ page_number: runningPage, content_snippet: buffer.trim() });
+        runningPage += 1;
+        buffer = '';
+      }
+
+      if (para.length > MAX_LEN) {
+        // Split very long paragraph into ~650 char windows on whitespace
+        let cursor = 0;
+        while (cursor < para.length) {
+          let end = Math.min(para.length, cursor + 680);
+          if (end < para.length) {
+            const lastSpace = para.lastIndexOf(' ', end);
+            if (lastSpace > cursor + MIN_LEN * 0.6) {
+              end = lastSpace;
+            }
+          }
+          chunks.push({
+            page_number: runningPage,
+            content_snippet: para.slice(cursor, end).trim(),
+          });
+          runningPage += 1;
+          cursor = end;
+        }
+      } else {
+        buffer = buffer ? `${buffer}\n${para}` : para;
+        if (buffer.length >= MIN_LEN) {
+          chunks.push({ page_number: runningPage, content_snippet: buffer.trim() });
+          runningPage += 1;
+          buffer = '';
+        }
+      }
+    }
+
+    if (buffer.trim().length > 0) {
+      chunks.push({ page_number: runningPage, content_snippet: buffer.trim() });
+      runningPage += 1;
+    }
+  }
+
+  return chunks.slice(0, 24);
+}
+
+export async function generateEmbeddings(
+  texts: string[]
+): Promise<{ embeddings: (number[] | null)[]; engine: 'gemini' | 'local_fallback' }> {
+  if (!texts.length) {
+    return { embeddings: [], engine: 'local_fallback' };
+  }
+  try {
+    const res = await fetch('/api/ai/embed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texts }),
+    });
+    if (!res.ok) {
+      return { embeddings: texts.map(() => null), engine: 'local_fallback' };
+    }
+    const data = (await res.json()) as {
+      embeddings?: (number[] | null)[];
+      engine?: 'gemini' | 'local_fallback';
+    };
+    return {
+      embeddings: Array.isArray(data.embeddings)
+        ? data.embeddings
+        : texts.map(() => null),
+      engine: data.engine === 'gemini' ? 'gemini' : 'local_fallback',
+    };
+  } catch {
+    return { embeddings: texts.map(() => null), engine: 'local_fallback' };
+  }
+}
+
 export async function runAiAudit(params: {
   deliverable: Deliverable;
   rules: AtomicRule[];
@@ -112,6 +274,16 @@ export async function runAiAudit(params: {
   fileText: string;
   fileBase64?: string;
   fileMimeType?: string;
+  slideImages?: Array<{ name: string; base64: string; mimeType: string }>;
+  briefText?: string;
+  briefTitle?: string;
+  previousIssues?: Array<{
+    rule_id: string;
+    rule_content: string;
+    status: string;
+    location: string;
+    evidence_quote: string;
+  }>;
   workspaceType: WorkspaceType;
 }): Promise<AuditApiResponse> {
   const res = await fetch('/api/ai/audit', {
@@ -136,6 +308,10 @@ export async function runAiAudit(params: {
       fileText: params.fileText,
       fileBase64: params.fileBase64,
       fileMimeType: params.fileMimeType,
+      slideImages: params.slideImages || [],
+      briefText: params.briefText || '',
+      briefTitle: params.briefTitle || '',
+      previousIssues: params.previousIssues || [],
       workspaceType: params.workspaceType,
     }),
   });
@@ -145,6 +321,71 @@ export async function runAiAudit(params: {
     throw new Error(errBody.error || 'Không thể chạy kiểm duyệt bản nháp.');
   }
   return res.json();
+}
+
+export async function runSessionSummary(params: {
+  noteTitle: string;
+  noteBody: string;
+  spaceName: string;
+  spaceCode: string;
+  workspaceType: WorkspaceType;
+  audioBookmarks?: AudioBookmark[];
+}): Promise<SessionSummaryResponse> {
+  const res = await fetch('/api/ai/summarize-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      noteTitle: params.noteTitle,
+      noteBody: params.noteBody,
+      spaceName: params.spaceName,
+      spaceCode: params.spaceCode,
+      workspaceType: params.workspaceType,
+      audioBookmarks: (params.audioBookmarks || []).map((b) => ({
+        timestamp_sec: b.timestamp_sec,
+        label: b.label,
+      })),
+    }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || 'Không thể xuất tóm tắt phiên làm việc.');
+  }
+  return res.json();
+}
+
+export async function runStudyPackGeneration(params: {
+  title: string;
+  spaceName: string;
+  spaceCode: string;
+  sourceDocuments: Array<{ title: string; content: string }>;
+  sourceNotes: Array<{ title: string; content: string }>;
+  spaceRules: Array<{ content: string; severity: string }>;
+}): Promise<StudyPackGenerationResponse> {
+  const res = await fetch('/api/ai/study-pack', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || 'Không thể tổng hợp bộ ôn tập lúc này.');
+  }
+  return res.json();
+}
+
+/**
+ * Browser-only image encoder for multimodal slide audit (Zero Retention: never uploaded to Storage).
+ */
+export async function extractImageBase64(file: File): Promise<SlideImagePayload> {
+  const buffer = await file.arrayBuffer();
+  const base64 = arrayBufferToBase64(buffer);
+  const mimeType = file.type || (file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+  return {
+    name: file.name,
+    base64,
+    mimeType,
+    previewUrl: `data:${mimeType};base64,${base64}`,
+  };
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {

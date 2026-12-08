@@ -12,17 +12,27 @@ import {
 } from '../lib/supabase';
 import type {
   AtomicRule,
+  AudioBookmark,
   AuditItem,
   AuditSession,
+  CheatSheetItem,
   DatabaseState,
+  DeadlineHistoryEntry,
   Deliverable,
+  DocumentChunk,
   DocumentItem,
+  FlashcardItem,
+  ManualChecklistEntry,
   NoteItem,
+  PracticeQuestionItem,
   RawCapture,
   Space,
   Stakeholder,
+  StudyPack,
   Workspace,
 } from '../types/schema';
+import { generateEmbeddings, splitDocumentIntoChunks } from './ai';
+import { extractMatchSnippet, normalizeVietnamese } from '../utils/format';
 
 const STORAGE_KEY = 'academic_work_os_mvp_v2';
 
@@ -66,11 +76,33 @@ export function loadDatabase(): DatabaseState {
       return seed;
     }
     const seedFallback = createInitialSeedData();
+    const docs = parsed.documents || seedFallback.documents;
+    let chunks = parsed.document_chunks;
+    if (!Array.isArray(chunks) || chunks.length === 0) {
+      // Backfill chunks locally for existing cached documents so page highlights work immediately
+      chunks =
+        seedFallback.document_chunks.filter((c) =>
+          docs.some((d) => d.id === c.document_id)
+        );
+      if (chunks.length === 0) {
+        chunks = docs.flatMap((d) =>
+          splitDocumentIntoChunks(d.content_text || d.summary_text).map((c) => ({
+            id: generateId('chunk'),
+            document_id: d.id,
+            page_number: c.page_number,
+            content_snippet: c.content_snippet,
+          }))
+        );
+      }
+    }
+
     return {
       workspaces: parsed.workspaces || seedFallback.workspaces,
       spaces: parsed.spaces || seedFallback.spaces,
       stakeholders: parsed.stakeholders || seedFallback.stakeholders,
-      documents: parsed.documents || seedFallback.documents,
+      documents: docs,
+      document_chunks: chunks,
+      study_packs: Array.isArray(parsed.study_packs) ? parsed.study_packs : [],
       notes: parsed.notes || seedFallback.notes,
       raw_captures: parsed.raw_captures || [],
       rules: parsed.rules || seedFallback.rules,
@@ -85,7 +117,17 @@ export function loadDatabase(): DatabaseState {
 
 export function saveDatabase(state: DatabaseState): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Strip heavy embedding vectors from localStorage to keep browser storage crisp & fast
+    const lightweight: DatabaseState = {
+      ...state,
+      document_chunks: (state.document_chunks || []).map((c) => ({
+        id: c.id,
+        document_id: c.document_id,
+        page_number: c.page_number,
+        content_snippet: c.content_snippet,
+      })),
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lightweight));
   } catch (err) {
     console.error('Failed to persist database to localStorage:', err);
   }
@@ -98,7 +140,7 @@ export function resetDatabaseToSeed(): DatabaseState {
 }
 
 // ============================================================================
-// SUPABASE ROW MAPPERS (11 PRD Tables)
+// SUPABASE ROW MAPPERS (12 PRD Tables incl. study_packs & document_chunks)
 // ============================================================================
 
 async function resolveCurrentOwnerId(): Promise<string> {
@@ -139,14 +181,29 @@ function toDocumentRow(doc: DocumentItem, ownerId: string) {
   };
 }
 
-function toNoteRow(note: NoteItem) {
-  return {
+function toNoteRow(note: NoteItem, includeAudio = true) {
+  const base = {
     id: note.id,
     space_id: note.space_id,
     title: note.title,
     content_json: note.content_json,
     note_kind: note.note_kind,
     attached_document_id: note.attached_document_id,
+  };
+  if (includeAudio && Array.isArray(note.audio_bookmarks_json)) {
+    return { ...base, audio_bookmarks_json: note.audio_bookmarks_json };
+  }
+  return base;
+}
+
+function toStakeholderRow(st: Stakeholder) {
+  return {
+    id: st.id,
+    workspace_id: st.workspace_id,
+    name: st.name,
+    role: st.role,
+    contact_info: st.contact_info,
+    unspoken_rules_text: st.unspoken_rules_text,
   };
 }
 
@@ -174,8 +231,8 @@ function toRuleRow(rule: AtomicRule) {
   };
 }
 
-function toDeliverableRow(del: Deliverable) {
-  return {
+function toDeliverableRow(del: Deliverable, includeHistory = true) {
+  const base = {
     id: del.id,
     space_id: del.space_id,
     title: del.title,
@@ -188,20 +245,54 @@ function toDeliverableRow(del: Deliverable) {
     direction: del.direction,
     proof_url: del.proof_url || '',
   };
+  if (includeHistory && del.deadline_history_json && del.deadline_history_json.length > 0) {
+    return {
+      ...base,
+      deadline_history_json: del.deadline_history_json,
+    };
+  }
+  return base;
 }
 
-function toAuditSessionRow(session: AuditSession) {
-  return {
+function toStudyPackRow(pack: StudyPack, includeGenerated = true) {
+  const base = {
+    id: pack.id,
+    workspace_id: pack.workspace_id,
+    space_id: pack.space_id,
+    title: pack.title,
+    source_document_ids: pack.source_document_ids,
+    created_at: pack.created_at || new Date().toISOString(),
+  };
+  if (includeGenerated) {
+    return {
+      ...base,
+      ...(pack.source_note_ids ? { source_note_ids: pack.source_note_ids } : {}),
+      ...(pack.cheat_sheet_json ? { cheat_sheet_json: pack.cheat_sheet_json } : {}),
+      ...(pack.flashcards_json ? { flashcards_json: pack.flashcards_json } : {}),
+      ...(pack.practice_questions_json
+        ? { practice_questions_json: pack.practice_questions_json }
+        : {}),
+    };
+  }
+  return base;
+}
+
+function toAuditSessionRow(session: AuditSession, includeChecklist = true) {
+  const base = {
     id: session.id,
     deliverable_id: session.deliverable_id,
     file_name: session.file_name,
     version_number: session.version_number,
     readiness_score: session.readiness_score,
   };
+  if (includeChecklist && session.manual_checklist_json) {
+    return { ...base, manual_checklist_json: session.manual_checklist_json };
+  }
+  return base;
 }
 
-function toAuditItemRow(item: AuditItem) {
-  return {
+function toAuditItemRow(item: AuditItem, includeResolved = true) {
+  const base = {
     id: item.id,
     session_id: item.session_id,
     rule_id: isUuid(item.rule_id) ? item.rule_id : null,
@@ -210,6 +301,10 @@ function toAuditItemRow(item: AuditItem) {
     evidence_quote: item.evidence_quote,
     fix_suggestion: item.fix_suggestion,
   };
+  if (includeResolved && typeof item.is_resolved === 'boolean') {
+    return { ...base, is_resolved: item.is_resolved };
+  }
+  return base;
 }
 
 function isUuid(val: string | null | undefined): boolean {
@@ -217,6 +312,288 @@ function isUuid(val: string | null | undefined): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     val
   );
+}
+
+// ============================================================================
+// DOCUMENT CHUNKING & VECTOR EMBEDDING (text-embedding-004, 768-dim)
+// ============================================================================
+
+export async function buildIndexedChunksForDocument(
+  docId: string,
+  contentText: string
+): Promise<DocumentChunk[]> {
+  const draftChunks = splitDocumentIntoChunks(contentText);
+  if (draftChunks.length === 0) return [];
+
+  const { embeddings } = await generateEmbeddings(
+    draftChunks.map((c) => c.content_snippet)
+  );
+
+  return draftChunks.map((c, idx) => ({
+    id: generateId('chunk'),
+    document_id: docId,
+    page_number: c.page_number,
+    content_snippet: c.content_snippet,
+    embedding: embeddings[idx] || null,
+  }));
+}
+
+// ============================================================================
+// HYBRID SEARCH (Supabase pgvector RPC `match_document_chunks` + Full-Text)
+// ============================================================================
+
+export interface HybridDocumentHit {
+  document: DocumentItem;
+  pageNumber: number | null;
+  matchedSnippet: string;
+  score: number;
+  matchSource: 'vector' | 'hybrid' | 'keyword';
+}
+
+export interface HybridNoteHit {
+  note: NoteItem;
+  matchedSnippet: string;
+  score: number;
+}
+
+export interface HybridSearchResult {
+  documentHits: HybridDocumentHit[];
+  noteHits: HybridNoteHit[];
+  usedVectorRpc: boolean;
+}
+
+export async function runHybridSearch(params: {
+  query: string;
+  scopeAllWorkspaces: boolean;
+  currentWorkspaceId: string;
+  fixedSpaceId?: string;
+  documents: DocumentItem[];
+  documentChunks: DocumentChunk[];
+  notes: NoteItem[];
+  spaces: Space[];
+}): Promise<HybridSearchResult> {
+  const {
+    query,
+    scopeAllWorkspaces,
+    currentWorkspaceId,
+    fixedSpaceId,
+    documents,
+    documentChunks,
+    notes,
+    spaces,
+  } = params;
+
+  const trimmed = query.trim();
+  const spaceMap = new Map(spaces.map((s) => [s.id, s]));
+
+  // Scope documents & notes according to workspace toggle
+  const scopedDocs = documents.filter((d) => {
+    if (fixedSpaceId && d.space_id !== fixedSpaceId) return false;
+    if (!scopeAllWorkspaces && d.workspace_id !== currentWorkspaceId) return false;
+    return true;
+  });
+  const scopedDocMap = new Map(scopedDocs.map((d) => [d.id, d]));
+
+  const scopedNotes = notes.filter((n) => {
+    if (fixedSpaceId && n.space_id !== fixedSpaceId) return false;
+    const sp = spaceMap.get(n.space_id);
+    if (!scopeAllWorkspaces && sp && sp.workspace_id !== currentWorkspaceId) return false;
+    return true;
+  });
+
+  if (!trimmed) {
+    return {
+      documentHits: scopedDocs.map((doc) => ({
+        document: doc,
+        pageNumber: null,
+        matchedSnippet: doc.summary_text,
+        score: 0,
+        matchSource: 'keyword',
+      })),
+      noteHits: [],
+      usedVectorRpc: false,
+    };
+  }
+
+  // Branch A: Semantic Vector RPC on Supabase (`match_document_chunks`)
+  const vectorPromise = (async (): Promise<
+    Array<{
+      document_id: string;
+      page_number: number;
+      content_snippet: string;
+      similarity: number;
+    }>
+  > => {
+    if (!supabase) return [];
+    try {
+      const { embeddings, engine } = await generateEmbeddings([trimmed]);
+      const queryVec = embeddings[0];
+      if (engine !== 'gemini' || !Array.isArray(queryVec) || queryVec.length !== 768) {
+        return [];
+      }
+
+      const rpcPayload: Record<string, unknown> = {
+        query_embedding: queryVec,
+        match_threshold: 0.32,
+        match_count: 15,
+      };
+      const { data, error } = await supabase.rpc('match_document_chunks', rpcPayload);
+      if (error || !Array.isArray(data)) {
+        return [];
+      }
+      return data
+        .map((row: Record<string, unknown>) => ({
+          document_id: String(row.document_id || ''),
+          page_number: Number(row.page_number || 1),
+          content_snippet: String(row.content_snippet || ''),
+          similarity: Number(row.similarity || 0.5),
+        }))
+        .filter((r) => scopedDocMap.has(r.document_id));
+    } catch {
+      return [];
+    }
+  })();
+
+  // Branch B: Full-text / Intent keyword search on document_chunks, documents & notes
+  const normQuery = normalizeVietnamese(trimmed);
+  const terms = normQuery.split(/\s+/).filter((t) => t.length >= 2);
+
+  const scoreText = (text: string): number => {
+    const norm = normalizeVietnamese(text);
+    if (!norm) return 0;
+    let s = 0;
+    if (norm.includes(normQuery)) s += 1.2;
+    let matchedTerms = 0;
+    for (const t of terms) {
+      if (norm.includes(t)) matchedTerms += 1;
+    }
+    if (terms.length > 0 && matchedTerms > 0) {
+      s += (matchedTerms / terms.length) * 0.9;
+    }
+    return s;
+  };
+
+  const keywordHitByDoc = new Map<
+    string,
+    { pageNumber: number | null; snippet: string; score: number }
+  >();
+
+  // Score chunks first for exact page numbers
+  for (const chunk of documentChunks) {
+    if (!scopedDocMap.has(chunk.document_id)) continue;
+    const sc = scoreText(chunk.content_snippet);
+    if (sc <= 0) continue;
+    const prev = keywordHitByDoc.get(chunk.document_id);
+    if (!prev || sc > prev.score) {
+      keywordHitByDoc.set(chunk.document_id, {
+        pageNumber: chunk.page_number,
+        snippet:
+          extractMatchSnippet(chunk.content_snippet, trimmed) ||
+          chunk.content_snippet.slice(0, 200),
+        score: sc,
+      });
+    }
+  }
+
+  // Score document title, tags, phase, summary & content_text
+  for (const doc of scopedDocs) {
+    const sp = spaceMap.get(doc.space_id);
+    const metaText = [
+      doc.title,
+      doc.exam_or_phase_tag,
+      doc.tags_array.join(' '),
+      sp?.code || '',
+      sp?.name || '',
+    ].join(' ');
+    const metaScore = scoreText(metaText) * 1.1;
+    const bodyScore = scoreText(doc.content_text || doc.summary_text) * 0.95;
+    const totalKw = Math.max(metaScore, bodyScore);
+    if (totalKw <= 0) continue;
+
+    const existing = keywordHitByDoc.get(doc.id);
+    if (existing) {
+      keywordHitByDoc.set(doc.id, {
+        ...existing,
+        score: Math.max(existing.score, totalKw) + 0.25,
+      });
+    } else {
+      keywordHitByDoc.set(doc.id, {
+        pageNumber: 1,
+        snippet:
+          extractMatchSnippet(doc.content_text || doc.summary_text, trimmed) ||
+          doc.summary_text,
+        score: totalKw,
+      });
+    }
+  }
+
+  // Score notes in parallel
+  const noteHits: HybridNoteHit[] = [];
+  for (const note of scopedNotes) {
+    const sc =
+      scoreText(note.title) * 1.2 + scoreText(note.content_json?.body || '') * 0.9;
+    if (sc > 0.25) {
+      noteHits.push({
+        note,
+        matchedSnippet:
+          extractMatchSnippet(note.content_json?.body || note.title, trimmed) ||
+          note.content_json?.body.slice(0, 160) ||
+          note.title,
+        score: sc,
+      });
+    }
+  }
+  noteHits.sort((a, b) => b.score - a.score);
+
+  // Merge Vector RPC results + Keyword results
+  const vectorRows = await vectorPromise;
+  const usedVectorRpc = vectorRows.length > 0;
+  const merged = new Map<string, HybridDocumentHit>();
+
+  for (const [docId, kw] of keywordHitByDoc.entries()) {
+    const doc = scopedDocMap.get(docId);
+    if (!doc) continue;
+    merged.set(docId, {
+      document: doc,
+      pageNumber: kw.pageNumber,
+      matchedSnippet: kw.snippet,
+      score: kw.score,
+      matchSource: 'keyword',
+    });
+  }
+
+  for (const vr of vectorRows) {
+    const doc = scopedDocMap.get(vr.document_id);
+    if (!doc) continue;
+    const prev = merged.get(vr.document_id);
+    if (prev) {
+      merged.set(vr.document_id, {
+        document: doc,
+        pageNumber: vr.page_number || prev.pageNumber,
+        matchedSnippet:
+          extractMatchSnippet(vr.content_snippet, trimmed) ||
+          vr.content_snippet.slice(0, 200) ||
+          prev.matchedSnippet,
+        score: prev.score + vr.similarity * 1.4,
+        matchSource: 'hybrid',
+      });
+    } else {
+      merged.set(vr.document_id, {
+        document: doc,
+        pageNumber: vr.page_number,
+        matchedSnippet: vr.content_snippet.slice(0, 200),
+        score: vr.similarity * 1.3,
+        matchSource: 'vector',
+      });
+    }
+  }
+
+  const documentHits = Array.from(merged.values()).sort((a, b) => b.score - a.score);
+  return {
+    documentHits,
+    noteHits: noteHits.slice(0, 6),
+    usedVectorRpc,
+  };
 }
 
 // ============================================================================
@@ -230,7 +607,6 @@ async function seedSupabaseOnce(): Promise<boolean> {
   const ownerId = await resolveCurrentOwnerId();
   const seed = createSupabaseFirstRunSeed(ownerId);
 
-  // Double-check workspaces table is still empty right before seeding
   const { data: existingWs, error: checkErr } = await supabase
     .from('workspaces')
     .select('id')
@@ -244,7 +620,6 @@ async function seedSupabaseOnce(): Promise<boolean> {
     return true;
   }
 
-  // Insert strictly in parent -> child FK order using upsert(ignoreDuplicates)
   const { error: wsErr } = await supabase
     .from('workspaces')
     .upsert(seed.workspaces, { onConflict: 'id', ignoreDuplicates: true });
@@ -274,19 +649,23 @@ async function seedSupabaseOnce(): Promise<boolean> {
     );
   if (docErr) console.warn('[Supabase] Seed documents warning:', docErr.message);
 
-  // Seed document_chunks (11th table) with extracted text snippets
-  const chunks = seed.documents.map((d) => ({
-    id: generateId(),
-    document_id: d.id,
-    page_number: 1,
-    content_snippet: d.content_text || d.summary_text,
+  const seedChunks = seed.document_chunks.map((c) => ({
+    id: c.id,
+    document_id: c.document_id,
+    page_number: c.page_number,
+    content_snippet: c.content_snippet,
   }));
-  const { error: chunkErr } = await supabase.from('document_chunks').insert(chunks);
+  const { error: chunkErr } = await supabase
+    .from('document_chunks')
+    .upsert(seedChunks, { onConflict: 'id', ignoreDuplicates: true });
   if (chunkErr) console.warn('[Supabase] Seed document_chunks warning:', chunkErr.message);
 
   const { error: noteErr } = await supabase
     .from('notes')
-    .upsert(seed.notes.map(toNoteRow), { onConflict: 'id', ignoreDuplicates: true });
+    .upsert(
+      seed.notes.map((n) => toNoteRow(n, false)),
+      { onConflict: 'id', ignoreDuplicates: true }
+    );
   if (noteErr) console.warn('[Supabase] Seed notes warning:', noteErr.message);
 
   const { error: ruleErr } = await supabase
@@ -296,21 +675,15 @@ async function seedSupabaseOnce(): Promise<boolean> {
 
   const { error: delErr } = await supabase
     .from('deliverables')
-    .upsert(seed.deliverables.map(toDeliverableRow), {
-      onConflict: 'id',
-      ignoreDuplicates: true,
-    });
+    .upsert(
+      seed.deliverables.map((d) => toDeliverableRow(d, false)),
+      { onConflict: 'id', ignoreDuplicates: true }
+    );
   if (delErr) console.warn('[Supabase] Seed deliverables warning:', delErr.message);
 
   return true;
 }
 
-/**
- * Hydrates full DatabaseState from all 11 Supabase tables.
- * - If workspaces is empty on first open, automatically seeds 1 Study Mode + 1 sample Course
- *   and 1 My Work Mode + 1 sample Project (strictly once, deduplicated via promise lock).
- * - If Supabase env vars are missing or network/RLS fails, returns null so localStorage runs smoothly.
- */
 export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | null> {
   if (!isSupabaseEnabled() || !supabase) return null;
 
@@ -344,6 +717,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         spRes,
         docRes,
         chunkRes,
+        packRes,
         noteRes,
         capRes,
         ruleRes,
@@ -356,6 +730,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         supabase.from('spaces').select('*'),
         supabase.from('documents').select('*'),
         supabase.from('document_chunks').select('id, document_id, page_number, content_snippet'),
+        supabase.from('study_packs').select('*'),
         supabase.from('notes').select('*'),
         supabase.from('raw_captures').select('*'),
         supabase.from('rules').select('*'),
@@ -421,16 +796,24 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         };
       });
 
-      // Assemble document_chunks content snippets per document_id
-      const chunksByDoc = new Map<string, string[]>();
-      for (const ch of (chunkRes.data as Array<{
-        document_id: string;
-        page_number?: number;
-        content_snippet?: string;
-      }>) || []) {
-        if (!ch.document_id || !ch.content_snippet) continue;
+      const document_chunks: DocumentChunk[] = (
+        (chunkRes.data as Array<{
+          id: string;
+          document_id: string;
+          page_number?: number;
+          content_snippet?: string;
+        }>) || []
+      ).map((ch) => ({
+        id: String(ch.id),
+        document_id: String(ch.document_id),
+        page_number: Number(ch.page_number || 1),
+        content_snippet: String(ch.content_snippet || ''),
+      }));
+
+      const chunksByDoc = new Map<string, DocumentChunk[]>();
+      for (const ch of document_chunks) {
         const list = chunksByDoc.get(ch.document_id) || [];
-        list.push(ch.content_snippet);
+        list.push(ch);
         chunksByDoc.set(ch.document_id, list);
       }
 
@@ -439,7 +822,10 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
           const id = String(row.id);
           const wsId = String(row.workspace_id);
           const cached = localDocsMap.get(id);
-          const chunkText = chunksByDoc.get(id)?.join('\n\n') || '';
+          const docChunks = (chunksByDoc.get(id) || []).sort(
+            (a, b) => a.page_number - b.page_number
+          );
+          const chunkText = docChunks.map((c) => c.content_snippet).join('\n\n');
           return {
             id,
             workspace_id: wsId,
@@ -465,7 +851,41 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         }
       );
 
+      const localPackMap = new Map(localCache.study_packs.map((p) => [p.id, p]));
+      const localNoteMap = new Map(localCache.notes.map((n) => [n.id, n]));
+
+      const study_packs: StudyPack[] = packRes.error
+        ? localCache.study_packs
+        : ((packRes.data as Record<string, unknown>[]) || []).map((row) => {
+            const id = String(row.id);
+            const cached = localPackMap.get(id);
+            return {
+              id,
+              workspace_id: String(row.workspace_id || workspaces[0]?.id || ''),
+              space_id: row.space_id ? String(row.space_id) : null,
+              title: String(row.title || 'Bộ ôn tập'),
+              source_document_ids: Array.isArray(row.source_document_ids)
+                ? (row.source_document_ids as string[])
+                : [],
+              source_note_ids: Array.isArray(row.source_note_ids)
+                ? (row.source_note_ids as string[])
+                : cached?.source_note_ids,
+              cheat_sheet_json: Array.isArray(row.cheat_sheet_json)
+                ? (row.cheat_sheet_json as CheatSheetItem[])
+                : cached?.cheat_sheet_json,
+              flashcards_json: Array.isArray(row.flashcards_json)
+                ? (row.flashcards_json as FlashcardItem[])
+                : cached?.flashcards_json,
+              practice_questions_json: Array.isArray(row.practice_questions_json)
+                ? (row.practice_questions_json as PracticeQuestionItem[])
+                : cached?.practice_questions_json,
+              created_at: String(row.created_at || new Date().toISOString()),
+            };
+          });
+
       const notes: NoteItem[] = ((noteRes.data as Record<string, unknown>[]) || []).map((row) => {
+        const id = String(row.id);
+        const cached = localNoteMap.get(id);
         const rawJson = row.content_json as { body?: string } | string | null;
         const body =
           typeof rawJson === 'string'
@@ -475,7 +895,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
               : '';
         const nowIso = new Date().toISOString();
         return {
-          id: String(row.id),
+          id,
           space_id: String(row.space_id),
           title: String(row.title || ''),
           content_json: { body },
@@ -483,6 +903,9 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
           attached_document_id: row.attached_document_id
             ? String(row.attached_document_id)
             : null,
+          audio_bookmarks_json: Array.isArray(row.audio_bookmarks_json)
+            ? (row.audio_bookmarks_json as AudioBookmark[])
+            : cached?.audio_bookmarks_json || [],
           created_at: String(row.created_at || nowIso),
           updated_at: String(row.updated_at || row.created_at || nowIso),
         };
@@ -535,6 +958,9 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
             direction: row.direction === 'waiting_for' ? 'waiting_for' : 'mine',
             proof_url: String(row.proof_url || ''),
             proof_note: (row.proof_note as string) || cached?.proof_note || '',
+            deadline_history_json: Array.isArray(row.deadline_history_json)
+              ? (row.deadline_history_json as DeadlineHistoryEntry[])
+              : cached?.deadline_history_json || [],
             is_sensitive: sp?.is_sensitive ?? false,
             created_at: String(row.created_at || new Date().toISOString()),
           };
@@ -553,6 +979,13 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         const manualRuleIds = rules
           .filter((r) => r.space_id === spaceId && r.check_mode === 'manual')
           .map((r) => r.id);
+        const checklistFromRow = Array.isArray(row.manual_checklist_json)
+          ? (row.manual_checklist_json as ManualChecklistEntry[])
+          : cached?.manual_checklist_json;
+        const checkedFromChecklist = checklistFromRow
+          ? checklistFromRow.filter((e) => e.checked).map((e) => e.rule_id)
+          : cached?.manual_checked_ids || [];
+
         return {
           id,
           deliverable_id: delId,
@@ -560,12 +993,17 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
           file_name: String(row.file_name || ''),
           version_number: Number(row.version_number || 1),
           readiness_score: Number(row.readiness_score || 0),
+          previous_session_id: cached?.previous_session_id ?? null,
+          previous_readiness_score: cached?.previous_readiness_score ?? null,
+          brief_reference_title: cached?.brief_reference_title,
+          slide_image_count: cached?.slide_image_count,
           engine: cached?.engine || 'gemini',
           engine_note:
             cached?.engine_note || 'Báo cáo đã đồng bộ từ Supabase (Zero Retention cho bản nháp).',
           summary: cached?.summary || `Phiên kiểm duyệt v${row.version_number || 1}`,
           manual_rule_ids: cached?.manual_rule_ids || manualRuleIds,
-          manual_checked_ids: cached?.manual_checked_ids || [],
+          manual_checked_ids: checkedFromChecklist,
+          manual_checklist_json: checklistFromRow,
           pii_masked_count: cached?.pii_masked_count || 0,
           created_at: String(row.created_at || cached?.created_at || new Date().toISOString()),
         };
@@ -593,6 +1031,11 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
           fix_suggestion: String(row.fix_suggestion || ''),
           is_technical:
             cached?.is_technical ?? (!row.rule_id || String(row.location).includes('tệp')),
+          cluster: cached?.cluster,
+          is_resolved:
+            typeof row.is_resolved === 'boolean'
+              ? row.is_resolved
+              : cached?.is_resolved ?? false,
         };
       });
 
@@ -601,6 +1044,8 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         stakeholders,
         spaces,
         documents,
+        document_chunks,
+        study_packs,
         notes,
         raw_captures,
         rules,
@@ -667,7 +1112,10 @@ export async function syncUpdateSpace(space: Space): Promise<void> {
   }
 }
 
-export async function syncCreateDocument(doc: DocumentItem): Promise<void> {
+export async function syncCreateDocument(
+  doc: DocumentItem,
+  indexedChunks?: DocumentChunk[]
+): Promise<void> {
   if (!supabase) return;
   try {
     const ownerId = await resolveCurrentOwnerId();
@@ -676,14 +1124,39 @@ export async function syncCreateDocument(doc: DocumentItem): Promise<void> {
       console.warn('[Supabase] insert documents:', error.message);
       return;
     }
-    if (doc.content_text?.trim()) {
-      const { error: chunkErr } = await supabase.from('document_chunks').insert({
-        id: generateId(),
-        document_id: doc.id,
-        page_number: 1,
-        content_snippet: doc.content_text.slice(0, 12000),
-      });
-      if (chunkErr) console.warn('[Supabase] insert document_chunks:', chunkErr.message);
+
+    const chunksToSave =
+      indexedChunks && indexedChunks.length > 0
+        ? indexedChunks
+        : await buildIndexedChunksForDocument(doc.id, doc.content_text || doc.summary_text);
+
+    if (chunksToSave.length > 0) {
+      const withVectors = chunksToSave.map((c) => ({
+        id: c.id,
+        document_id: c.document_id,
+        page_number: c.page_number,
+        content_snippet: c.content_snippet,
+        ...(Array.isArray(c.embedding) && c.embedding.length === 768
+          ? { embedding: c.embedding }
+          : {}),
+      }));
+
+      const { error: chunkErr } = await supabase.from('document_chunks').insert(withVectors);
+      if (chunkErr) {
+        // Retry strictly with text & page_number so Full-text Search always persists
+        const plainChunks = chunksToSave.map((c) => ({
+          id: c.id,
+          document_id: c.document_id,
+          page_number: c.page_number,
+          content_snippet: c.content_snippet,
+        }));
+        const { error: retryErr } = await supabase
+          .from('document_chunks')
+          .insert(plainChunks);
+        if (retryErr) {
+          console.warn('[Supabase] insert document_chunks:', retryErr.message);
+        }
+      }
     }
   } catch (err) {
     console.warn('[Supabase] insert documents network error:', err);
@@ -701,11 +1174,86 @@ export async function syncDeleteDocument(docId: string): Promise<void> {
   }
 }
 
+export async function syncCreateStakeholder(st: Stakeholder): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('stakeholders').insert(toStakeholderRow(st));
+    if (error) console.warn('[Supabase] insert stakeholders:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] insert stakeholders network error:', err);
+  }
+}
+
+export async function syncUpdateStakeholder(st: Stakeholder): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase
+      .from('stakeholders')
+      .update(toStakeholderRow(st))
+      .eq('id', st.id);
+    if (error) console.warn('[Supabase] update stakeholders:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] update stakeholders network error:', err);
+  }
+}
+
+export async function syncDeleteStakeholder(stakeholderId: string): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('stakeholders').delete().eq('id', stakeholderId);
+    if (error) console.warn('[Supabase] delete stakeholders:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] delete stakeholders network error:', err);
+  }
+}
+
+export async function syncCreateStudyPack(pack: StudyPack): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('study_packs').insert(toStudyPackRow(pack, true));
+    if (error) {
+      await supabase.from('study_packs').insert(toStudyPackRow(pack, false));
+    }
+  } catch (err) {
+    console.warn('[Supabase] insert study_packs network error:', err);
+  }
+}
+
+export async function syncUpdateStudyPack(pack: StudyPack): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase
+      .from('study_packs')
+      .update(toStudyPackRow(pack, true))
+      .eq('id', pack.id);
+    if (error) {
+      await supabase
+        .from('study_packs')
+        .update(toStudyPackRow(pack, false))
+        .eq('id', pack.id);
+    }
+  } catch (err) {
+    console.warn('[Supabase] update study_packs network error:', err);
+  }
+}
+
+export async function syncDeleteStudyPack(packId: string): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('study_packs').delete().eq('id', packId);
+    if (error) console.warn('[Supabase] delete study_packs:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] delete study_packs network error:', err);
+  }
+}
+
 export async function syncCreateNote(note: NoteItem): Promise<void> {
   if (!supabase) return;
   try {
-    const { error } = await supabase.from('notes').insert(toNoteRow(note));
-    if (error) console.warn('[Supabase] insert notes:', error.message);
+    const { error } = await supabase.from('notes').insert(toNoteRow(note, true));
+    if (error) {
+      await supabase.from('notes').insert(toNoteRow(note, false));
+    }
   } catch (err) {
     console.warn('[Supabase] insert notes network error:', err);
   }
@@ -723,9 +1271,14 @@ export function syncUpdateNoteDebounced(note: NoteItem): void {
     try {
       const { error } = await supabase
         .from('notes')
-        .update(toNoteRow(note))
+        .update(toNoteRow(note, true))
         .eq('id', note.id);
-      if (error) console.warn('[Supabase] update notes:', error.message);
+      if (error) {
+        await supabase
+          .from('notes')
+          .update(toNoteRow(note, false))
+          .eq('id', note.id);
+      }
     } catch (err) {
       console.warn('[Supabase] update notes network error:', err);
     }
@@ -802,8 +1355,12 @@ export async function syncDeleteRule(ruleId: string): Promise<void> {
 export async function syncCreateDeliverable(del: Deliverable): Promise<void> {
   if (!supabase) return;
   try {
-    const { error } = await supabase.from('deliverables').insert(toDeliverableRow(del));
-    if (error) console.warn('[Supabase] insert deliverables:', error.message);
+    const { error } = await supabase
+      .from('deliverables')
+      .insert(toDeliverableRow(del, true));
+    if (error) {
+      await supabase.from('deliverables').insert(toDeliverableRow(del, false));
+    }
   } catch (err) {
     console.warn('[Supabase] insert deliverables network error:', err);
   }
@@ -814,8 +1371,12 @@ export async function syncCreateDeliverablesBatch(items: Deliverable[]): Promise
   try {
     const { error } = await supabase
       .from('deliverables')
-      .insert(items.map(toDeliverableRow));
-    if (error) console.warn('[Supabase] batch insert deliverables:', error.message);
+      .insert(items.map((d) => toDeliverableRow(d, true)));
+    if (error) {
+      await supabase
+        .from('deliverables')
+        .insert(items.map((d) => toDeliverableRow(d, false)));
+    }
   } catch (err) {
     console.warn('[Supabase] batch insert deliverables network error:', err);
   }
@@ -826,9 +1387,16 @@ export async function syncUpdateDeliverable(del: Deliverable): Promise<void> {
   try {
     const { error } = await supabase
       .from('deliverables')
-      .update(toDeliverableRow(del))
+      .update(toDeliverableRow(del, true))
       .eq('id', del.id);
-    if (error) console.warn('[Supabase] update deliverables:', error.message);
+    if (error) {
+      // Fallback if deadline_history_json column hasn't been migrated yet
+      const { error: retryErr } = await supabase
+        .from('deliverables')
+        .update(toDeliverableRow(del, false))
+        .eq('id', del.id);
+      if (retryErr) console.warn('[Supabase] update deliverables:', retryErr.message);
+    }
   } catch (err) {
     console.warn('[Supabase] update deliverables network error:', err);
   }
@@ -857,19 +1425,47 @@ export async function syncCreateAuditSession(
   try {
     const { error: sessErr } = await supabase
       .from('audit_sessions')
-      .insert(toAuditSessionRow(session));
+      .insert(toAuditSessionRow(session, true));
     if (sessErr) {
-      console.warn('[Supabase] insert audit_sessions:', sessErr.message);
-      return;
+      const { error: retryErr } = await supabase
+        .from('audit_sessions')
+        .insert(toAuditSessionRow(session, false));
+      if (retryErr) {
+        console.warn('[Supabase] insert audit_sessions:', retryErr.message);
+        return;
+      }
     }
 
     if (items.length > 0) {
       const { error: itemErr } = await supabase
         .from('audit_items')
-        .insert(items.map(toAuditItemRow));
-      if (itemErr) console.warn('[Supabase] insert audit_items:', itemErr.message);
+        .insert(items.map((it) => toAuditItemRow(it, true)));
+      if (itemErr) {
+        const { error: retryItemErr } = await supabase
+          .from('audit_items')
+          .insert(items.map((it) => toAuditItemRow(it, false)));
+        if (retryItemErr) {
+          console.warn('[Supabase] insert audit_items:', retryItemErr.message);
+        }
+      }
     }
   } catch (err) {
     console.warn('[Supabase] insert audit_sessions network error:', err);
+  }
+}
+
+export async function syncUpdateAuditSessionChecklist(
+  sessionId: string,
+  checklist: ManualChecklistEntry[]
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase
+      .from('audit_sessions')
+      .update({ manual_checklist_json: checklist })
+      .eq('id', sessionId);
+    if (error) console.warn('[Supabase] update audit_sessions checklist:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] update audit_sessions checklist network error:', err);
   }
 }

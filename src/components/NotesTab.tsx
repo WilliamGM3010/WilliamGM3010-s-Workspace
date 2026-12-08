@@ -1,15 +1,30 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   BookmarkPlus,
   CalendarPlus,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
+  Copy,
   FileText,
+  Loader2,
+  Mic,
+  Pause,
+  Play,
   Plus,
+  RotateCcw,
+  Send,
+  Square,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react';
 import type {
   AtomicRule,
+  AudioBookmark,
   Deliverable,
+  DocumentChunk,
   DocumentItem,
   NoteItem,
   NoteKind,
@@ -18,14 +33,25 @@ import type {
   Space,
   WorkspaceType,
 } from '../types/schema';
+import {
+  runSessionSummary,
+  type SessionSummaryResponse,
+} from '../services/ai';
 import { generateId } from '../services/storage';
-import { formatVnDateTime } from '../utils/format';
+import {
+  formatSecondsMmSs,
+  formatVnDateTime,
+  isDeliverableDone,
+} from '../utils/format';
 
 interface NotesTabProps {
   space: Space;
   workspaceType: WorkspaceType;
   notes: NoteItem[];
   documents: DocumentItem[];
+  documentChunks: DocumentChunk[];
+  deliverables: Deliverable[];
+  rules: AtomicRule[];
   onCreateNote: (note: NoteItem) => void;
   onUpdateNote: (note: NoteItem) => void;
   onDeleteNote: (noteId: string) => void;
@@ -45,12 +71,16 @@ export function NotesTab({
   workspaceType,
   notes,
   documents,
+  documentChunks,
+  deliverables,
+  rules,
   onCreateNote,
   onUpdateNote,
   onDeleteNote,
   onExtractRule,
   onExtractDeliverable,
 }: NotesTabProps) {
+  // === 100% React Hooks unconditionally at top ===
   const [activeNoteId, setActiveNoteId] = useState<string>(notes[0]?.id || '');
   const [selectedText, setSelectedText] = useState('');
   const [extractDraft, setExtractDraft] = useState<{
@@ -61,6 +91,35 @@ export function NotesTab({
     dueDate: string;
   } | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+
+  // V2.2: 60s Recall Card collapsible state
+  const [recallExpanded, setRecallExpanded] = useState(true);
+
+  // V2.2: Split-Screen Reference Document viewer
+  const [splitScreen, setSplitScreen] = useState(false);
+  const [splitPageNumber, setSplitPageNumber] = useState(1);
+
+  // V2.2: Audio Bookmark (MediaRecorder)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [bookmarkLabelInput, setBookmarkLabelInput] = useState('');
+  const [recorderNote, setRecorderNote] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+
+  // V2.2: Agenda & Rehearsal Timer
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [timerMinutesInput, setTimerMinutesInput] = useState(10);
+  const [timerRemainingSec, setTimerRemainingSec] = useState(10 * 60);
+  const [timerRunning, setTimerRunning] = useState(false);
+
+  // V2.2: One-Tap Session Summary (Zalo/Slack + Formal Email)
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryTab, setSummaryTab] = useState<'zalo' | 'email'>('zalo');
+  const [summaryResult, setSummaryResult] = useState<SessionSummaryResponse | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const sortedNotes = useMemo(
@@ -76,6 +135,43 @@ export function NotesTab({
     return found || sortedNotes[0] || null;
   }, [sortedNotes, activeNoteId]);
 
+  const attachedDoc = useMemo(() => {
+    if (!activeNote?.attached_document_id) return documents[0] || null;
+    return documents.find((d) => d.id === activeNote.attached_document_id) || documents[0] || null;
+  }, [activeNote, documents]);
+
+  const attachedDocChunks = useMemo(() => {
+    if (!attachedDoc) return [];
+    return documentChunks
+      .filter((c) => c.document_id === attachedDoc.id)
+      .sort((a, b) => a.page_number - b.page_number);
+  }, [documentChunks, attachedDoc]);
+
+  // 60-Second Recall Card 3 core facts
+  const recallData = useMemo(() => {
+    const latestNote = sortedNotes[0] || null;
+    const latestSnippet = latestNote
+      ? latestNote.content_json.body
+          .split(/\n+/)
+          .map((l) => l.trim())
+          .filter((l) => l.length >= 6 && !l.startsWith('#'))
+          .slice(-2)
+          .join(' · ')
+          .slice(0, 150) || latestNote.title
+      : 'Chưa có bài ghi nào trước đó trong không gian này.';
+
+    const nearestDeliverable =
+      [...deliverables]
+        .filter((d) => !isDeliverableDone(d.pipeline_stage))
+        .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime())[0] ||
+      null;
+
+    const criticalRule =
+      rules.find((r) => r.severity === 'forbidden') || rules[0] || null;
+
+    return { latestNote, latestSnippet, nearestDeliverable, criticalRule };
+  }, [sortedNotes, deliverables, rules]);
+
   // Detect any /luuy command line inside current note
   const slashCommandMatches = useMemo(() => {
     if (!activeNote) return [];
@@ -89,6 +185,37 @@ export function NotesTab({
     });
     return results;
   }, [activeNote]);
+
+  // Recording elapsed ticker
+  useEffect(() => {
+    if (!isRecording) return;
+    const id = window.setInterval(() => {
+      setRecordingSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isRecording]);
+
+  // Cleanup MediaStream on unmount
+  useEffect(() => {
+    return () => {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  // Rehearsal / Agenda Countdown Timer
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerRemainingSec((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
 
   const showToast = (msg: string) => {
     setFeedbackBanner(msg);
@@ -113,7 +240,8 @@ export function NotesTab({
       title: `${NOTE_KIND_LABELS[kind]} mới — ${space.code}`,
       content_json: { body: templates[kind] },
       note_kind: kind,
-      attached_document_id: null,
+      attached_document_id: documents[0]?.id || null,
+      audio_bookmarks_json: [],
       created_at: now,
       updated_at: now,
     };
@@ -125,11 +253,7 @@ export function NotesTab({
     const el = textareaRef.current;
     if (!el) return;
     const sel = el.value.slice(el.selectionStart, el.selectionEnd).trim();
-    if (sel.length >= 5) {
-      setSelectedText(sel);
-    } else {
-      setSelectedText('');
-    }
+    setSelectedText(sel.length >= 5 ? sel : '');
   };
 
   const openExtractModal = (mode: 'rule' | 'deliverable', text: string) => {
@@ -177,11 +301,11 @@ export function NotesTab({
         submission_url: '',
         required_format: '.pdf',
         naming_pattern: '',
-        pipeline_stage:
-          workspaceType === 'work' ? 'Dự thảo (Draft)' : 'Chưa bắt đầu',
+        pipeline_stage: workspaceType === 'work' ? 'Dự thảo (Draft)' : 'Chưa bắt đầu',
         direction: 'mine',
         proof_url: '',
         proof_note: '',
+        deadline_history_json: [],
         is_sensitive: workspaceType === 'work',
         created_at: new Date().toISOString(),
       };
@@ -193,12 +317,19 @@ export function NotesTab({
     setSelectedText('');
   };
 
-  const insertSnippetAtCursor = (snippet: string) => {
+  const insertSnippetAtCursor = (snippet: string, inline = false) => {
     if (!activeNote) return;
     const el = textareaRef.current;
     const body = activeNote.content_json.body;
     const pos = el ? el.selectionStart : body.length;
-    const updatedBody = `${body.slice(0, pos)}${pos > 0 && body[pos - 1] !== '\n' ? '\n' : ''}${snippet}${body.slice(pos)}`;
+    const prefix = inline
+      ? pos > 0 && !/\s/.test(body[pos - 1])
+        ? ' '
+        : ''
+      : pos > 0 && body[pos - 1] !== '\n'
+        ? '\n'
+        : '';
+    const updatedBody = `${body.slice(0, pos)}${prefix}${snippet}${body.slice(pos)}`;
     onUpdateNote({
       ...activeNote,
       content_json: { body: updatedBody },
@@ -207,8 +338,110 @@ export function NotesTab({
     window.setTimeout(() => {
       if (el) {
         el.focus();
+        const nextPos = pos + prefix.length + snippet.length;
+        el.setSelectionRange(nextPos, nextPos);
       }
     }, 30);
+  };
+
+  // Start / Stop MediaRecorder Audio Bookmarking (with graceful timer-only fallback if mic unavailable in iframe)
+  const handleToggleRecording = async () => {
+    if (isRecording) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      mediaRecorderRef.current = null;
+      setIsRecording(false);
+      showToast('Đã dừng ghi âm. Bạn có thể bấm "Xuất tóm tắt" để AI tổng hợp các mốc đã đánh dấu.');
+      return;
+    }
+
+    setRecordingSeconds(0);
+    setRecorderNote(null);
+    try {
+      if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        const recorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+        setRecorderNote('Đang ghi âm qua micro trình duyệt');
+      } else {
+        setRecorderNote('Chế độ đánh dấu mốc thời gian (trình duyệt không cấp quyền micro)');
+      }
+    } catch {
+      setRecorderNote('Chế độ đánh dấu mốc thời gian (không có quyền micro trong iframe)');
+    }
+    setIsRecording(true);
+  };
+
+  const handleAddAudioBookmark = () => {
+    if (!activeNote) return;
+    const bm: AudioBookmark = {
+      id: generateId('abm'),
+      timestamp_sec: recordingSeconds,
+      label:
+        bookmarkLabelInput.trim() ||
+        `Điểm nhấn tại ${formatSecondsMmSs(recordingSeconds)}`,
+      created_at: new Date().toISOString(),
+    };
+    const nextList = [...(activeNote.audio_bookmarks_json || []), bm];
+    onUpdateNote({
+      ...activeNote,
+      audio_bookmarks_json: nextList,
+      updated_at: new Date().toISOString(),
+    });
+    setBookmarkLabelInput('');
+    showToast(`Đã lưu mốc âm thanh [${formatSecondsMmSs(bm.timestamp_sec)}].`);
+  };
+
+  const handleDeleteAudioBookmark = (bmId: string) => {
+    if (!activeNote) return;
+    onUpdateNote({
+      ...activeNote,
+      audio_bookmarks_json: (activeNote.audio_bookmarks_json || []).filter(
+        (b) => b.id !== bmId
+      ),
+      updated_at: new Date().toISOString(),
+    });
+  };
+
+  const handleGenerateSummary = async () => {
+    if (!activeNote) return;
+    setSummaryOpen(true);
+    setSummaryLoading(true);
+    try {
+      const res = await runSessionSummary({
+        noteTitle: activeNote.title,
+        noteBody: activeNote.content_json.body,
+        spaceName: space.name,
+        spaceCode: space.code,
+        workspaceType,
+        audioBookmarks: activeNote.audio_bookmarks_json || [],
+      });
+      setSummaryResult(res);
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleCopySummary = () => {
+    if (!summaryResult) return;
+    const textToCopy =
+      summaryTab === 'zalo'
+        ? summaryResult.zalo_slack_message
+        : `Tiêu đề: ${summaryResult.formal_email_subject}\n\n${summaryResult.formal_email_body}`;
+    navigator.clipboard?.writeText(textToCopy);
+    setCopiedSummary(true);
+    window.setTimeout(() => setCopiedSummary(false), 1800);
+  };
+
+  const setTimerPreset = (minutes: number) => {
+    setTimerRunning(false);
+    setTimerMinutesInput(minutes);
+    setTimerRemainingSec(minutes * 60);
   };
 
   const accentBtn =
@@ -216,332 +449,805 @@ export function NotesTab({
       ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
       : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left Column: Notes List */}
-      <div className="lg:col-span-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#5C5A54]">
-            Danh sách ghi chép ({sortedNotes.length})
-          </span>
-          <button
-            type="button"
-            onClick={() => handleNewNote(workspaceType === 'work' ? 'meeting' : 'lecture')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${accentBtn}`}
-          >
-            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Ghi chép mới
-          </button>
-        </div>
+  const activeBookmarks = activeNote?.audio_bookmarks_json || [];
 
-        <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
-          {sortedNotes.length === 0 ? (
-            <div className="p-5 text-xs text-[#5C5A54] text-center">
-              Chưa có ghi chép nào trong không gian này.
+  return (
+    <div className="space-y-5">
+      {/* V2.2: 60-Second Recall Card (Flat, collapsible paper surface) */}
+      <div className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setRecallExpanded((v) => !v)}
+          className="w-full px-4 py-2.5 bg-[#F7F6F2] flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#1A1A1A]">
+            <span>Thẻ hồi tưởng 60 giây</span>
+            <span className="font-normal text-[#5C5A54]">
+              — Tóm lược ngữ cảnh trước phiên làm việc
+            </span>
+          </div>
+          {recallExpanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+          )}
+        </button>
+
+        {recallExpanded && (
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E2DFD7] text-xs">
+            <div className="p-3.5 space-y-1">
+              <div className="font-medium text-[#5C5A54]">1. Dừng lại ở ghi chú gần nhất</div>
+              <p className="text-[#1A1A1A] leading-relaxed line-clamp-2">
+                {recallData.latestSnippet}
+              </p>
+            </div>
+            <div className="p-3.5 space-y-1">
+              <div className="font-medium text-[#5C5A54]">2. Đầu việc gần nhất</div>
+              {recallData.nearestDeliverable ? (
+                <div className="space-y-0.5">
+                  <div className="text-[#1A1A1A] font-medium line-clamp-1">
+                    {recallData.nearestDeliverable.title}
+                  </div>
+                  <div className="font-mono tabular-nums text-[#5C5A54]">
+                    Hạn: {formatVnDateTime(recallData.nearestDeliverable.due_at)}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[#5C5A54]">Không còn đầu việc mở.</p>
+              )}
+            </div>
+            <div className="p-3.5 space-y-1">
+              <div className="font-medium text-[#5C5A54]">3. Quy tắc nghiêm trọng cần nhớ</div>
+              {recallData.criticalRule ? (
+                <p className="text-[#B42318] leading-relaxed line-clamp-2">
+                  {recallData.criticalRule.content}
+                </p>
+              ) : (
+                <p className="text-[#5C5A54]">Chưa có quy tắc cấm kỵ.</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Content Layout: Split-Screen (Reference Doc + Editor) OR Standard (Notes List + Editor) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Pane: Either Split-Screen Reference Viewer OR Notes List */}
+        {splitScreen ? (
+          <div className="lg:col-span-5 bg-white border border-[#E2DFD7] rounded-md overflow-hidden flex flex-col max-h-[680px]">
+            <div className="px-4 py-2.5 border-b border-[#E2DFD7] bg-[#F7F6F2] flex items-center justify-between gap-2">
+              <select
+                value={attachedDoc?.id || ''}
+                onChange={(e) => {
+                  if (!activeNote) return;
+                  onUpdateNote({
+                    ...activeNote,
+                    attached_document_id: e.target.value || null,
+                    updated_at: new Date().toISOString(),
+                  });
+                  setSplitPageNumber(1);
+                }}
+                aria-label="Chọn tài liệu xem chia đôi màn hình"
+                className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+              >
+                {documents.length === 0 ? (
+                  <option value="">Chưa có tài liệu trong không gian</option>
+                ) : (
+                  documents.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))
+                )}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setSplitScreen(false)}
+                className="p-1 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                title="Đóng chế độ chia đôi"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+              </button>
+            </div>
+
+            {attachedDoc ? (
+              <>
+                <div className="px-4 py-2 border-b border-[#E2DFD7] bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[#5C5A54]">Trang:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      value={splitPageNumber}
+                      onChange={(e) =>
+                        setSplitPageNumber(Math.max(1, Number(e.target.value) || 1))
+                      }
+                      className="w-14 px-2 py-0.5 text-xs font-mono tabular-nums bg-[#F7F6F2] border border-[#E2DFD7] rounded"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      insertSnippetAtCursor(`[Trang ${splitPageNumber}] `, true);
+                      showToast(`Đã chèn mốc [Trang ${splitPageNumber}] vào vị trí con trỏ.`);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1E3A5F] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                  >
+                    <Bookmark className="w-3 h-3" strokeWidth={1.5} />
+                    Đánh dấu trang [Trang {splitPageNumber}]
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F7F6F2]/50">
+                  {attachedDoc.file_type === 'image' && attachedDoc.file_url ? (
+                    <img
+                      src={attachedDoc.file_url}
+                      alt={attachedDoc.title}
+                      className="w-full rounded border border-[#E2DFD7]"
+                    />
+                  ) : attachedDoc.file_type === 'pdf' &&
+                    attachedDoc.file_url &&
+                    attachedDoc.file_url.startsWith('http') &&
+                    attachedDoc.file_url.toLowerCase().includes('.pdf') ? (
+                    <iframe
+                      src={attachedDoc.file_url}
+                      title={attachedDoc.title}
+                      className="w-full h-72 border border-[#E2DFD7] rounded bg-white"
+                    />
+                  ) : null}
+
+                  {attachedDocChunks.length > 0 ? (
+                    attachedDocChunks.map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="bg-white border border-[#E2DFD7] rounded p-3.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5A54]">
+                          <span>Trang {ch.page_number}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSplitPageNumber(ch.page_number);
+                              insertSnippetAtCursor(`[Trang ${ch.page_number}] `, true);
+                            }}
+                            className="font-sans text-[#1E3A5F] hover:underline cursor-pointer"
+                          >
+                            + Chèn [Trang {ch.page_number}]
+                          </button>
+                        </div>
+                        <p className="text-xs text-[#1A1A1A] leading-relaxed whitespace-pre-wrap">
+                          {ch.content_snippet}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="bg-white border border-[#E2DFD7] rounded p-4 text-xs text-[#1A1A1A] leading-relaxed whitespace-pre-wrap">
+                      {attachedDoc.content_text || attachedDoc.summary_text}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="p-6 text-xs text-[#5C5A54] text-center">
+                Chưa có tài liệu nào trong không gian này để mở chia đôi màn hình.
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="lg:col-span-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#5C5A54]">
+                Danh sách ghi chép ({sortedNotes.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => handleNewNote(workspaceType === 'work' ? 'meeting' : 'lecture')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${accentBtn}`}
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                Ghi chép mới
+              </button>
+            </div>
+
+            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+              {sortedNotes.length === 0 ? (
+                <div className="p-5 text-xs text-[#5C5A54] text-center">
+                  Chưa có ghi chép nào trong không gian này.
+                </div>
+              ) : (
+                sortedNotes.map((note) => {
+                  const isActive = activeNote?.id === note.id;
+                  return (
+                    <button
+                      key={note.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveNoteId(note.id);
+                        setSelectedText('');
+                        setExtractDraft(null);
+                        setSummaryOpen(false);
+                      }}
+                      className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
+                        isActive ? 'bg-[#EFECE6]/85' : 'hover:bg-[#F7F6F2]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#5C5A54]">
+                        <span>{NOTE_KIND_LABELS[note.note_kind]}</span>
+                        <span className="font-mono tabular-nums">
+                          {formatVnDateTime(note.updated_at).split(' ')[0]}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-sm font-medium text-[#1A1A1A] line-clamp-2">
+                        {note.title}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Right Column: Paper Desk Editor + Tactical Tools */}
+        <div className={splitScreen ? 'lg:col-span-7 space-y-3' : 'lg:col-span-8 space-y-3'}>
+          {feedbackBanner && (
+            <div className="px-4 py-2.5 text-xs font-medium text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md">
+              {feedbackBanner}
+            </div>
+          )}
+
+          {!activeNote ? (
+            <div className="bg-white border border-[#E2DFD7] rounded-md p-10 text-center space-y-3">
+              <FileText className="w-6 h-6 text-[#5C5A54] mx-auto" strokeWidth={1.5} />
+              <p className="text-sm text-[#5C5A54]">
+                Tạo bài ghi chép đầu tiên để bắt đầu viết và sử dụng công cụ tác chiến trực tiếp.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleNewNote(workspaceType === 'work' ? 'meeting' : 'lecture')}
+                className={`px-4 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+              >
+                Tạo ghi chép mới
+              </button>
             </div>
           ) : (
-            sortedNotes.map((note) => {
-              const isActive = activeNote?.id === note.id;
-              return (
-                <button
-                  key={note.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveNoteId(note.id);
-                    setSelectedText('');
-                    setExtractDraft(null);
-                  }}
-                  className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
-                    isActive ? 'bg-[#EFECE6]/85' : 'hover:bg-[#F7F6F2]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#5C5A54]">
-                    <span>{NOTE_KIND_LABELS[note.note_kind]}</span>
+            <div className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
+              {/* Tactical Toolbar */}
+              <div className="px-4 py-2.5 border-b border-[#E2DFD7] bg-[#F7F6F2] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={activeNote.note_kind}
+                    onChange={(e) =>
+                      onUpdateNote({
+                        ...activeNote,
+                        note_kind: e.target.value as NoteKind,
+                        updated_at: new Date().toISOString(),
+                      })
+                    }
+                    aria-label="Phân loại ghi chép"
+                    className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                  >
+                    {Object.entries(NOTE_KIND_LABELS).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setSplitScreen((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                      splitScreen
+                        ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                        : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                    }`}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Chia đôi
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleRecording()}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                      isRecording
+                        ? 'bg-[#B42318] text-white border-[#B42318]'
+                        : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                    }`}
+                  >
+                    {isRecording ? (
+                      <>
+                        <Square className="w-3 h-3" strokeWidth={1.5} />
+                        Dừng ({formatSecondsMmSs(recordingSeconds)})
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        Ghi âm mốc
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTimerOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                      timerOpen || timerRunning
+                        ? 'bg-[#EFECE6] text-[#1A1A1A] border-[#B8B3A8]'
+                        : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                    }`}
+                  >
+                    <Timer className="w-3.5 h-3.5" strokeWidth={1.5} />
                     <span className="font-mono tabular-nums">
-                      {formatVnDateTime(note.updated_at).split(' ')[0]}
+                      {timerRunning ? formatSecondsMmSs(timerRemainingSec) : 'Nhịp độ'}
                     </span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => insertSnippetAtCursor('/luuy ')}
+                    className="px-2 py-1 text-xs font-mono text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
+                    title="Chèn lệnh /luuy để trích xuất quy tắc"
+                  >
+                    +/luuy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateSummary()}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${accentBtn}`}
+                  >
+                    <Send className="w-3 h-3" strokeWidth={1.5} />
+                    Xuất tóm tắt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteNote(activeNote.id);
+                      setActiveNoteId('');
+                    }}
+                    aria-label="Xóa ghi chép này"
+                    className="p-1.5 text-[#5C5A54] hover:text-[#B42318] rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Active Audio Bookmark Recording Bar */}
+              {(isRecording || activeBookmarks.length > 0) && (
+                <div className="px-4 py-3 border-b border-[#E2DFD7] bg-[#F7F6F2]/80 space-y-2.5">
+                  {isRecording && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-[#B42318] whitespace-nowrap">
+                        REC {formatSecondsMmSs(recordingSeconds)}
+                      </span>
+                      <input
+                        type="text"
+                        value={bookmarkLabelInput}
+                        onChange={(e) => setBookmarkLabelInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddAudioBookmark();
+                          }
+                        }}
+                        placeholder="Ghi chú ngắn cho mốc âm thanh này..."
+                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddAudioBookmark}
+                        className="px-3 py-1 text-xs font-medium text-white bg-[#1A1A1A] hover:bg-[#333333] rounded cursor-pointer whitespace-nowrap"
+                      >
+                        Đánh dấu mốc
+                      </button>
+                    </div>
+                  )}
+                  {recorderNote && isRecording && (
+                    <div className="text-[11px] text-[#5C5A54]">{recorderNote}</div>
+                  )}
+
+                  {activeBookmarks.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-[#5C5A54]">
+                        <span className="font-medium">
+                          Mốc âm thanh đã lưu ({activeBookmarks.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleGenerateSummary()}
+                          className="text-[#1E3A5F] hover:underline cursor-pointer"
+                        >
+                          AI tóm tắt các điểm nhấn
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {activeBookmarks.map((bm) => (
+                          <span
+                            key={bm.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                          >
+                            <span className="font-mono tabular-nums text-[#1E3A5F] font-medium">
+                              {formatSecondsMmSs(bm.timestamp_sec)}
+                            </span>
+                            <span className="text-[#1A1A1A]">{bm.label}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAudioBookmark(bm.id)}
+                              aria-label="Xóa mốc âm thanh"
+                              className="text-[#5C5A54] hover:text-[#B42318] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" strokeWidth={1.5} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* One-Tap Session Summary Drawer (Zalo/Slack + Formal Email) */}
+              {summaryOpen && (
+                <div className="px-5 py-4 border-b border-[#E2DFD7] bg-[#F7F6F2] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center p-0.5 bg-[#EFECE6] border border-[#E2DFD7] rounded">
+                      <button
+                        type="button"
+                        onClick={() => setSummaryTab('zalo')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
+                          summaryTab === 'zalo'
+                            ? 'bg-white text-[#1A1A1A]'
+                            : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                        }`}
+                      >
+                        Tin nhắn Zalo / Slack
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSummaryTab('email')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
+                          summaryTab === 'email'
+                            ? 'bg-white text-[#1A1A1A]'
+                            : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                        }`}
+                      >
+                        Email trang trọng
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {summaryResult && (
+                        <button
+                          type="button"
+                          onClick={handleCopySummary}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" strokeWidth={1.5} />
+                          {copiedSummary ? 'Đã sao chép' : 'Sao chép'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSummaryOpen(false)}
+                        className="p-1 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="mt-1 text-sm font-medium text-[#1A1A1A] line-clamp-2">
-                    {note.title}
+
+                  {summaryLoading ? (
+                    <div className="py-5 flex items-center justify-center gap-2 text-xs text-[#5C5A54]">
+                      <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+                      Đang chuẩn hóa bản tóm tắt phiên làm việc...
+                    </div>
+                  ) : summaryResult ? (
+                    <div className="space-y-2.5">
+                      {summaryTab === 'zalo' ? (
+                        <pre className="bg-white border border-[#E2DFD7] rounded p-3.5 text-xs text-[#1A1A1A] whitespace-pre-wrap font-sans leading-relaxed">
+                          {summaryResult.zalo_slack_message}
+                        </pre>
+                      ) : (
+                        <div className="bg-white border border-[#E2DFD7] rounded p-3.5 space-y-2 text-xs">
+                          <div className="pb-2 border-b border-[#E2DFD7]">
+                            <span className="text-[#5C5A54]">Tiêu đề: </span>
+                            <span className="font-semibold text-[#1A1A1A]">
+                              {summaryResult.formal_email_subject}
+                            </span>
+                          </div>
+                          <pre className="text-[#1A1A1A] whitespace-pre-wrap font-sans leading-relaxed">
+                            {summaryResult.formal_email_body}
+                          </pre>
+                        </div>
+                      )}
+
+                      {summaryResult.audio_highlights.length > 0 && (
+                        <div className="bg-white border border-[#E2DFD7] rounded p-3 space-y-1 text-xs">
+                          <div className="font-semibold text-[#5C5A54]">
+                            Tóm tắt điểm nhấn từ Audio Bookmark:
+                          </div>
+                          {summaryResult.audio_highlights.map((h, i) => (
+                            <div key={i} className="text-[#1A1A1A]">
+                              - {h}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="text-[11px] text-[#5C5A54]">{summaryResult.engine_note}</div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+
+              {/* Selection Action Bar */}
+              {selectedText && !extractDraft && (
+                <div className="px-5 py-2.5 border-b border-[#E2DFD7] bg-[#EFECE6] flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-[#1A1A1A] truncate max-w-md">
+                    Đoạn đang chọn: &ldquo;{selectedText.slice(0, 70)}
+                    {selectedText.length > 70 ? '...' : ''}&rdquo;
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openExtractModal('rule', selectedText)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#F7F6F2] cursor-pointer"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Lưu thành Quy tắc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openExtractModal('deliverable', selectedText)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#F7F6F2] cursor-pointer"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Tạo Đầu việc
+                    </button>
                   </div>
-                </button>
-              );
-            })
+                </div>
+              )}
+
+              {/* Inline Extract Confirmation Form */}
+              {extractDraft && (
+                <div className="px-5 py-4 border-b border-[#E2DFD7] bg-[#F7F6F2] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#1A1A1A]">
+                      {extractDraft.mode === 'rule'
+                        ? 'Trích xuất thành Quy tắc kiểm duyệt (Atomic Rule)'
+                        : 'Tạo Đầu việc nộp bài từ ghi chú'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExtractDraft(null)}
+                      className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={extractDraft.text}
+                    onChange={(e) =>
+                      setExtractDraft({ ...extractDraft, text: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 text-sm bg-white border border-[#E2DFD7] rounded focus:outline-none focus:border-[#1E3A5F]"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    {extractDraft.mode === 'rule' ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={extractDraft.severity}
+                          onChange={(e) =>
+                            setExtractDraft({
+                              ...extractDraft,
+                              severity: e.target.value as RuleSeverity,
+                            })
+                          }
+                          className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                        >
+                          <option value="forbidden">Cấm kỵ</option>
+                          <option value="warning">Cảnh báo</option>
+                          <option value="tip">Mẹo hay</option>
+                        </select>
+                        <select
+                          value={extractDraft.checkMode}
+                          onChange={(e) =>
+                            setExtractDraft({
+                              ...extractDraft,
+                              checkMode: e.target.value as RuleCheckMode,
+                            })
+                          }
+                          className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                        >
+                          <option value="auto">Kiểm tự động (auto)</option>
+                          <option value="manual">Kiểm thủ công (manual)</option>
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
+                        <span>Hạn nộp:</span>
+                        <input
+                          type="datetime-local"
+                          value={extractDraft.dueDate}
+                          onChange={(e) =>
+                            setExtractDraft({ ...extractDraft, dueDate: e.target.value })
+                          }
+                          className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleConfirmExtract}
+                      className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+                    >
+                      Xác nhận lưu
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Editor Surface */}
+              <div className="p-6 space-y-4">
+                <input
+                  type="text"
+                  value={activeNote.title}
+                  onChange={(e) =>
+                    onUpdateNote({
+                      ...activeNote,
+                      title: e.target.value,
+                      updated_at: new Date().toISOString(),
+                    })
+                  }
+                  placeholder="Tiêu đề ghi chép..."
+                  className="w-full text-xl font-semibold text-[#1A1A1A] bg-transparent focus:outline-none border-b border-transparent focus:border-[#E2DFD7] pb-1"
+                />
+
+                <textarea
+                  ref={textareaRef}
+                  value={activeNote.content_json.body}
+                  onChange={(e) =>
+                    onUpdateNote({
+                      ...activeNote,
+                      content_json: { body: e.target.value },
+                      updated_at: new Date().toISOString(),
+                    })
+                  }
+                  onSelect={handleSelectionCapture}
+                  onMouseUp={handleSelectionCapture}
+                  onKeyUp={handleSelectionCapture}
+                  rows={15}
+                  placeholder="Bắt đầu ghi chép bài học hoặc biên bản họp... Gõ /luuy <nội dung> hoặc bôi đen văn bản để trích xuất ngay thành Quy tắc / Đầu việc."
+                  className="w-full text-[15px] leading-7 text-[#1A1A1A] bg-transparent focus:outline-none resize-y placeholder:text-[#5C5A54]/60"
+                />
+              </div>
+
+              {/* Detected /luuy lines footer */}
+              {slashCommandMatches.length > 0 && (
+                <div className="px-5 py-3.5 border-t border-[#E2DFD7] bg-[#F7F6F2] space-y-2">
+                  <div className="text-xs font-semibold text-[#5C5A54]">
+                    Phát hiện lệnh <span className="font-mono text-[#1A1A1A]">/luuy</span> trong bài ghi ({slashCommandMatches.length})
+                  </div>
+                  {slashCommandMatches.map((m) => (
+                    <div
+                      key={`${m.lineIndex}-${m.text}`}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-[#E2DFD7] rounded px-3 py-2"
+                    >
+                      <span className="text-xs text-[#1A1A1A] line-clamp-2">{m.text}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openExtractModal('rule', m.text)}
+                          className="px-2.5 py-1 text-xs font-medium text-[#1E3A5F] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                        >
+                          + Lưu Quy tắc
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openExtractModal('deliverable', m.text)}
+                          className="px-2.5 py-1 text-xs font-medium text-[#1A1A1A] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                        >
+                          + Tạo Đầu việc
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      {/* Right Column: Paper Desk Editor */}
-      <div className="lg:col-span-8 space-y-3">
-        {feedbackBanner && (
-          <div className="px-4 py-2.5 text-xs font-medium text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md">
-            {feedbackBanner}
-          </div>
-        )}
-
-        {!activeNote ? (
-          <div className="bg-white border border-[#E2DFD7] rounded-md p-10 text-center space-y-3">
-            <FileText className="w-6 h-6 text-[#5C5A54] mx-auto" strokeWidth={1.5} />
-            <p className="text-sm text-[#5C5A54]">
-              Tạo bài ghi chép đầu tiên để bắt đầu viết và trích xuất quy tắc nội dòng.
-            </p>
+      {/* V2.2: Compact Floating Agenda & Rehearsal Timer */}
+      {timerOpen && (
+        <div className="fixed bottom-5 right-5 z-40 w-64 bg-white/95 backdrop-blur-md border border-[#E2DFD7] rounded-md p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A1A1A]">
+              <Timer className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+              Đồng hồ nhịp độ
+            </span>
             <button
               type="button"
-              onClick={() => handleNewNote(workspaceType === 'work' ? 'meeting' : 'lecture')}
-              className={`px-4 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+              onClick={() => setTimerOpen(false)}
+              className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+              aria-label="Thu gọn đồng hồ"
             >
-              Tạo ghi chép mới
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           </div>
-        ) : (
-          <div className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
-            {/* Note Meta Toolbar */}
-            <div className="px-5 py-3 border-b border-[#E2DFD7] bg-[#F7F6F2] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={activeNote.note_kind}
-                  onChange={(e) =>
-                    onUpdateNote({
-                      ...activeNote,
-                      note_kind: e.target.value as NoteKind,
-                      updated_at: new Date().toISOString(),
-                    })
-                  }
-                  aria-label="Phân loại ghi chép"
-                  className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A] focus:outline-none"
-                >
-                  {Object.entries(NOTE_KIND_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
 
-                <select
-                  value={activeNote.attached_document_id || ''}
-                  onChange={(e) =>
-                    onUpdateNote({
-                      ...activeNote,
-                      attached_document_id: e.target.value || null,
-                      updated_at: new Date().toISOString(),
-                    })
-                  }
-                  aria-label="Tài liệu tham khảo đính kèm"
-                  className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A] max-w-[220px] focus:outline-none"
-                >
-                  <option value="">Không gắn tài liệu tham khảo</option>
-                  {documents.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      Tài liệu: {d.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => insertSnippetAtCursor('/luuy ')}
-                  className="px-2.5 py-1 text-xs font-mono text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
-                  title="Chèn lệnh /luuy để trích xuất quy tắc"
-                >
-                  + /luuy
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteNote(activeNote.id);
-                    setActiveNoteId('');
-                  }}
-                  aria-label="Xóa ghi chép này"
-                  className="p-1.5 text-[#5C5A54] hover:text-[#B42318] rounded cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                </button>
-              </div>
-            </div>
-
-            {/* Selection Action Bar */}
-            {selectedText && !extractDraft && (
-              <div className="px-5 py-2.5 border-b border-[#E2DFD7] bg-[#EFECE6] flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-[#1A1A1A] truncate max-w-md">
-                  Đoạn đang chọn: &ldquo;{selectedText.slice(0, 70)}
-                  {selectedText.length > 70 ? '...' : ''}&rdquo;
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openExtractModal('rule', selectedText)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#F7F6F2] cursor-pointer"
-                  >
-                    <BookmarkPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    Lưu thành Quy tắc
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openExtractModal('deliverable', selectedText)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#F7F6F2] cursor-pointer"
-                  >
-                    <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    Tạo Đầu việc
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Inline Extract Confirmation Form */}
-            {extractDraft && (
-              <div className="px-5 py-4 border-b border-[#E2DFD7] bg-[#F7F6F2] space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#1A1A1A]">
-                    {extractDraft.mode === 'rule'
-                      ? 'Trích xuất thành Quy tắc kiểm duyệt (Atomic Rule)'
-                      : 'Tạo Đầu việc nộp bài từ ghi chú'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setExtractDraft(null)}
-                    className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  </button>
-                </div>
-
-                <input
-                  type="text"
-                  value={extractDraft.text}
-                  onChange={(e) =>
-                    setExtractDraft({ ...extractDraft, text: e.target.value })
-                  }
-                  className="w-full px-3 py-1.5 text-sm bg-white border border-[#E2DFD7] rounded focus:outline-none focus:border-[#1E3A5F]"
-                />
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  {extractDraft.mode === 'rule' ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        value={extractDraft.severity}
-                        onChange={(e) =>
-                          setExtractDraft({
-                            ...extractDraft,
-                            severity: e.target.value as RuleSeverity,
-                          })
-                        }
-                        className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
-                      >
-                        <option value="forbidden">Cấm kỵ</option>
-                        <option value="warning">Cảnh báo</option>
-                        <option value="tip">Mẹo hay</option>
-                      </select>
-                      <select
-                        value={extractDraft.checkMode}
-                        onChange={(e) =>
-                          setExtractDraft({
-                            ...extractDraft,
-                            checkMode: e.target.value as RuleCheckMode,
-                          })
-                        }
-                        className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
-                      >
-                        <option value="auto">Kiểm tự động (auto)</option>
-                        <option value="manual">Kiểm thủ công (manual)</option>
-                      </select>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
-                      <span>Hạn nộp:</span>
-                      <input
-                        type="datetime-local"
-                        value={extractDraft.dueDate}
-                        onChange={(e) =>
-                          setExtractDraft({ ...extractDraft, dueDate: e.target.value })
-                        }
-                        className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
-                      />
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleConfirmExtract}
-                    className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
-                  >
-                    Xác nhận lưu
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Editor Surface */}
-            <div className="p-6 space-y-4">
-              <input
-                type="text"
-                value={activeNote.title}
-                onChange={(e) =>
-                  onUpdateNote({
-                    ...activeNote,
-                    title: e.target.value,
-                    updated_at: new Date().toISOString(),
-                  })
-                }
-                placeholder="Tiêu đề ghi chép..."
-                className="w-full text-xl font-semibold text-[#1A1A1A] bg-transparent focus:outline-none border-b border-transparent focus:border-[#E2DFD7] pb-1"
-              />
-
-              <textarea
-                ref={textareaRef}
-                value={activeNote.content_json.body}
-                onChange={(e) =>
-                  onUpdateNote({
-                    ...activeNote,
-                    content_json: { body: e.target.value },
-                    updated_at: new Date().toISOString(),
-                  })
-                }
-                onSelect={handleSelectionCapture}
-                onMouseUp={handleSelectionCapture}
-                onKeyUp={handleSelectionCapture}
-                rows={15}
-                placeholder="Bắt đầu ghi chép bài học hoặc biên bản họp... Gõ /luuy <nội dung> hoặc bôi đen văn bản để trích xuất ngay thành Quy tắc / Đầu việc."
-                className="w-full text-[15px] leading-7 text-[#1A1A1A] bg-transparent focus:outline-none resize-y placeholder:text-[#5C5A54]/60"
-              />
-            </div>
-
-            {/* Detected /luuy lines footer */}
-            {slashCommandMatches.length > 0 && (
-              <div className="px-5 py-3.5 border-t border-[#E2DFD7] bg-[#F7F6F2] space-y-2">
-                <div className="text-xs font-semibold text-[#5C5A54]">
-                  Phát hiện lệnh <span className="font-mono text-[#1A1A1A]">/luuy</span> trong bài ghi ({slashCommandMatches.length})
-                </div>
-                {slashCommandMatches.map((m) => (
-                  <div
-                    key={`${m.lineIndex}-${m.text}`}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-[#E2DFD7] rounded px-3 py-2"
-                  >
-                    <span className="text-xs text-[#1A1A1A] line-clamp-2">{m.text}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openExtractModal('rule', m.text)}
-                        className="px-2.5 py-1 text-xs font-medium text-[#1E3A5F] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
-                      >
-                        + Lưu Quy tắc
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openExtractModal('deliverable', m.text)}
-                        className="px-2.5 py-1 text-xs font-medium text-[#1A1A1A] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
-                      >
-                        + Tạo Đầu việc
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+          <div
+            className={`text-center font-mono text-3xl font-semibold tabular-nums py-1 ${
+              timerRemainingSec === 0
+                ? 'text-[#B42318]'
+                : timerRemainingSec <= 60
+                  ? 'text-[#B54708]'
+                  : 'text-[#1A1A1A]'
+            }`}
+          >
+            {formatSecondsMmSs(timerRemainingSec)}
           </div>
-        )}
-      </div>
+
+          <div className="flex items-center justify-between gap-1 text-xs">
+            {[5, 10, 15, 25].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                onClick={() => setTimerPreset(mins)}
+                className={`flex-1 py-1 font-mono tabular-nums rounded border cursor-pointer ${
+                  timerMinutesInput === mins
+                    ? 'bg-[#EFECE6] border-[#B8B3A8] text-[#1A1A1A] font-semibold'
+                    : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#5C5A54] hover:text-[#1A1A1A]'
+                }`}
+              >
+                {mins}p
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTimerRunning((r) => !r)}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded cursor-pointer ${accentBtn}`}
+            >
+              {timerRunning ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Tạm dừng
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Bắt đầu
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTimerRunning(false);
+                setTimerRemainingSec(timerMinutesInput * 60);
+              }}
+              aria-label="Đặt lại đồng hồ"
+              className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

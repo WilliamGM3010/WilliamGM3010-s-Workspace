@@ -1,25 +1,36 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ClipboardList,
   FileText,
+  Image as ImageIcon,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
   AtomicRule,
+  AuditCluster,
   AuditItem,
   AuditSession,
   AuditStatus,
   Deliverable,
   DocumentItem,
+  NoteItem,
   Space,
   WorkspaceType,
 } from '../types/schema';
-import { extractBrowserFilePayload, runAiAudit } from '../services/ai';
+import {
+  extractBrowserFilePayload,
+  extractImageBase64,
+  runAiAudit,
+  type SlideImagePayload,
+} from '../services/ai';
 import { generateId } from '../services/storage';
 import { formatVnDateTime, getAuditStatusMeta } from '../utils/format';
 
@@ -28,6 +39,8 @@ interface AuditorViewProps {
   spaces: Space[];
   deliverables: Deliverable[];
   rules: AtomicRule[];
+  documents: DocumentItem[];
+  notes: NoteItem[];
   auditSessions: AuditSession[];
   auditItems: AuditItem[];
   initialDeliverableId?: string;
@@ -58,6 +71,27 @@ const SAMPLE_STUDY_DRAFT = {
   ].join('\n'),
 };
 
+const SAMPLE_STUDY_V2_DRAFT = {
+  fileName: '21520123_NguyenAn_NCKH301_CuoiKy.pdf',
+  text: [
+    'TIỂU LUẬN CUỐI KỲ: ẢNH HƯỞNG CỦA TRÍ TUỆ NHÂN TẠO ĐẾN HIỆU QUẢ HỌC TẬP',
+    '',
+    '1. Đặt vấn đề',
+    'Nghiên cứu này phân tích tác động của các công cụ trí tuệ nhân tạo hỗ trợ đọc hiểu đối với hiệu suất học tập của sinh viên đại học năm 2025–2026.',
+    '',
+    '2. Cơ sở lý thuyết',
+    'Theo nghiên cứu thực nghiệm của Trần & Lê (2024) đăng trên Tạp chí Khoa học Giáo dục (tr. 45–58) và báo cáo của UNESCO (2024), phương pháp tóm tắt chủ động giúp cải thiện 38% khả năng ghi nhớ có hệ thống.',
+    '',
+    '3. Kết quả khảo sát',
+    'Bảng 1.1: Mức độ sử dụng công cụ AI của sinh viên theo năm học (n = 320)',
+    'Năm nhất: 62% | Năm hai: 74% | Năm ba: 85% | Năm tư: 91%',
+    'Nguồn: Tổng hợp kết quả khảo sát của nhóm nghiên cứu, 11/2026.',
+    '',
+    '4. Kết luận và Khuyến nghị',
+    'Kết quả cho thấy nhà trường cần ban hành quy chuẩn trích dẫn minh bạch theo chuẩn APA 7 trong các học phần nghiên cứu khoa học.',
+  ].join('\n'),
+};
+
 const SAMPLE_WORK_DRAFT = {
   fileName: 'Proposal_Q4_Draft.docx',
   text: [
@@ -74,18 +108,26 @@ const SAMPLE_WORK_DRAFT = {
   ].join('\n'),
 };
 
-const AUDIT_STEPS = [
-  'Kiểm tra định dạng tệp và biểu thức chính quy (Regex) tên tệp',
-  'Phân tách quy tắc tự động (auto) và danh mục kiểm tra thực địa (manual)',
-  'Thẩm định nội dung bản nháp theo từng quy tắc có chứng cứ',
-  'Tổng hợp điểm sẵn sàng và xóa bản nháp tạm thời (Zero Retention)',
+const AUDIT_STAGES = [
+  '1. Kiểm tra định dạng & Regex tên file',
+  '2. Chấm song song 3 cụm (Hình thức · Nội dung · Tính nhất quán)',
+  '3. Tổng hợp báo cáo',
 ];
+
+const CLUSTER_LABELS: Record<AuditCluster, string> = {
+  technical: 'Kỹ thuật tệp',
+  format: 'Cụm Hình thức',
+  content: 'Cụm Nội dung',
+  consistency: 'Cụm Tính nhất quán',
+};
 
 export function AuditorView({
   workspaceType,
   spaces,
   deliverables,
   rules,
+  documents,
+  notes,
   auditSessions,
   auditItems,
   initialDeliverableId,
@@ -94,6 +136,8 @@ export function AuditorView({
   onToggleManualCheck,
   onMarkDeliverableAudited,
 }: AuditorViewProps) {
+  // 100% Hooks unconditionally declared at top
+  const formTopRef = useRef<HTMLDivElement | null>(null);
   const [selectedDeliverableId, setSelectedDeliverableId] = useState<string>(
     initialDeliverableId || deliverables[0]?.id || ''
   );
@@ -101,6 +145,9 @@ export function AuditorView({
   const [draftText, setDraftText] = useState('');
   const [fileBase64, setFileBase64] = useState<string | undefined>(undefined);
   const [fileMimeType, setFileMimeType] = useState<string | undefined>(undefined);
+  const [slideImages, setSlideImages] = useState<SlideImagePayload[]>([]);
+  const [selectedBriefRef, setSelectedBriefRef] = useState<string>('');
+  const [recheckFromSessionId, setRecheckFromSessionId] = useState<string | null>(null);
   const [extractingFile, setExtractingFile] = useState(false);
 
   const [auditing, setAuditing] = useState(false);
@@ -112,6 +159,7 @@ export function AuditorView({
   useEffect(() => {
     if (initialDeliverableId) {
       setSelectedDeliverableId(initialDeliverableId);
+      setRecheckFromSessionId(null);
     } else if (
       deliverables.length > 0 &&
       !deliverables.some((d) => d.id === selectedDeliverableId)
@@ -152,12 +200,63 @@ export function AuditorView({
     [linkedRules]
   );
 
+  // Brief reference candidates for Work Mode (docs & notes from the deliverable's space first)
+  const briefCandidates = useMemo(() => {
+    const spaceId = selectedDeliverable?.space_id;
+    const spaceDocs = documents
+      .filter((d) => !spaceId || d.space_id === spaceId)
+      .map((d) => ({
+        key: `doc:${d.id}`,
+        title: `[Tài liệu] ${d.title}`,
+        rawTitle: d.title,
+        text: d.content_text || d.summary_text || d.title,
+      }));
+    const spaceNotes = notes
+      .filter((n) => !spaceId || n.space_id === spaceId)
+      .map((n) => ({
+        key: `note:${n.id}`,
+        title: `[Ghi chú] ${n.title}`,
+        rawTitle: n.title,
+        text: n.content_json?.body || n.title,
+      }));
+    return [...spaceDocs, ...spaceNotes];
+  }, [documents, notes, selectedDeliverable?.space_id]);
+
+  const selectedBrief = useMemo(
+    () => briefCandidates.find((b) => b.key === selectedBriefRef) || null,
+    [briefCandidates, selectedBriefRef]
+  );
+
   const sessionsForDeliverable = useMemo(() => {
     if (!selectedDeliverable) return [];
     return auditSessions
       .filter((s) => s.deliverable_id === selectedDeliverable.id)
       .sort((a, b) => b.version_number - a.version_number);
   }, [auditSessions, selectedDeliverable]);
+
+  const latestSession = sessionsForDeliverable[0] || null;
+
+  const recheckSourceSession = useMemo(() => {
+    if (!recheckFromSessionId) return null;
+    return sessionsForDeliverable.find((s) => s.id === recheckFromSessionId) || null;
+  }, [recheckFromSessionId, sessionsForDeliverable]);
+
+  const previousIssuesForRecheck = useMemo(() => {
+    if (!recheckSourceSession) return [];
+    return auditItems
+      .filter(
+        (it) =>
+          it.session_id === recheckSourceSession.id &&
+          (it.status === 'fail' || it.status === 'warning')
+      )
+      .map((it) => ({
+        rule_id: it.rule_id,
+        rule_content: it.rule_content,
+        status: it.status,
+        location: it.location,
+        evidence_quote: it.evidence_quote,
+      }));
+  }, [recheckSourceSession, auditItems]);
 
   const displayedSession = useMemo(() => {
     if (activeSessionId) {
@@ -167,11 +266,15 @@ export function AuditorView({
     return sessionsForDeliverable[0] || null;
   }, [sessionsForDeliverable, activeSessionId]);
 
+  const allSessionItems = useMemo(() => {
+    if (!displayedSession) return [];
+    return auditItems.filter((it) => it.session_id === displayedSession.id);
+  }, [displayedSession, auditItems]);
+
   const displayedItems = useMemo(() => {
     if (!displayedSession) return [];
-    const raw = auditItems.filter((it) => it.session_id === displayedSession.id);
     const order: Record<AuditStatus, number> = { fail: 0, warning: 1, pass: 2 };
-    return raw
+    return allSessionItems
       .filter((it) => statusFilter === 'all' || it.status === statusFilter)
       .sort((a, b) => {
         if (Boolean(a.is_technical) !== Boolean(b.is_technical)) {
@@ -179,18 +282,14 @@ export function AuditorView({
         }
         return order[a.status] - order[b.status];
       });
-  }, [displayedSession, auditItems, statusFilter]);
-
-  const allSessionItems = useMemo(() => {
-    if (!displayedSession) return [];
-    return auditItems.filter((it) => it.session_id === displayedSession.id);
-  }, [displayedSession, auditItems]);
+  }, [displayedSession, allSessionItems, statusFilter]);
 
   const counts = useMemo(() => {
     return {
       fail: allSessionItems.filter((i) => i.status === 'fail').length,
       warning: allSessionItems.filter((i) => i.status === 'warning').length,
       pass: allSessionItems.filter((i) => i.status === 'pass').length,
+      resolved: allSessionItems.filter((i) => i.is_resolved).length,
     };
   }, [allSessionItems]);
 
@@ -220,7 +319,43 @@ export function AuditorView({
     }
   };
 
+  const handleSlideImagesChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setErrorMsg(null);
+    try {
+      const encoded = await Promise.all(files.slice(0, 6).map((f) => extractImageBase64(f)));
+      setSlideImages((prev) => [...prev, ...encoded].slice(0, 6));
+    } catch {
+      setErrorMsg('Không thể đọc ảnh chụp slide đã chọn. Hãy thử định dạng .png hoặc .jpg.');
+    }
+    e.target.value = '';
+  };
+
+  const handleRemoveSlideImage = (idx: number) => {
+    setSlideImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleStartVersionRecheck = (baseSession: AuditSession) => {
+    setRecheckFromSessionId(baseSession.id);
+    setFileName('');
+    setDraftText('');
+    setFileBase64(undefined);
+    setFileMimeType(undefined);
+    setSlideImages([]);
+    setErrorMsg(null);
+    formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleLoadSample = () => {
+    if (recheckSourceSession && workspaceType === 'study') {
+      setFileName(SAMPLE_STUDY_V2_DRAFT.fileName);
+      setDraftText(SAMPLE_STUDY_V2_DRAFT.text);
+      setFileBase64(undefined);
+      setFileMimeType(undefined);
+      setErrorMsg(null);
+      return;
+    }
     const sample = workspaceType === 'work' ? SAMPLE_WORK_DRAFT : SAMPLE_STUDY_DRAFT;
     setFileName(sample.fileName);
     setDraftText(sample.text);
@@ -231,8 +366,10 @@ export function AuditorView({
 
   const handleRunAudit = async () => {
     if (!selectedDeliverable) return;
-    if (!draftText.trim() && !fileBase64) {
-      setErrorMsg('Vui lòng tải tệp hoặc dán nội dung bản nháp trước khi chạy kiểm duyệt.');
+    if (!draftText.trim() && !fileBase64 && slideImages.length === 0) {
+      setErrorMsg(
+        'Vui lòng tải tệp, đính kèm ảnh chụp slide hoặc dán nội dung bản nháp trước khi chạy kiểm duyệt.'
+      );
       return;
     }
 
@@ -241,7 +378,7 @@ export function AuditorView({
     setErrorMsg(null);
 
     const stepInterval = window.setInterval(() => {
-      setAuditStepIndex((prev) => (prev < AUDIT_STEPS.length - 1 ? prev + 1 : prev));
+      setAuditStepIndex((prev) => (prev < AUDIT_STAGES.length - 1 ? prev + 1 : prev));
     }, 650);
 
     try {
@@ -252,23 +389,43 @@ export function AuditorView({
         fileText: draftText,
         fileBase64,
         fileMimeType,
+        slideImages: slideImages.map((img) => ({
+          name: img.name,
+          base64: img.base64,
+          mimeType: img.mimeType,
+        })),
+        briefText: workspaceType === 'work' ? selectedBrief?.text || '' : '',
+        briefTitle: workspaceType === 'work' ? selectedBrief?.rawTitle || '' : '',
+        previousIssues: previousIssuesForRecheck,
         workspaceType,
       });
 
-      const nextVersion = (sessionsForDeliverable[0]?.version_number || 0) + 1;
+      const nextVersion = (latestSession?.version_number || 0) + 1;
       const sessionId = generateId('audit');
+      const resolvedManualIds = (res.manual_rules || manualRules).map((r) => r.id);
+
       const newSession: AuditSession = {
         id: sessionId,
         deliverable_id: selectedDeliverable.id,
         space_id: selectedDeliverable.space_id,
-        file_name: fileName.trim() || '(Bản dán trực tiếp)',
+        file_name:
+          fileName.trim() ||
+          (slideImages.length > 0 ? `${slideImages.length} ảnh chụp slide` : '(Bản dán trực tiếp)'),
         version_number: nextVersion,
         readiness_score: res.readiness_score,
+        previous_session_id: recheckSourceSession?.id || null,
+        previous_readiness_score: recheckSourceSession?.readiness_score ?? null,
+        brief_reference_title: workspaceType === 'work' ? selectedBrief?.rawTitle || '' : '',
+        slide_image_count: slideImages.length,
         engine: res.engine,
         engine_note: res.engine_note,
         summary: res.summary,
-        manual_rule_ids: (res.manual_rules || manualRules).map((r) => r.id),
+        manual_rule_ids: resolvedManualIds,
         manual_checked_ids: [],
+        manual_checklist_json: resolvedManualIds.map((rule_id) => ({
+          rule_id,
+          checked: false,
+        })),
         pii_masked_count: res.pii_masked_count || 0,
         created_at: new Date().toISOString(),
       };
@@ -283,10 +440,13 @@ export function AuditorView({
         evidence_quote: it.evidence_quote,
         fix_suggestion: it.fix_suggestion,
         is_technical: it.is_technical,
+        cluster: it.cluster,
+        is_resolved: Boolean(it.is_resolved),
       }));
 
       onSaveAuditSession(newSession, newItems);
       setActiveSessionId(sessionId);
+      setRecheckFromSessionId(null);
       setStatusFilter('all');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Lỗi khi chạy kiểm duyệt.');
@@ -301,16 +461,18 @@ export function AuditorView({
     ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
     : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
 
+  const nextVersionNumber = (latestSession?.version_number || 0) + 1;
+
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8 space-y-8">
+    <div ref={formTopRef} className="max-w-5xl mx-auto px-6 py-8 space-y-8">
       {/* Header */}
       <div className="pb-5 border-b border-[#E2DFD7] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#1A1A1A]">
-            AI Kiểm duyệt trước khi nộp (Pre-flight Auditor)
+            AI Kiểm duyệt Đa phương thức (Pre-flight &amp; QA Auditor)
           </h1>
           <p className="mt-1 text-xs text-[#5C5A54]">
-            Kiểm tra định dạng & Regex tên tệp trước, sau đó rà soát nội dung có trích dẫn bằng chứng theo tập quy tắc tích lũy và tách riêng bảng kiểm thủ công.
+            Kiểm tra định dạng &amp; Regex tên tệp, chấm song song 3 cụm (Hình thức · Nội dung · Tính nhất quán), đối chiếu Brief gốc và xác minh khắc phục theo phiên bản (v1 → v2).
           </p>
         </div>
         <button
@@ -318,11 +480,43 @@ export function AuditorView({
           onClick={handleLoadSample}
           className="px-3.5 py-2 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Nạp bản nháp mẫu (có cài sẵn lỗi)
+          {recheckSourceSession && !isWork
+            ? 'Nạp bản nháp mẫu v2 (đã sửa lỗi)'
+            : 'Nạp bản nháp mẫu (có cài sẵn lỗi)'}
         </button>
       </div>
 
-      {/* Step 1 & 2: Target Deliverable + Draft Upload/Paste */}
+      {/* Version Re-check Active Banner */}
+      {recheckSourceSession && (
+        <div className="bg-[#F7F6F2] border border-[#1E3A5F] rounded-md px-5 py-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-[#1A1A1A] flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 text-[#1E3A5F]" strokeWidth={1.5} />
+              <span>
+                Đang ở chế độ Kiểm tra lại theo phiên bản: v{recheckSourceSession.version_number} (
+                {recheckSourceSession.readiness_score}%) → v{nextVersionNumber}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRecheckFromSessionId(null)}
+              className="text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+            >
+              Hủy chế độ Re-check
+            </button>
+          </div>
+          <p className="text-xs text-[#5C5A54]">
+            Hệ thống sẽ gửi kèm{' '}
+            <span className="font-mono font-semibold text-[#1A1A1A]">
+              {previousIssuesForRecheck.length} lỗi / cảnh báo
+            </span>{' '}
+            của phiên v{recheckSourceSession.version_number} để xác minh từng điểm đã khắc phục hay chưa và đánh dấu{' '}
+            <span className="font-mono text-[#166534]">Đã khắc phục</span>.
+          </p>
+        </div>
+      )}
+
+      {/* Input Card: Deliverable, Draft, Slide Screenshots & Work Mode Brief */}
       <div className="bg-white border border-[#E2DFD7] rounded-md p-6 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div>
@@ -334,6 +528,8 @@ export function AuditorView({
               onChange={(e) => {
                 setSelectedDeliverableId(e.target.value);
                 setActiveSessionId(null);
+                setRecheckFromSessionId(null);
+                setSelectedBriefRef('');
               }}
               className="w-full px-3 py-2 text-sm bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
             >
@@ -381,7 +577,7 @@ export function AuditorView({
 
           <div>
             <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
-              2. Tên tệp nộp (dùng để kiểm tra định dạng & Regex)
+              2. Tên tệp nộp &amp; tải tệp văn bản (Zero Retention)
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -389,7 +585,7 @@ export function AuditorView({
                 value={fileName}
                 onChange={(e) => setFileName(e.target.value)}
                 placeholder={
-                  workspaceType === 'work'
+                  isWork
                     ? 'VD: NovaRetail_Proposal_Q4_v1.pdf'
                     : 'VD: 21520123_NguyenAn_NCKH301_CuoiKy.pdf'
                 }
@@ -407,14 +603,121 @@ export function AuditorView({
               </label>
             </div>
             <p className="mt-2 text-xs text-[#5C5A54]">
-              Hỗ trợ <span className="font-mono">.pdf, .docx, .pptx, .txt</span> hoặc dán trực tiếp văn bản bên dưới. Chính sách Zero Retention: bản nháp không lưu trên máy chủ.
+              Hỗ trợ <span className="font-mono">.pdf, .docx, .pptx, .txt</span> đọc trực tiếp trên trình duyệt; bản nháp không lưu vào Supabase Storage.
             </p>
           </div>
         </div>
 
+        {/* Multimodal Slide Screenshot Uploader + Work Mode Brief Selector */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2 border-t border-[#E2DFD7]">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-[#1A1A1A]">
+                3. Đính kèm ảnh chụp Slide / Trang tài liệu (Đa phương thức)
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap">
+                <ImageIcon className="w-3.5 h-3.5" strokeWidth={1.5} />
+                Thêm ảnh (.png/.jpg)
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  onChange={handleSlideImagesChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-[#5C5A54]">
+              Tối đa 6 ảnh để AI chấm bố cục, mật độ chữ và bảng biểu trực quan. Ảnh chỉ mã hóa tạm thời trên trình duyệt (Zero Retention).
+            </p>
+
+            {slideImages.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {slideImages.map((img, idx) => (
+                  <div
+                    key={`${img.name}-${idx}`}
+                    className="relative w-24 border border-[#E2DFD7] rounded bg-[#F7F6F2] p-1"
+                  >
+                    {img.previewUrl && (
+                      <img
+                        src={img.previewUrl}
+                        alt={img.name}
+                        className="w-full h-14 object-cover rounded-sm"
+                      />
+                    )}
+                    <div className="mt-1 text-[10px] font-mono text-[#5C5A54] truncate">
+                      {img.name}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSlideImage(idx)}
+                      aria-label={`Gỡ ảnh ${img.name}`}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#1A1A1A] text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-2.5 h-2.5" strokeWidth={2} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Work Mode Brief Cross-Check Selector */}
+          {isWork ? (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[#1A1A1A]">
+                4. Đối chiếu chéo với Brief gốc (My Work Mode)
+              </label>
+              <select
+                value={selectedBriefRef}
+                onChange={(e) => setSelectedBriefRef(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1B4332]"
+              >
+                <option value="">-- Không đối chiếu Brief gốc --</option>
+                {briefCandidates.map((b) => (
+                  <option key={b.key} value={b.key}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-[#5C5A54]">
+                AI sẽ đối chiếu chéo yêu cầu của Brief gốc với tên đối tác, KPI và số liệu trong bản nháp bàn giao.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-[#1A1A1A]">
+                4. Kiểm tra lại theo phiên bản (Version Re-check)
+              </div>
+              {latestSession ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F6F2] border border-[#E2DFD7] rounded-md px-3.5 py-2.5">
+                  <span className="text-xs text-[#5C5A54]">
+                    Phiên gần nhất:{' '}
+                    <span className="font-mono font-semibold text-[#1A1A1A]">
+                      v{latestSession.version_number} ({latestSession.readiness_score}%)
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStartVersionRecheck(latestSession)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Tải lên phiên bản tiếp theo (v{nextVersionNumber})
+                  </button>
+                </div>
+              ) : (
+                <p className="text-[11px] text-[#5C5A54]">
+                  Sau khi hoàn tất phiên kiểm duyệt v1, bạn có thể nạp bản sửa v2 để hệ thống tự động đối soát điểm đã khắc phục.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
         <div>
           <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
-            3. Nội dung văn bản bản nháp
+            Nội dung văn bản bản nháp
           </label>
           <textarea
             rows={7}
@@ -432,16 +735,31 @@ export function AuditorView({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2DFD7]">
-          <div className="text-xs text-[#5C5A54]">
+          <div className="text-xs text-[#5C5A54] flex flex-wrap items-center gap-x-3 gap-y-1">
             {fileBase64 ? (
               <span className="font-mono text-[#1A1A1A]">
-                Đã đính kèm tệp PDF nhị phân ({fileName}) cho đường ống thẩm định.
+                Đã đính kèm PDF nhị phân ({fileName})
               </span>
             ) : (
               <span className="tabular-nums">
-                Độ dài văn bản hiện tại:{' '}
-                {draftText.trim() ? draftText.trim().split(/\s+/).length : 0} từ
+                Độ dài văn bản: {draftText.trim() ? draftText.trim().split(/\s+/).length : 0} từ
               </span>
+            )}
+            {slideImages.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[#1A1A1A]">
+                  {slideImages.length} ảnh slide đính kèm
+                </span>
+              </>
+            )}
+            {selectedBrief && isWork && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#1B4332] font-medium">
+                  Đối chiếu Brief: {selectedBrief.rawTitle}
+                </span>
+              </>
             )}
           </div>
 
@@ -459,33 +777,49 @@ export function AuditorView({
             ) : (
               <>
                 <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-                Chạy kiểm duyệt trước khi nộp
+                {recheckSourceSession
+                  ? `Chạy kiểm duyệt lại (v${nextVersionNumber})`
+                  : 'Chạy kiểm duyệt trước khi nộp'}
               </>
             )}
           </button>
         </div>
 
-        {/* Live Step Progress */}
+        {/* 3-Stage Live Progress Bar */}
         {auditing && (
-          <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-2">
-            <div className="text-xs font-semibold text-[#1A1A1A]">
-              Tiến trình đường ống AI Kiểm duyệt
+          <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#1A1A1A]">
+                Tiến trình đường ống AI Kiểm duyệt song song
+              </span>
+              <span className="font-mono tabular-nums text-[#5C5A54]">
+                Chặng {auditStepIndex + 1}/{AUDIT_STAGES.length}
+              </span>
             </div>
-            {AUDIT_STEPS.map((step, idx) => (
+            <div className="w-full h-1.5 bg-[#E2DFD7] rounded-full overflow-hidden">
               <div
-                key={step}
-                className={`text-xs flex items-center gap-2 ${
-                  idx < auditStepIndex
-                    ? 'text-[#166534]'
-                    : idx === auditStepIndex
-                      ? 'text-[#1A1A1A] font-medium'
-                      : 'text-[#5C5A54]/60'
+                className={`h-full transition-all duration-300 ${
+                  isWork ? 'bg-[#1B4332]' : 'bg-[#1E3A5F]'
                 }`}
-              >
-                <span className="font-mono tabular-nums">0{idx + 1}.</span>
-                <span>{step}</span>
-              </div>
-            ))}
+                style={{ width: `${Math.round(((auditStepIndex + 1) / AUDIT_STAGES.length) * 100)}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {AUDIT_STAGES.map((stage, idx) => (
+                <div
+                  key={stage}
+                  className={`text-xs px-2.5 py-2 rounded border ${
+                    idx < auditStepIndex
+                      ? 'bg-white border-[#BBF7D0] text-[#166534]'
+                      : idx === auditStepIndex
+                        ? 'bg-white border-[#1A1A1A] text-[#1A1A1A] font-medium'
+                        : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#5C5A54]/70'
+                  }`}
+                >
+                  {stage}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -497,26 +831,74 @@ export function AuditorView({
           <div className="lg:col-span-8 space-y-4">
             {/* Readiness Score Header Block */}
             <div className="bg-white border border-[#E2DFD7] rounded-md p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
                     <span className="font-mono font-semibold text-[#1A1A1A]">
                       Phiên kiểm v{displayedSession.version_number}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono">{displayedSession.file_name}</span>
+                    <span className="font-mono truncate">{displayedSession.file_name}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums">
                       {formatVnDateTime(displayedSession.created_at)}
                     </span>
                   </div>
+
+                  {/* Score Comparison Delta when Version Re-check */}
+                  {displayedSession.previous_readiness_score != null && (
+                    <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 bg-[#F7F6F2] border border-[#E2DFD7] rounded text-xs font-mono tabular-nums">
+                      <span className="text-[#5C5A54]">
+                        v{Math.max(1, displayedSession.version_number - 1)}:{' '}
+                        {displayedSession.previous_readiness_score}%
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                      <span className="font-semibold text-[#1A1A1A]">
+                        v{displayedSession.version_number}: {displayedSession.readiness_score}%
+                      </span>
+                      {(() => {
+                        const delta =
+                          displayedSession.readiness_score -
+                          displayedSession.previous_readiness_score;
+                        const deltaStr = delta >= 0 ? `+${delta}%` : `${delta}%`;
+                        return (
+                          <span
+                            className={
+                              delta >= 0
+                                ? 'text-[#166534] font-semibold'
+                                : 'text-[#B42318] font-semibold'
+                            }
+                          >
+                            ({deltaStr})
+                          </span>
+                        );
+                      })()}
+                      {counts.resolved > 0 && (
+                        <>
+                          <span aria-hidden="true" className="text-[#5C5A54]">
+                            ·
+                          </span>
+                          <span className="text-[#166534]">
+                            Đã khắc phục {counts.resolved} lỗi
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   <p className="mt-2 text-sm text-[#1A1A1A] leading-relaxed">
                     {displayedSession.summary}
                   </p>
                   <p className="mt-1 text-xs text-[#5C5A54]">
                     {displayedSession.engine_note}
+                    {displayedSession.slide_image_count
+                      ? ` Đã thẩm định trực quan ${displayedSession.slide_image_count} ảnh slide.`
+                      : ''}
+                    {displayedSession.brief_reference_title
+                      ? ` Đã đối chiếu chéo với Brief "${displayedSession.brief_reference_title}".`
+                      : ''}
                     {displayedSession.pii_masked_count
-                      ? ` Đã tự động che ${displayedSession.pii_masked_count} thông tin nhạy cảm (PII) trước khi gửi phân tích.`
+                      ? ` Đã tự động che ${displayedSession.pii_masked_count} thông tin nhạy cảm (PII).`
                       : ''}
                   </p>
                 </div>
@@ -537,7 +919,7 @@ export function AuditorView({
                 </div>
               </div>
 
-              {/* Filter & Summary Row */}
+              {/* Filter & Version Re-check Row */}
               <div className="pt-4 border-t border-[#E2DFD7] flex flex-wrap items-center justify-between gap-3">
                 <div className="inline-flex items-center p-0.5 bg-[#EFECE6] rounded-md border border-[#E2DFD7]">
                   {(
@@ -563,15 +945,26 @@ export function AuditorView({
                   ))}
                 </div>
 
-                {selectedDeliverable && (
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => onMarkDeliverableAudited(selectedDeliverable.id)}
-                    className="text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer whitespace-nowrap"
+                    onClick={() => handleStartVersionRecheck(displayedSession)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded-md cursor-pointer whitespace-nowrap"
                   >
-                    Chuyển đầu việc sang &ldquo;{isWork ? 'Đã qua AI QA' : 'Đã qua AI Audit'}&rdquo;
+                    <RefreshCw className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                    Tải lên phiên bản tiếp theo (v{nextVersionNumber})
                   </button>
-                )}
+
+                  {selectedDeliverable && (
+                    <button
+                      type="button"
+                      onClick={() => onMarkDeliverableAudited(selectedDeliverable.id)}
+                      className="text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Chuyển sang &ldquo;{isWork ? 'Đã qua AI QA' : 'Đã qua AI Audit'}&rdquo;
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -590,16 +983,33 @@ export function AuditorView({
                       : item.status === 'warning'
                         ? AlertTriangle
                         : CheckCircle2;
+                  const clusterLabel = item.cluster
+                    ? CLUSTER_LABELS[item.cluster]
+                    : item.is_technical
+                      ? 'Kỹ thuật tệp'
+                      : 'Đối soát nội dung';
 
                   return (
                     <div key={item.id} className="p-5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className={`inline-flex items-center gap-1.5 font-semibold ${meta.textClass}`}>
-                          <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                          {meta.label}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`inline-flex items-center gap-1.5 font-semibold ${meta.textClass}`}>
+                            <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                            {meta.label}
+                          </span>
+                          {item.is_resolved && (
+                            <>
+                              <span aria-hidden="true" className="text-[#5C5A54]">
+                                ·
+                              </span>
+                              <span className="font-mono text-[#166534] font-semibold">
+                                Đã khắc phục từ phiên trước
+                              </span>
+                            </>
+                          )}
+                        </div>
                         <span className="text-[#5C5A54]">
-                          {item.is_technical ? 'Kiểm tra kỹ thuật tệp' : 'Đối soát nội dung'} ·{' '}
+                          {clusterLabel} ·{' '}
                           <span className="font-mono text-[#1A1A1A]">{item.location}</span>
                         </span>
                       </div>
@@ -642,7 +1052,7 @@ export function AuditorView({
               </div>
 
               <p className="text-xs text-[#5C5A54]">
-                Các quy tắc thuộc chế độ <span className="font-mono">manual</span> (hành vi, thiết bị, gửi email) được tách riêng để tự tích chọn trước giờ nộp.
+                Các quy tắc thuộc chế độ <span className="font-mono">manual</span> (hành vi, thiết bị, gửi email) được lưu trạng thái vào phiên kiểm duyệt.
               </p>
 
               {sessionManualRules.length === 0 ? (
@@ -700,14 +1110,17 @@ export function AuditorView({
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-[#1A1A1A] font-mono">
+                          <div className="text-xs font-medium text-[#1A1A1A] font-mono truncate">
                             v{sess.version_number} · {sess.file_name}
                           </div>
                           <div className="text-[11px] text-[#5C5A54] font-mono tabular-nums mt-0.5">
                             {formatVnDateTime(sess.created_at)}
+                            {sess.previous_readiness_score != null
+                              ? ` · từ ${sess.previous_readiness_score}%`
+                              : ''}
                           </div>
                         </div>
-                        <span className="font-mono text-xs font-semibold tabular-nums text-[#1A1A1A]">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[#1A1A1A] shrink-0">
                           {sess.readiness_score}%
                         </span>
                       </button>

@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Eye,
   EyeOff,
+  FileText,
   FolderKanban,
   FolderOpen,
   GraduationCap,
@@ -12,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Radio,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -23,9 +25,13 @@ import type {
   AuditSession,
   DatabaseState,
   Deliverable,
+  DocumentChunk,
   DocumentItem,
+  ManualChecklistEntry,
   NoteItem,
   Space,
+  Stakeholder,
+  StudyPack,
   WorkspaceType,
 } from './types/schema';
 import {
@@ -43,15 +49,23 @@ import {
   syncCreateRule,
   syncCreateRulesBatch,
   syncCreateSpace,
+  syncCreateStakeholder,
+  syncCreateStudyPack,
   syncDeleteDeliverable,
   syncDeleteDocument,
   syncDeleteNote,
   syncDeleteRule,
+  syncDeleteStakeholder,
+  syncDeleteStudyPack,
+  syncUpdateAuditSessionChecklist,
   syncUpdateDeliverable,
   syncUpdateNoteDebounced,
   syncUpdateRule,
   syncUpdateSpace,
+  syncUpdateStakeholder,
+  syncUpdateStudyPack,
 } from './services/storage';
+import { isDeliverableDone } from './utils/format';
 import { TodayView } from './components/TodayView';
 import { DocumentRepository } from './components/DocumentRepository';
 import { SpaceWorkspace, type SpaceTabKey } from './components/SpaceWorkspace';
@@ -60,10 +74,38 @@ import { AuditorView } from './components/AuditorView';
 
 type MainView = 'today' | 'repository' | 'auditor' | 'space';
 
+function getVnClockNow(): { timeLabel: string; weekdayVi: string; hour: number } {
+  const now = new Date();
+  const timeLabel = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+  const weekdayVi = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    weekday: 'short',
+  }).format(now);
+  const hourStr = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    hour12: false,
+  }).format(now);
+  return {
+    timeLabel,
+    weekdayVi,
+    hour: Number(hourStr) || 9,
+  };
+}
+
 export default function App() {
+  // 100% Hooks unconditionally declared at top
   const [db, setDb] = useState<DatabaseState>(() => loadDatabase());
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(
-    () => loadDatabase().workspaces.find((w) => w.type === 'study')?.id || loadDatabase().workspaces[0]?.id || ''
+    () =>
+      loadDatabase().workspaces.find((w) => w.type === 'study')?.id ||
+      loadDatabase().workspaces[0]?.id ||
+      ''
   );
   const [activeView, setActiveView] = useState<MainView>('today');
   const [activeSpaceId, setActiveSpaceId] = useState<string>(
@@ -80,6 +122,14 @@ export default function App() {
   );
   const [auditorPrefillDoc, setAuditorPrefillDoc] = useState<DocumentItem | null>(null);
 
+  // Document jump preview state (from Ctrl+K semantic search)
+  const [previewDocId, setPreviewDocId] = useState<string | null>(null);
+  const [previewHighlightPage, setPreviewHighlightPage] = useState<number | null>(null);
+
+  // Live Session Cockpit state (Asia/Ho_Chi_Minh real-time clock + manual override)
+  const [vnClock, setVnClock] = useState(() => getVnClockNow());
+  const [manualLiveSpaceId, setManualLiveSpaceId] = useState<string>('');
+
   // Create new Space modal
   const [showNewSpaceModal, setShowNewSpaceModal] = useState(false);
   const [newSpaceCode, setNewSpaceCode] = useState('');
@@ -90,6 +140,14 @@ export default function App() {
   useEffect(() => {
     saveDatabase(db);
   }, [db]);
+
+  // Update Vietnam clock every minute for Live Session Cockpit
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setVnClock(getVnClockNow());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Hydrate from Supabase if configured (automatically seeds once when workspaces is empty; falls back to localStorage on error)
   useEffect(() => {
@@ -140,8 +198,7 @@ export default function App() {
   }, []);
 
   const activeWorkspace = useMemo(
-    () =>
-      db.workspaces.find((w) => w.id === activeWorkspaceId) || db.workspaces[0],
+    () => db.workspaces.find((w) => w.id === activeWorkspaceId) || db.workspaces[0],
     [db.workspaces, activeWorkspaceId]
   );
 
@@ -155,9 +212,19 @@ export default function App() {
     [workspaceSpaces]
   );
 
+  const workspaceStakeholders = useMemo(
+    () => db.stakeholders.filter((st) => st.workspace_id === activeWorkspace.id),
+    [db.stakeholders, activeWorkspace.id]
+  );
+
   const workspaceDocuments = useMemo(
     () => db.documents.filter((d) => d.workspace_id === activeWorkspace.id),
     [db.documents, activeWorkspace.id]
+  );
+
+  const workspaceStudyPacks = useMemo(
+    () => db.study_packs.filter((p) => p.workspace_id === activeWorkspace.id),
+    [db.study_packs, activeWorkspace.id]
   );
 
   const workspaceNotes = useMemo(
@@ -190,12 +257,35 @@ export default function App() {
     return db.stakeholders.find((st) => st.id === currentSpace.stakeholder_id) || null;
   }, [db.stakeholders, currentSpace]);
 
+  // Live Session Cockpit detection: manual override > calendar_keyword match > space with nearest open deliverable > first space
+  const liveSessionSpace = useMemo(() => {
+    if (workspaceSpaces.length === 0) return null;
+    if (manualLiveSpaceId) {
+      const manualMatch = workspaceSpaces.find((s) => s.id === manualLiveSpaceId);
+      if (manualMatch) return manualMatch;
+    }
+
+    // Match space with calendar_keyword or nearest upcoming deliverable
+    const upcomingDeliverable = [...workspaceDeliverables]
+      .filter((d) => !isDeliverableDone(d.pipeline_stage))
+      .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime())[0];
+
+    if (upcomingDeliverable) {
+      const sp = workspaceSpaces.find((s) => s.id === upcomingDeliverable.space_id);
+      if (sp) return sp;
+    }
+
+    const withKeyword = workspaceSpaces.find((s) => Boolean(s.calendar_keyword?.trim()));
+    return withKeyword || workspaceSpaces[0];
+  }, [workspaceSpaces, workspaceDeliverables, manualLiveSpaceId]);
+
   const handleSwitchWorkspace = (type: WorkspaceType) => {
     const target = db.workspaces.find((w) => w.type === type);
     if (!target) return;
     setActiveWorkspaceId(target.id);
     const firstSpace = db.spaces.find((s) => s.workspace_id === target.id);
     if (firstSpace) setActiveSpaceId(firstSpace.id);
+    setManualLiveSpaceId('');
     setActiveView('today');
     setAuditorDeliverableId(undefined);
     setAuditorPrefillDoc(null);
@@ -203,6 +293,10 @@ export default function App() {
   };
 
   const handleSelectSpace = (spaceId: string, tab: SpaceTabKey = 'notes') => {
+    const targetSpace = db.spaces.find((s) => s.id === spaceId);
+    if (targetSpace && targetSpace.workspace_id !== activeWorkspace.id) {
+      setActiveWorkspaceId(targetSpace.workspace_id);
+    }
     setActiveSpaceId(spaceId);
     setActiveSpaceTab(tab);
     setActiveView('space');
@@ -246,18 +340,107 @@ export default function App() {
     showToast(`Đã tạo không gian ${created.code} — ${created.name}.`);
   };
 
+  const handleAddDocument = (doc: DocumentItem, chunks?: DocumentChunk[]) => {
+    const cleanChunks = chunks || [];
+    setDb((prev) => ({
+      ...prev,
+      documents: [doc, ...prev.documents],
+      document_chunks: [...cleanChunks, ...prev.document_chunks],
+    }));
+    void syncCreateDocument(doc, cleanChunks);
+    showToast(
+      cleanChunks.length > 0
+        ? `Đã lập chỉ mục tài liệu "${doc.title}" (${cleanChunks.length} đoạn ngữ nghĩa).`
+        : `Đã lưu tài liệu "${doc.title}".`
+    );
+  };
+
+  const handleDeleteDocument = (docId: string) => {
+    setDb((prev) => ({
+      ...prev,
+      documents: prev.documents.filter((d) => d.id !== docId),
+      document_chunks: prev.document_chunks.filter((c) => c.document_id !== docId),
+    }));
+    void syncDeleteDocument(docId);
+    showToast('Đã xóa tài liệu khỏi kho.');
+  };
+
+  const handleSaveStudyPack = (pack: StudyPack, isNew: boolean) => {
+    setDb((prev) => ({
+      ...prev,
+      study_packs: isNew
+        ? [pack, ...prev.study_packs]
+        : prev.study_packs.map((p) => (p.id === pack.id ? pack : p)),
+    }));
+    if (isNew) {
+      void syncCreateStudyPack(pack);
+      showToast(`Đã tạo bộ ôn tập "${pack.title}".`);
+    } else {
+      void syncUpdateStudyPack(pack);
+    }
+  };
+
+  const handleDeleteStudyPack = (packId: string) => {
+    setDb((prev) => ({
+      ...prev,
+      study_packs: prev.study_packs.filter((p) => p.id !== packId),
+    }));
+    void syncDeleteStudyPack(packId);
+    showToast('Đã xóa bộ ôn tập.');
+  };
+
+  const handleCreateStakeholder = (st: Stakeholder) => {
+    setDb((prev) => ({ ...prev, stakeholders: [st, ...prev.stakeholders] }));
+    void syncCreateStakeholder(st);
+    showToast(`Đã thêm liên hệ "${st.name}".`);
+  };
+
+  const handleUpdateStakeholder = (st: Stakeholder) => {
+    setDb((prev) => ({
+      ...prev,
+      stakeholders: prev.stakeholders.map((item) => (item.id === st.id ? st : item)),
+    }));
+    void syncUpdateStakeholder(st);
+    showToast(`Đã cập nhật liên hệ "${st.name}".`);
+  };
+
+  const handleDeleteStakeholder = (stakeholderId: string) => {
+    const affectedSpaces: Space[] = [];
+    setDb((prev) => ({
+      ...prev,
+      stakeholders: prev.stakeholders.filter((st) => st.id !== stakeholderId),
+      spaces: prev.spaces.map((sp) => {
+        if (sp.stakeholder_id === stakeholderId) {
+          const next = { ...sp, stakeholder_id: null };
+          affectedSpaces.push(next);
+          return next;
+        }
+        return sp;
+      }),
+    }));
+    void syncDeleteStakeholder(stakeholderId);
+    affectedSpaces.forEach((sp) => void syncUpdateSpace(sp));
+    showToast('Đã xóa liên hệ khỏi danh bạ.');
+  };
+
   const handleCommitCapture = (payload: {
     rawText: string;
     rules: AtomicRule[];
     deliverables: Deliverable[];
-    deadlineUpdates: Array<{ deliverableId: string; newDueAt: string }>;
+    deadlineUpdates: Array<{
+      deliverableId: string;
+      oldDueAt: string;
+      newDueAt: string;
+      reason: string;
+    }>;
     targetSpaceId?: string;
   }) => {
+    const nowIso = new Date().toISOString();
     const rawCaptureRecord = {
       id: generateId('cap'),
       user_id: activeWorkspace.owner_id,
       source_text: payload.rawText,
-      created_at: new Date().toISOString(),
+      created_at: nowIso,
     };
 
     const updatedDeliverableRows: Deliverable[] = [];
@@ -266,7 +449,17 @@ export default function App() {
       const updatedDeliverables = prev.deliverables.map((d) => {
         const upd = payload.deadlineUpdates.find((u) => u.deliverableId === d.id);
         if (upd) {
-          const next = { ...d, due_at: upd.newDueAt };
+          const historyEntry = {
+            old_due_at: upd.oldDueAt || d.due_at,
+            new_due_at: upd.newDueAt,
+            reason: upd.reason || 'Cập nhật từ Cổng AI Inbox (Ctrl + K)',
+            changed_at: nowIso,
+          };
+          const next: Deliverable = {
+            ...d,
+            due_at: upd.newDueAt,
+            deadline_history_json: [...(d.deadline_history_json || []), historyEntry],
+          };
           updatedDeliverableRows.push(next);
           return next;
         }
@@ -297,7 +490,9 @@ export default function App() {
     if (payload.targetSpaceId) {
       handleSelectSpace(
         payload.targetSpaceId,
-        payload.deliverables.length > 0 ? 'deliverables' : 'rules'
+        payload.deliverables.length > 0 || payload.deadlineUpdates.length > 0
+          ? 'deliverables'
+          : 'rules'
       );
     }
   };
@@ -310,28 +505,40 @@ export default function App() {
     }));
     // Zero Retention: only structured audit_sessions & audit_items are persisted to Supabase
     void syncCreateAuditSession(session, items);
-    showToast(`Hoàn tất kiểm duyệt v${session.version_number} — Điểm sẵn sàng ${session.readiness_score}%.`);
+    showToast(
+      `Hoàn tất kiểm duyệt v${session.version_number} — Điểm sẵn sàng ${session.readiness_score}%.`
+    );
   };
 
   const handleToggleManualCheck = (sessionId: string, ruleId: string) => {
+    let nextChecklist: ManualChecklistEntry[] | null = null;
     setDb((prev) => ({
       ...prev,
       audit_sessions: prev.audit_sessions.map((s) => {
         if (s.id !== sessionId) return s;
         const exists = s.manual_checked_ids.includes(ruleId);
+        const nextCheckedIds = exists
+          ? s.manual_checked_ids.filter((id) => id !== ruleId)
+          : [...s.manual_checked_ids, ruleId];
+        const ruleUniverse = Array.from(new Set([...s.manual_rule_ids, ...nextCheckedIds]));
+        nextChecklist = ruleUniverse.map((rid) => ({
+          rule_id: rid,
+          checked: nextCheckedIds.includes(rid),
+        }));
         return {
           ...s,
-          manual_checked_ids: exists
-            ? s.manual_checked_ids.filter((id) => id !== ruleId)
-            : [...s.manual_checked_ids, ruleId],
+          manual_checked_ids: nextCheckedIds,
+          manual_checklist_json: nextChecklist,
         };
       }),
     }));
+    if (nextChecklist) {
+      void syncUpdateAuditSessionChecklist(sessionId, nextChecklist);
+    }
   };
 
   const handleMarkDeliverableAudited = (deliverableId: string) => {
-    const nextStage =
-      activeWorkspace.type === 'work' ? 'Đã qua AI QA' : 'Đã qua AI Audit';
+    const nextStage = activeWorkspace.type === 'work' ? 'Đã qua AI QA' : 'Đã qua AI Audit';
     const existing = db.deliverables.find((d) => d.id === deliverableId);
     if (existing) {
       void syncUpdateDeliverable({ ...existing, pipeline_stage: nextStage });
@@ -441,11 +648,8 @@ export default function App() {
             </span>
             <span className="font-mono tabular-nums text-[11px] text-[#5C5A54]">
               {
-                workspaceDeliverables.filter(
-                  (d) =>
-                    d.pipeline_stage !== 'Đã hoàn thành nộp bài' &&
-                    d.pipeline_stage !== 'Đã nghiệm thu (Approved)'
-                ).length
+                workspaceDeliverables.filter((d) => !isDeliverableDone(d.pipeline_stage))
+                  .length
               }
             </span>
           </button>
@@ -540,9 +744,12 @@ export default function App() {
             const fresh = resetDatabaseToSeed();
             setDb(fresh);
             setActiveWorkspaceId(
-              fresh.workspaces.find((w) => w.type === 'study')?.id || fresh.workspaces[0]?.id || ''
+              fresh.workspaces.find((w) => w.type === 'study')?.id ||
+                fresh.workspaces[0]?.id ||
+                ''
             );
             setActiveSpaceId(fresh.spaces[0]?.id || '');
+            setManualLiveSpaceId('');
             setActiveView('today');
             showToast('Đã khôi phục toàn bộ dữ liệu mẫu ban đầu.');
           }}
@@ -579,85 +786,150 @@ export default function App() {
       {/* Main Viewport Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Context Bar */}
-        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 bg-[#F7F6F2]/95 border-b border-[#E2DFD7] flex items-center justify-between gap-4">
-          {/* Left: Menu / Uncollapse + Breadcrumb */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Mở thanh điều hướng"
-              className="lg:hidden p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] rounded-md cursor-pointer"
-            >
-              <Menu className="w-4 h-4" strokeWidth={1.5} />
-            </button>
-
-            {sidebarHidden && (
+        <header className="sticky top-0 z-30 bg-[#F7F6F2]/95 border-b border-[#E2DFD7]">
+          <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+            {/* Left: Menu / Uncollapse + Breadcrumb */}
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                onClick={() => {
-                  setFocusMode(false);
-                  setPrivacyMode(false);
-                }}
-                title="Hiện lại thanh điều hướng"
-                className="hidden lg:inline-flex p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded-md cursor-pointer"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Mở thanh điều hướng"
+                className="lg:hidden p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] rounded-md cursor-pointer"
               >
-                <PanelLeftOpen className="w-4 h-4" strokeWidth={1.5} />
+                <Menu className="w-4 h-4" strokeWidth={1.5} />
               </button>
-            )}
 
-            <span className="text-xs font-medium text-[#5C5A54] truncate">
-              {breadcrumbText}
-            </span>
+              {sidebarHidden && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusMode(false);
+                    setPrivacyMode(false);
+                  }}
+                  title="Hiện lại thanh điều hướng"
+                  className="hidden lg:inline-flex p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded-md cursor-pointer"
+                >
+                  <PanelLeftOpen className="w-4 h-4" strokeWidth={1.5} />
+                </button>
+              )}
+
+              <span className="text-xs font-medium text-[#5C5A54] truncate">
+                {breadcrumbText}
+              </span>
+            </div>
+
+            {/* Right: Ctrl+K Trigger + Focus Mode + Privacy Mode */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCaptureOpen(true)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#5C5A54] hover:text-[#1A1A1A] hover:border-[#B8B3A8] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Search className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span className="hidden sm:inline">Nạp nhanh / Tìm kiếm...</span>
+                <span className="font-mono text-[11px] text-[#1A1A1A] pl-1">Ctrl+K</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFocusMode((v) => !v)}
+                title="Thu gọn thanh điều hướng để tập trung (Ctrl+\)"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                  focusMode
+                    ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                    : 'bg-white text-[#5C5A54] hover:text-[#1A1A1A] border-[#E2DFD7]'
+                }`}
+              >
+                {focusMode ? (
+                  <PanelLeftOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+                ) : (
+                  <PanelLeftClose className="w-3.5 h-3.5" strokeWidth={1.5} />
+                )}
+                <span className="hidden md:inline">Focus</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPrivacyMode((v) => !v)}
+                title="Screen-Share Privacy Mode: Ẩn sidebar và làm mờ dữ liệu nhạy cảm khi trình chiếu"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                  privacyMode
+                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                    : 'bg-white text-[#5C5A54] hover:text-[#1A1A1A] border-[#E2DFD7]'
+                }`}
+              >
+                {privacyMode ? (
+                  <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                )}
+                <span className="hidden md:inline">Riêng tư</span>
+              </button>
+            </div>
           </div>
 
-          {/* Right: Ctrl+K Trigger + Focus Mode + Privacy Mode */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCaptureOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#5C5A54] hover:text-[#1A1A1A] hover:border-[#B8B3A8] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Search className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span className="hidden sm:inline">Nạp nhanh / Tìm kiếm...</span>
-              <span className="font-mono text-[11px] text-[#1A1A1A] pl-1">Ctrl+K</span>
-            </button>
+          {/* Live Session Cockpit — Calm hairline context strip */}
+          {liveSessionSpace && !focusMode && (
+            <div className="px-4 sm:px-6 py-1.5 border-t border-[#E2DFD7] bg-[#EFECE6]/55 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div
+                className={`flex flex-wrap items-center gap-2 min-w-0 ${
+                  privacyMode && (liveSessionSpace.is_sensitive || isWork) ? 'privacy-blur' : ''
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-[#5C5A54] font-mono tabular-nums whitespace-nowrap">
+                  <Radio
+                    className={`w-3 h-3 ${isWork ? 'text-[#1B4332]' : 'text-[#1E3A5F]'}`}
+                    strokeWidth={1.75}
+                  />
+                  <span>
+                    {vnClock.weekdayVi} {vnClock.timeLabel}
+                  </span>
+                </span>
+                <span aria-hidden="true" className="text-[#5C5A54]">
+                  ·
+                </span>
+                <span className="text-[#5C5A54] whitespace-nowrap">
+                  {isWork ? 'Phiên làm việc:' : 'Buổi học hiện hành:'}
+                </span>
+                <select
+                  value={liveSessionSpace.id}
+                  onChange={(e) => setManualLiveSpaceId(e.target.value)}
+                  aria-label="Chọn phiên học hoặc họp hiện hành"
+                  className="bg-transparent font-medium text-[#1A1A1A] focus:outline-none cursor-pointer max-w-[260px] truncate"
+                >
+                  {workspaceSpaces.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      [{sp.code}] {sp.name}
+                    </option>
+                  ))}
+                </select>
+                {liveSessionSpace.calendar_keyword && (
+                  <span className="hidden md:inline text-[11px] font-mono text-[#5C5A54]">
+                    ({liveSessionSpace.calendar_keyword})
+                  </span>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setFocusMode((v) => !v)}
-              title="Thu gọn thanh điều hướng để tập trung (Ctrl+\)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
-                focusMode
-                  ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-                  : 'bg-white text-[#5C5A54] hover:text-[#1A1A1A] border-[#E2DFD7]'
-              }`}
-            >
-              {focusMode ? (
-                <PanelLeftOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-              ) : (
-                <PanelLeftClose className="w-3.5 h-3.5" strokeWidth={1.5} />
-              )}
-              <span className="hidden md:inline">Focus</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPrivacyMode((v) => !v)}
-              title="Screen-Share Privacy Mode: Ẩn sidebar và làm mờ dữ liệu nhạy cảm khi trình chiếu"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
-                privacyMode
-                  ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                  : 'bg-white text-[#5C5A54] hover:text-[#1A1A1A] border-[#E2DFD7]'
-              }`}
-            >
-              {privacyMode ? (
-                <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
-              ) : (
-                <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
-              )}
-              <span className="hidden md:inline">Riêng tư</span>
-            </button>
-          </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSelectSpace(liveSessionSpace.id, 'notes')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <FileText className="w-3 h-3 text-[#5C5A54]" strokeWidth={1.5} />
+                  Mở Ghi chú
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSpace(liveSessionSpace.id, 'documents')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <FolderKanban className="w-3 h-3 text-[#5C5A54]" strokeWidth={1.5} />
+                  Tài liệu buổi này
+                </button>
+              </div>
+            </div>
+          )}
         </header>
 
         {/* Privacy Mode Notice Strip */}
@@ -689,6 +961,7 @@ export default function App() {
             <TodayView
               workspace={activeWorkspace}
               spaces={workspaceSpaces}
+              stakeholders={workspaceStakeholders}
               deliverables={workspaceDeliverables}
               rules={workspaceRules}
               notes={workspaceNotes}
@@ -698,6 +971,16 @@ export default function App() {
               onSelectSpace={handleSelectSpace}
               onOpenAuditor={(delId) => handleOpenAuditor(delId)}
               onOpenRepository={() => setActiveView('repository')}
+              onCreateStakeholder={handleCreateStakeholder}
+              onUpdateStakeholder={handleUpdateStakeholder}
+              onDeleteStakeholder={handleDeleteStakeholder}
+              onUpdateSpace={(updated) => {
+                setDb((prev) => ({
+                  ...prev,
+                  spaces: prev.spaces.map((s) => (s.id === updated.id ? updated : s)),
+                }));
+                void syncUpdateSpace(updated);
+              }}
             />
           )}
 
@@ -707,20 +990,24 @@ export default function App() {
               workspaceType={activeWorkspace.type}
               spaces={workspaceSpaces}
               documents={workspaceDocuments}
+              allWorkspaces={db.workspaces}
+              allSpaces={db.spaces}
+              allDocuments={db.documents}
+              documentChunks={db.document_chunks}
+              allNotes={db.notes}
+              studyPacks={workspaceStudyPacks}
               privacyMode={privacyMode}
-              onAddDocument={(doc) => {
-                setDb((prev) => ({ ...prev, documents: [doc, ...prev.documents] }));
-                void syncCreateDocument(doc);
-                showToast(`Đã lập chỉ mục tài liệu "${doc.title}".`);
+              initialPreviewDocId={previewDocId}
+              initialHighlightPage={previewHighlightPage}
+              onClearInitialPreview={() => {
+                setPreviewDocId(null);
+                setPreviewHighlightPage(null);
               }}
-              onDeleteDocument={(docId) => {
-                setDb((prev) => ({
-                  ...prev,
-                  documents: prev.documents.filter((d) => d.id !== docId),
-                }));
-                void syncDeleteDocument(docId);
-                showToast('Đã xóa tài liệu khỏi kho.');
-              }}
+              onAddDocument={handleAddDocument}
+              onDeleteDocument={handleDeleteDocument}
+              onCreateStudyPack={(pack) => handleSaveStudyPack(pack, true)}
+              onDeleteStudyPack={handleDeleteStudyPack}
+              onOpenNoteSpace={(spaceId) => handleSelectSpace(spaceId, 'notes')}
               onSendToAuditor={(doc) => {
                 const matchDel = workspaceDeliverables.find((d) => d.space_id === doc.space_id);
                 handleOpenAuditor(matchDel?.id, doc);
@@ -734,6 +1021,8 @@ export default function App() {
               spaces={workspaceSpaces}
               deliverables={workspaceDeliverables}
               rules={workspaceRules}
+              documents={workspaceDocuments}
+              notes={workspaceNotes}
               auditSessions={workspaceAuditSessions}
               auditItems={db.audit_items}
               initialDeliverableId={auditorDeliverableId}
@@ -750,14 +1039,27 @@ export default function App() {
               workspaceType={activeWorkspace.type}
               space={currentSpace}
               stakeholder={currentStakeholder}
+              stakeholders={workspaceStakeholders}
+              allWorkspaces={db.workspaces}
               allSpaces={workspaceSpaces}
+              allSpacesGlobal={db.spaces}
+              allDocumentsGlobal={db.documents}
+              allNotesGlobal={db.notes}
               notes={db.notes.filter((n) => n.space_id === currentSpace.id)}
               documents={db.documents.filter((d) => d.space_id === currentSpace.id)}
+              documentChunks={db.document_chunks}
+              studyPacks={workspaceStudyPacks}
               rules={db.rules.filter((r) => r.space_id === currentSpace.id)}
               deliverables={db.deliverables.filter((d) => d.space_id === currentSpace.id)}
               auditSessions={db.audit_sessions.filter((s) => s.space_id === currentSpace.id)}
               activeTab={activeSpaceTab}
               privacyMode={privacyMode}
+              initialPreviewDocId={previewDocId}
+              initialHighlightPage={previewHighlightPage}
+              onClearInitialPreview={() => {
+                setPreviewDocId(null);
+                setPreviewHighlightPage(null);
+              }}
               onChangeTab={setActiveSpaceTab}
               onUpdateSpace={(updated) => {
                 setDb((prev) => ({
@@ -784,18 +1086,11 @@ export default function App() {
                 }));
                 void syncDeleteNote(noteId);
               }}
-              onAddDocument={(doc) => {
-                setDb((prev) => ({ ...prev, documents: [doc, ...prev.documents] }));
-                void syncCreateDocument(doc);
-                showToast(`Đã thêm tài liệu "${doc.title}".`);
-              }}
-              onDeleteDocument={(docId) => {
-                setDb((prev) => ({
-                  ...prev,
-                  documents: prev.documents.filter((d) => d.id !== docId),
-                }));
-                void syncDeleteDocument(docId);
-              }}
+              onAddDocument={handleAddDocument}
+              onDeleteDocument={handleDeleteDocument}
+              onSaveStudyPack={handleSaveStudyPack}
+              onDeleteStudyPack={handleDeleteStudyPack}
+              onOpenNoteSpace={(spaceId) => handleSelectSpace(spaceId, 'notes')}
               onAddRule={(rule) => {
                 setDb((prev) => ({ ...prev, rules: [rule, ...prev.rules] }));
                 void syncCreateRule(rule);
@@ -843,17 +1138,31 @@ export default function App() {
         </main>
       </div>
 
-      {/* Unified AI Inbox Modal (Ctrl+K) */}
+      {/* Unified AI Inbox & Semantic Search Modal (Ctrl+K) */}
       <CaptureModal
         isOpen={captureOpen}
+        workspaceId={activeWorkspace.id}
         workspaceType={activeWorkspace.type}
+        workspaces={db.workspaces}
         spaces={workspaceSpaces}
+        allSpaces={db.spaces}
+        stakeholders={workspaceStakeholders}
         deliverables={workspaceDeliverables}
         documents={workspaceDocuments}
+        allDocuments={db.documents}
+        documentChunks={db.document_chunks}
         notes={workspaceNotes}
+        allNotes={db.notes}
         onClose={() => setCaptureOpen(false)}
         onCommitCapture={handleCommitCapture}
         onQuickJump={(target) => {
+          if (target.workspaceId && target.workspaceId !== activeWorkspace.id) {
+            setActiveWorkspaceId(target.workspaceId);
+          }
+          if (target.docId) {
+            setPreviewDocId(target.docId);
+            setPreviewHighlightPage(target.highlightPage ?? null);
+          }
           if (target.view === 'space' && target.spaceId) {
             handleSelectSpace(target.spaceId, target.tab || 'notes');
           } else if (target.view === 'repository') {

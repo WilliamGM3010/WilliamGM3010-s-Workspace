@@ -9,10 +9,13 @@ import type {
   AtomicRule,
   AuditSession,
   Deliverable,
+  DocumentChunk,
   DocumentItem,
   NoteItem,
   Space,
   Stakeholder,
+  StudyPack,
+  Workspace,
   WorkspaceType,
 } from '../types/schema';
 import { generateId } from '../services/storage';
@@ -28,21 +31,34 @@ interface SpaceWorkspaceProps {
   workspaceType: WorkspaceType;
   space: Space;
   stakeholder: Stakeholder | null;
+  stakeholders: Stakeholder[];
+  allWorkspaces: Workspace[];
   allSpaces: Space[];
+  allSpacesGlobal: Space[];
+  allDocumentsGlobal: DocumentItem[];
+  allNotesGlobal: NoteItem[];
   notes: NoteItem[];
   documents: DocumentItem[];
+  documentChunks: DocumentChunk[];
+  studyPacks: StudyPack[];
   rules: AtomicRule[];
   deliverables: Deliverable[];
   auditSessions: AuditSession[];
   activeTab: SpaceTabKey;
   privacyMode: boolean;
+  initialPreviewDocId?: string | null;
+  initialHighlightPage?: number | null;
+  onClearInitialPreview?: () => void;
   onChangeTab: (tab: SpaceTabKey) => void;
   onUpdateSpace: (space: Space) => void;
   onCreateNote: (note: NoteItem) => void;
   onUpdateNote: (note: NoteItem) => void;
   onDeleteNote: (noteId: string) => void;
-  onAddDocument: (doc: DocumentItem) => void;
+  onAddDocument: (doc: DocumentItem, chunks?: DocumentChunk[]) => void;
   onDeleteDocument: (docId: string) => void;
+  onSaveStudyPack: (pack: StudyPack, isNew: boolean) => void;
+  onDeleteStudyPack: (packId: string) => void;
+  onOpenNoteSpace: (spaceId: string) => void;
   onAddRule: (rule: AtomicRule) => void;
   onUpdateRule: (rule: AtomicRule) => void;
   onDeleteRule: (ruleId: string) => void;
@@ -57,14 +73,24 @@ export function SpaceWorkspace({
   workspaceType,
   space,
   stakeholder,
+  stakeholders,
+  allWorkspaces,
   allSpaces,
+  allSpacesGlobal,
+  allDocumentsGlobal,
+  allNotesGlobal,
   notes,
   documents,
+  documentChunks,
+  studyPacks,
   rules,
   deliverables,
   auditSessions,
   activeTab,
   privacyMode,
+  initialPreviewDocId,
+  initialHighlightPage,
+  onClearInitialPreview,
   onChangeTab,
   onUpdateSpace,
   onCreateNote,
@@ -72,6 +98,9 @@ export function SpaceWorkspace({
   onDeleteNote,
   onAddDocument,
   onDeleteDocument,
+  onSaveStudyPack,
+  onDeleteStudyPack,
+  onOpenNoteSpace,
   onAddRule,
   onUpdateRule,
   onDeleteRule,
@@ -80,6 +109,7 @@ export function SpaceWorkspace({
   onDeleteDeliverable,
   onOpenAuditor,
 }: SpaceWorkspaceProps) {
+  // 100% Hooks unconditionally at top
   const [showStakeholder, setShowStakeholder] = useState(false);
   const [showPinForm, setShowPinForm] = useState(false);
   const [pinLabel, setPinLabel] = useState('');
@@ -143,16 +173,39 @@ export function SpaceWorkspace({
             </h1>
           </div>
 
-          {stakeholder && (
-            <button
-              type="button"
-              onClick={() => setShowStakeholder((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start"
-            >
-              <User className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
-              {showStakeholder ? 'Ẩn quy ước liên hệ' : 'Quy ước người phụ trách'}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+            {stakeholders.length > 0 && (
+              <select
+                value={space.stakeholder_id || ''}
+                onChange={(e) =>
+                  onUpdateSpace({
+                    ...space,
+                    stakeholder_id: e.target.value || null,
+                  })
+                }
+                aria-label="Chọn người phụ trách"
+                className="px-2.5 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#5C5A54] hover:text-[#1A1A1A]"
+              >
+                <option value="">-- Chưa gắn người phụ trách --</option>
+                {stakeholders.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {stakeholder && (
+              <button
+                type="button"
+                onClick={() => setShowStakeholder((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <User className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                {showStakeholder ? 'Ẩn quy ước liên hệ' : 'Quy ước người phụ trách'}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Stakeholder Context Panel */}
@@ -220,7 +273,7 @@ export function SpaceWorkspace({
               required
               value={pinLabel}
               onChange={(e) => setPinLabel(e.target.value)}
-              placeholder="Tên liên kết (VD: Google Sheet nhóm)"
+              placeholder="Tên liên kết (VD: Google Sheet nhóm, Google Meet, LMS)"
               className="px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded flex-1 min-w-[160px]"
             />
             <input
@@ -233,7 +286,11 @@ export function SpaceWorkspace({
             />
             <button
               type="submit"
-              className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A5F] rounded hover:bg-[#162C49] cursor-pointer"
+              className={`px-3 py-1.5 text-xs font-medium text-white rounded cursor-pointer ${
+                isWork
+                  ? 'bg-[#1B4332] hover:bg-[#133124]'
+                  : 'bg-[#1E3A5F] hover:bg-[#162C49]'
+              }`}
             >
               Ghim
             </button>
@@ -273,6 +330,9 @@ export function SpaceWorkspace({
             workspaceType={workspaceType}
             notes={notes}
             documents={documents}
+            documentChunks={documentChunks}
+            deliverables={deliverables}
+            rules={rules}
             onCreateNote={onCreateNote}
             onUpdateNote={onUpdateNote}
             onDeleteNote={onDeleteNote}
@@ -287,10 +347,22 @@ export function SpaceWorkspace({
             workspaceType={workspaceType}
             spaces={allSpaces}
             documents={documents}
+            allWorkspaces={allWorkspaces}
+            allSpaces={allSpacesGlobal}
+            allDocuments={allDocumentsGlobal}
+            documentChunks={documentChunks}
+            allNotes={allNotesGlobal}
+            studyPacks={studyPacks}
             fixedSpaceId={space.id}
             privacyMode={privacyMode}
+            initialPreviewDocId={initialPreviewDocId}
+            initialHighlightPage={initialHighlightPage}
+            onClearInitialPreview={onClearInitialPreview}
             onAddDocument={onAddDocument}
             onDeleteDocument={onDeleteDocument}
+            onCreateStudyPack={(pack) => onSaveStudyPack(pack, true)}
+            onDeleteStudyPack={onDeleteStudyPack}
+            onOpenNoteSpace={onOpenNoteSpace}
             onSendToAuditor={(doc) => onOpenAuditor(deliverables[0]?.id, doc)}
           />
         )}
@@ -308,15 +380,21 @@ export function SpaceWorkspace({
 
         {activeTab === 'deliverables' && (
           <DeliverablesTab
+            workspaceId={workspaceId}
             space={space}
             workspaceType={workspaceType}
             deliverables={deliverables}
             rules={rules}
             auditSessions={auditSessions}
+            notes={notes}
+            documents={documents}
+            studyPacks={studyPacks}
             onAddDeliverable={onAddDeliverable}
             onUpdateDeliverable={onUpdateDeliverable}
             onDeleteDeliverable={onDeleteDeliverable}
             onOpenAuditor={(delId) => onOpenAuditor(delId)}
+            onSaveStudyPack={onSaveStudyPack}
+            onDeleteStudyPack={onDeleteStudyPack}
           />
         )}
       </div>

@@ -586,6 +586,72 @@ export function createInitialSeedData(ownerId: string = SEED_OWNER_ID): Database
         created_at: offsetIsoFromNow(-4, 10, 15),
       },
     ],
+    document_chunks: [
+      {
+        id: '88888888-8888-4888-8888-888888888801',
+        document_id: SEED_IDS.DOC_1,
+        page_number: 1,
+        content_snippet:
+          'HƯỚNG DẪN ÔN THI CUỐI KỲ & TIÊU CHÍ CHẤM TIỂU LUẬN — MÔN NCKH301. 1. Tỷ trọng điểm cuối kỳ: Tiểu luận nghiên cứu cá nhân chiếm 60% điểm kết thúc học phần.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888802',
+        document_id: SEED_IDS.DOC_1,
+        page_number: 2,
+        content_snippet:
+          '2. Yêu cầu cấu trúc bài thi cuối kỳ: Mở đầu (250–400 từ nêu tính cấp thiết và mục tiêu), Tổng quan nghiên cứu, Phương pháp nghiên cứu, Kết quả & Bàn luận, Kết luận & Tài liệu tham khảo chuẩn APA 7.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888803',
+        document_id: SEED_IDS.DOC_1,
+        page_number: 4,
+        content_snippet:
+          '3. Quy định đặt tên tệp nộp LMS: MSSV_HoTen_NCKH301_CuoiKy.pdf (chỉ nhận định dạng PDF). 4. Các lỗi bị trừ trực tiếp 1.0–2.0 điểm: Trích dẫn Wikipedia hoặc blog cá nhân; dùng đại từ ngôi thứ nhất ("em", "tôi", "nhóm em"); bảng biểu thiếu tên bảng ở trên hoặc thiếu dòng "Nguồn:" ở dưới.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888804',
+        document_id: SEED_IDS.DOC_2,
+        page_number: 3,
+        content_snippet:
+          'SLIDE TUẦN 6: CHUẨN TRÍCH DẪN APA 7. Trích dẫn 1 tác giả: (Nguyễn, 2024). Trích dẫn 2 tác giả: (Trần & Lê, 2023). Trích dẫn từ 3 tác giả trở lên: (Phạm et al., 2025).',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888805',
+        document_id: SEED_IDS.DOC_2,
+        page_number: 7,
+        content_snippet:
+          'Nguồn uy tín theo chuẩn APA 7: Tạp chí khoa học có phản biện (peer-reviewed), sách chuyên khảo, báo cáo Tổng cục Thống kê. Tuyệt đối không trích dẫn Wikipedia. Tỷ lệ trùng lặp Turnitin cho phép tối đa 18%.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888806',
+        document_id: SEED_IDS.DOC_3,
+        page_number: 2,
+        content_snippet:
+          'ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN NCKH301. Tuần 1–4: Xác định vấn đề nghiên cứu. Tuần 5–8: Thiết kế nghiên cứu và bảo vệ đề cương giữa kỳ. Tuần 14–15: Hoàn thiện báo cáo tiểu luận cuối kỳ và nộp bản PDF lên hệ thống LMS.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888807',
+        document_id: SEED_IDS.DOC_4,
+        page_number: 2,
+        content_snippet:
+          'ÔN THI CUỐI KỲ KINH TẾ LƯỢNG ỨNG DỤNG (ECON204). Kiểm định đa cộng tuyến: Hệ số phóng đại phương sai VIF > 10 báo hiệu đa cộng tuyến nghiêm trọng. Kiểm định White/Breusch-Pagan cho phương sai sai số thay đổi.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888808',
+        document_id: SEED_IDS.DOC_5,
+        page_number: 1,
+        content_snippet:
+          'BRIEF CHIẾN DỊCH RA MẮT Q4 — KHÁCH HÀNG: NOVA RETAIL. Tên thương hiệu chuẩn bắt buộc: "Nova Retail" (tuyệt đối không viết dính "Novaretail" hay viết tắt "NR"). Mục tiêu KPI: 45.000 lượt đăng ký thành viên mới.',
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888809',
+        document_id: SEED_IDS.DOC_6,
+        page_number: 1,
+        content_snippet:
+          'BẢNG CHIẾT TÍNH NỘI BỘ — KHÔNG GỬI KHÁCH HÀNG. Tổng ngân sách đề xuất: 680.000.000 VNĐ. Giá vốn sản xuất & booking media: 475.000.000 VNĐ. Biên lợi nhuận mục tiêu: 30.1%.',
+      },
+    ],
+    study_packs: [],
     audit_sessions: [],
     audit_items: [],
   };
@@ -599,11 +665,15 @@ export function createSupabaseFirstRunSeed(ownerId: string = SEED_OWNER_ID): Dat
   const full = createInitialSeedData(ownerId);
   const keptSpaceIds = new Set<string>([SEED_IDS.SP_NCKH, SEED_IDS.SP_NOVA]);
   const keptStakeholderIds = new Set<string>([SEED_IDS.ST_QUAN, SEED_IDS.ST_HA]);
+  const keptDocs = full.documents.filter((doc) => keptSpaceIds.has(doc.space_id));
+  const keptDocIds = new Set<string>(keptDocs.map((d) => d.id));
   return {
     workspaces: full.workspaces,
     stakeholders: full.stakeholders.filter((st) => keptStakeholderIds.has(st.id)),
     spaces: full.spaces.filter((sp) => keptSpaceIds.has(sp.id)),
-    documents: full.documents.filter((doc) => keptSpaceIds.has(doc.space_id)),
+    documents: keptDocs,
+    document_chunks: full.document_chunks.filter((c) => keptDocIds.has(c.document_id)),
+    study_packs: [],
     notes: full.notes.filter((note) => keptSpaceIds.has(note.space_id)),
     raw_captures: [],
     rules: full.rules.filter((rule) => keptSpaceIds.has(rule.space_id)),

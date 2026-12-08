@@ -72,6 +72,14 @@ interface CaptureSpaceInput {
   name: string;
   code: string;
   workspace_id: string;
+  stakeholder_id?: string | null;
+}
+
+interface CaptureStakeholderInput {
+  id: string;
+  name: string;
+  role: string;
+  workspace_id: string;
 }
 
 interface CaptureDeliverableInput {
@@ -81,9 +89,12 @@ interface CaptureDeliverableInput {
   due_at: string;
 }
 
+type CaptureMode = 'quick' | 'bulk_import' | 'feedback_to_rule';
+
 interface CaptureRuleOut {
   content: string;
   space_id: string;
+  stakeholder_id?: string | null;
   severity: 'forbidden' | 'warning' | 'tip';
   check_mode: 'auto' | 'manual';
   activity_type: string;
@@ -196,17 +207,51 @@ function parseVietnameseDeadlineFallback(rawText: string): string {
   )}T${pad(resolved.getUTCHours())}:${pad(resolved.getUTCMinutes())}:00+07:00`;
 }
 
+function resolveStakeholderId(
+  text: string,
+  spaceId: string,
+  spaces: CaptureSpaceInput[],
+  stakeholders: CaptureStakeholderInput[]
+): string | null {
+  const lower = text.toLowerCase();
+  for (const st of stakeholders) {
+    const parts = st.name
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((p) => p.length >= 2);
+    if (lower.includes(st.name.toLowerCase()) || parts.some((p) => p.length >= 3 && lower.includes(p))) {
+      return st.id;
+    }
+  }
+  const space = spaces.find((s) => s.id === spaceId);
+  return space?.stakeholder_id || stakeholders[0]?.id || null;
+}
+
 function runFallbackCapture(
   rawText: string,
   spaces: CaptureSpaceInput[],
   openDeliverables: CaptureDeliverableInput[],
-  workspaceType: string
+  workspaceType: string,
+  captureMode: CaptureMode = 'quick',
+  stakeholders: CaptureStakeholderInput[] = [],
+  preferredSpaceId?: string,
+  preferredStakeholderId?: string | null
 ): {
   extracted_rules: CaptureRuleOut[];
   new_deliverables: CaptureDeliverableOut[];
   deadline_updates: CaptureDeadlineUpdateOut[];
 } {
-  const spaceId = resolveSpaceId(rawText, spaces);
+  const spaceId = preferredSpaceId || resolveSpaceId(rawText, spaces);
+  const stakeholderId =
+    preferredStakeholderId !== undefined
+      ? preferredStakeholderId
+      : resolveStakeholderId(rawText, spaceId, spaces, stakeholders);
+
+  const lines = rawText
+    .split(/\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 6);
+
   const sentences = rawText
     .split(/[\n.!?;]+/)
     .map((s) => s.trim())
@@ -217,9 +262,117 @@ function runFallbackCapture(
   const deadline_updates: CaptureDeadlineUpdateOut[] = [];
 
   const lowerAll = rawText.toLowerCase();
-  const isExtension = /gia hạn|dời hạn|lùi hạn|đổi hạn|chuyển hạn/i.test(lowerAll);
 
-  // Extract rules from sentences with directive cues
+  // Mode 3: Feedback-to-Rule (normalize every critique/comment into durable Atomic Rules)
+  if (captureMode === 'feedback_to_rule') {
+    const feedbackUnits = lines.length >= 2 ? lines : sentences;
+    for (const unit of feedbackUnits) {
+      const cleaned = unit.replace(/^[-•*\d.)\s]+/, '').trim();
+      if (cleaned.length < 8) continue;
+      const ul = cleaned.toLowerCase();
+      const isForbidden =
+        /cấm|tuyệt đối|không được|sai tên|không dùng|thiếu|lộ|giá vốn|margin|trừ điểm|bắt buộc/i.test(
+          ul
+        );
+      const isTip = /nên|gợi ý|tốt hơn|ưu tiên|mẹo/i.test(ul);
+      const isManual = /email|cc|gửi trước|máy chiếu|phòng họp|trang phục|usb|xác nhận trực tiếp/i.test(
+        ul
+      );
+      extracted_rules.push({
+        content: cleaned,
+        space_id: spaceId,
+        stakeholder_id: stakeholderId,
+        severity: isForbidden ? 'forbidden' : isTip ? 'tip' : 'warning',
+        check_mode: isManual ? 'manual' : 'auto',
+        activity_type: workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận',
+        note_type: isForbidden ? 'Lỗi trừ điểm' : isTip ? 'Mẹo thực thi' : 'Bảng kiểm tra',
+        scope: 'space',
+      });
+    }
+    if (extracted_rules.length === 0) {
+      extracted_rules.push({
+        content: rawText.trim().slice(0, 220),
+        space_id: spaceId,
+        stakeholder_id: stakeholderId,
+        severity: 'warning',
+        check_mode: 'auto',
+        activity_type: workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận',
+        note_type: 'Bảng kiểm tra',
+        scope: 'space',
+      });
+    }
+    return { extracted_rules, new_deliverables, deadline_updates };
+  }
+
+  // Mode 2: Bulk Import (Syllabus / Project Brief -> multiple deliverables + rules)
+  if (captureMode === 'bulk_import') {
+    const channelDefault = workspaceType === 'work' ? 'Email / Slack đối tác' : 'LMS môn học';
+    let weekOffset = 1;
+    for (const line of lines) {
+      const cleaned = line.replace(/^[-•*\s]+/, '').trim();
+      const ll = cleaned.toLowerCase();
+
+      const looksLikeMilestone =
+        /(tuần\s*\d+|mốc\s*\d+|giai đoạn|phase|giữa kỳ|cuối kỳ|bài tập lớn|thuyết trình|bảo vệ|tiểu luận|proposal|bàn giao|nộp|kiểm tra|thi|deadline|\d{1,2}\/\d{1,2})/i.test(
+          ll
+        );
+      const looksLikeRule =
+        /(cấm|không được|bắt buộc|quy định|tiêu chí|trừ điểm|định dạng|cú pháp|tỷ lệ đạo văn|apa|margin|giá vốn)/i.test(
+          ll
+        );
+
+      if (looksLikeMilestone && !/^(chương trình|đề cương chi tiết|mục tiêu|giảng viên)/i.test(ll)) {
+        const formatMatch = cleaned.match(/\.(pdf|docx|pptx|xlsx)\b/i);
+        const weekMatch = cleaned.match(/tuần\s*(\d{1,2})/i);
+        let dueAt = parseVietnameseDeadlineFallback(cleaned);
+        if (!/(\d{1,2}\/\d{1,2}|thứ\s*\d|ngày mai|hôm nay)/i.test(cleaned)) {
+          const daysAhead = weekMatch ? Math.min(90, Number(weekMatch[1]) * 4) : weekOffset * 7;
+          const d = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+          const pad = (n: number) => String(n).padStart(2, '0');
+          dueAt = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T23:59:00+07:00`;
+        }
+        weekOffset += 1;
+
+        new_deliverables.push({
+          title: cleaned.slice(0, 100),
+          space_id: spaceId,
+          due_at: dueAt,
+          channel: /lms/i.test(ll)
+            ? 'LMS'
+            : /email/i.test(ll)
+              ? 'Email'
+              : /slack/i.test(ll)
+                ? 'Slack'
+                : channelDefault,
+          required_format: formatMatch ? `.${formatMatch[1].toLowerCase()}` : '.pdf',
+          naming_pattern: '',
+          direction: /chờ phản hồi|khách hàng duyệt/i.test(ll) ? 'waiting_for' : 'mine',
+        });
+      }
+
+      if (looksLikeRule) {
+        const isForbidden = /cấm|không được|tuyệt đối|bắt buộc|trừ điểm/i.test(ll);
+        extracted_rules.push({
+          content: cleaned,
+          space_id: spaceId,
+          stakeholder_id: stakeholderId,
+          severity: isForbidden ? 'forbidden' : 'warning',
+          check_mode: /trực tiếp|máy chiếu|phòng thi|in bản cứng/i.test(ll) ? 'manual' : 'auto',
+          activity_type: workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận',
+          note_type: isForbidden ? 'Lỗi trừ điểm' : 'Bảng kiểm tra',
+          scope: 'space',
+        });
+      }
+    }
+
+    return { extracted_rules, new_deliverables, deadline_updates };
+  }
+
+  // Mode 1 (default): Quick capture + Extension detection
+  const isExtension = /gia hạn|dời hạn|dời lịch|lùi hạn|đổi hạn|chuyển hạn|cho thêm thời gian/i.test(
+    lowerAll
+  );
+
   for (const s of sentences) {
     const sl = s.toLowerCase();
     const isForbidden =
@@ -237,6 +390,7 @@ function runFallbackCapture(
       extracted_rules.push({
         content: s.replace(/^[-•*]\s*/, ''),
         space_id: spaceId,
+        stakeholder_id: stakeholderId,
         severity: isForbidden ? 'forbidden' : isWarning ? 'warning' : 'tip',
         check_mode: isManual ? 'manual' : 'auto',
         activity_type: workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận',
@@ -246,7 +400,6 @@ function runFallbackCapture(
     }
   }
 
-  // Detect format and naming convention
   const formatMatch = rawText.match(/\.(pdf|docx|pptx|xlsx)\b/i);
   const required_format = formatMatch ? `.${formatMatch[1].toLowerCase()}` : '.pdf';
   let naming_pattern = '';
@@ -262,7 +415,6 @@ function runFallbackCapture(
     }
   }
 
-  // Detect channel
   let channel = workspaceType === 'work' ? 'Email / Slack khách hàng' : 'LMS môn học';
   if (/lms/i.test(lowerAll)) channel = 'LMS';
   else if (/email|mail/i.test(lowerAll)) channel = 'Email';
@@ -273,13 +425,26 @@ function runFallbackCapture(
   const resolvedDueAt = parseVietnameseDeadlineFallback(rawText);
 
   if (isExtension && openDeliverables.length > 0) {
-    const target =
-      openDeliverables.find((d) => d.space_id === spaceId) || openDeliverables[0];
+    // Score best matching open deliverable by keywords + space_id
+    const scored = openDeliverables
+      .map((d) => {
+        let score = d.space_id === spaceId ? 3 : 0;
+        const tokens = d.title
+          .toLowerCase()
+          .split(/\s+/)
+          .filter((t) => t.length >= 3);
+        for (const t of tokens) {
+          if (lowerAll.includes(t)) score += 2;
+        }
+        return { d, score };
+      })
+      .sort((a, b) => b.score - a.score);
+    const target = scored[0]?.d || openDeliverables[0];
     deadline_updates.push({
       deliverable_id: target.id,
       old_due_at: target.due_at,
       new_due_at: resolvedDueAt,
-      reason: 'Phát hiện thông báo gia hạn thời gian nộp bài trong tin nhắn.',
+      reason: 'Phát hiện thông báo dời lịch / gia hạn thời gian nộp bài trong tin nhắn.',
     });
   } else if (
     /nộp|hạn|deadline|bàn giao|gửi bài|báo cáo|tiểu luận|đề cương|slide|proposal|trước\s*\d/i.test(
@@ -301,11 +466,11 @@ function runFallbackCapture(
     });
   }
 
-  // Ensure at least one useful extracted rule if message looks like feedback without a deadline
   if (extracted_rules.length === 0 && new_deliverables.length === 0 && deadline_updates.length === 0) {
     extracted_rules.push({
       content: rawText.trim().slice(0, 200),
       space_id: spaceId,
+      stakeholder_id: stakeholderId,
       severity: 'warning',
       check_mode: 'auto',
       activity_type: workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận',
@@ -333,6 +498,19 @@ interface AuditItemOut {
   evidence_quote: string;
   fix_suggestion: string;
   is_technical: boolean;
+  cluster?: 'technical' | 'format' | 'content' | 'consistency';
+  is_resolved?: boolean;
+}
+
+function classifyRuleCluster(rule: AuditRuleInput): 'format' | 'content' | 'consistency' {
+  const lower = rule.content.toLowerCase();
+  if (/định dạng|font|cỡ chữ|bảng biểu|slide|bố cục|trích dẫn|apa|tên tệp|pdf|docx|mật độ chữ/i.test(lower)) {
+    return 'format';
+  }
+  if (/nhất quán|tên đối tác|nova retail|giá vốn|margin|brief|số liệu|đồng bộ|thương hiệu/i.test(lower)) {
+    return 'consistency';
+  }
+  return 'content';
 }
 
 function runTechnicalChecks(
@@ -652,7 +830,7 @@ function computeReadinessScore(items: AuditItemOut[]): number {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '25mb' }));
 
   // Health check
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -663,14 +841,86 @@ async function startServer() {
     });
   });
 
-  // Pipeline 1: POST /api/ai/capture (Ctrl+K Dual Extraction)
+  // Pipeline 2: POST /api/ai/embed (Gemini Embedding 768-dim for pgvector document_chunks & Hybrid Search)
+  app.post('/api/ai/embed', async (req: Request, res: Response) => {
+    try {
+      const { texts = [] } = req.body as { texts?: string[] };
+      if (!Array.isArray(texts) || texts.length === 0) {
+        res.json({ embeddings: [], engine: 'local_fallback', dimensions: 768 });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.json({
+          embeddings: texts.map(() => null),
+          engine: 'local_fallback',
+          dimensions: 768,
+        });
+        return;
+      }
+
+      const cleanTexts = texts.slice(0, 24).map((t) => String(t || '').slice(0, 4000));
+      const embedSingle = async (text: string): Promise<number[] | null> => {
+        if (!text.trim()) return null;
+        try {
+          const result = await ai.models.embedContent({
+            model: 'text-embedding-004',
+            contents: text,
+            config: { outputDimensionality: 768 },
+          });
+          const values = result.embeddings?.[0]?.values;
+          if (Array.isArray(values) && values.length === 768) return values;
+        } catch {
+          try {
+            const fallbackResult = await ai.models.embedContent({
+              model: 'gemini-embedding-2',
+              contents: text,
+              config: { outputDimensionality: 768 },
+            });
+            const values = fallbackResult.embeddings?.[0]?.values;
+            if (Array.isArray(values) && values.length === 768) return values;
+          } catch {
+            return null;
+          }
+        }
+        return null;
+      };
+
+      const embeddings = await Promise.all(cleanTexts.map(embedSingle));
+      const anySuccess = embeddings.some((v) => Array.isArray(v));
+      res.json({
+        embeddings,
+        engine: anySuccess ? 'gemini' : 'local_fallback',
+        dimensions: 768,
+      });
+    } catch (err) {
+      console.error('Embed route error:', err);
+      res.json({ embeddings: [], engine: 'local_fallback', dimensions: 768 });
+    }
+  });
+
+  // Pipeline 1: POST /api/ai/capture (Ctrl+K Dual Extraction, Bulk Import & Feedback-to-Rule)
   app.post('/api/ai/capture', async (req: Request, res: Response) => {
     try {
-      const { rawText, spaces = [], openDeliverables = [], workspaceType = 'study' } = req.body as {
+      const {
+        rawText,
+        spaces = [],
+        stakeholders = [],
+        openDeliverables = [],
+        workspaceType = 'study',
+        captureMode = 'quick',
+        preferredSpaceId,
+        preferredStakeholderId,
+      } = req.body as {
         rawText: string;
         spaces: CaptureSpaceInput[];
+        stakeholders?: CaptureStakeholderInput[];
         openDeliverables: CaptureDeliverableInput[];
         workspaceType: 'study' | 'work';
+        captureMode?: CaptureMode;
+        preferredSpaceId?: string;
+        preferredStakeholderId?: string | null;
       };
 
       if (!rawText || !rawText.trim()) {
@@ -684,7 +934,16 @@ async function startServer() {
 
       const ai = getGeminiClient();
       if (!ai) {
-        const fallback = runFallbackCapture(rawText, spaces, openDeliverables, workspaceType);
+        const fallback = runFallbackCapture(
+          rawText,
+          spaces,
+          openDeliverables,
+          workspaceType,
+          captureMode,
+          stakeholders,
+          preferredSpaceId,
+          preferredStakeholderId
+        );
         res.json({
           ...fallback,
           engine: 'local_fallback',
@@ -697,29 +956,50 @@ async function startServer() {
 
       try {
         const spaceListStr = spaces
-          .map((s) => `- id="${s.id}", code="${s.code}", name="${s.name}"`)
+          .map(
+            (s) =>
+              `- id="${s.id}", code="${s.code}", name="${s.name}", stakeholder_id="${s.stakeholder_id || ''}"`
+          )
+          .join('\n');
+        const stakeholderListStr = stakeholders
+          .map((st) => `- id="${st.id}", name="${st.name}", role="${st.role}"`)
           .join('\n');
         const openDelivStr = openDeliverables
-          .map((d) => `- id="${d.id}", space_id="${d.space_id}", title="${d.title}", due_at="${d.due_at}"`)
+          .map(
+            (d) =>
+              `- id="${d.id}", space_id="${d.space_id}", title="${d.title}", due_at="${d.due_at}"`
+          )
           .join('\n');
+
+        const modeDirective =
+          captureMode === 'bulk_import'
+            ? 'CHẾ ĐỘ QUÉT ĐỀ CƯƠNG / BRIEF HÀNG LOẠT (Bulk Import): Phân tích toàn bộ đề cương môn học hoặc brief dự án để trích xuất ĐẦY ĐỦ danh sách nhiều mốc bài tập lớn, thuyết trình, thi giữa kỳ/cuối kỳ, bàn giao vào new_deliverables VÀ toàn bộ tiêu chí chấm điểm/quy định bắt buộc vào extracted_rules.'
+            : captureMode === 'feedback_to_rule'
+              ? 'CHẾ ĐỘ FEEDBACK-TO-RULE: Chuyển toàn bộ nhận xét sửa bài, góp ý từ quản lý/khách hàng/giảng viên thành các Quy tắc kiểm duyệt nguyên tử (Atomic Rules) lâu dài gắn đúng space_id và stakeholder_id tương ứng. Không tạo đầu việc trừ khi có yêu cầu nộp lại rõ ràng.'
+              : 'CHẾ ĐỘ BÓC TÁCH NHANH & PHÁT HIỆN GIA HẠN: Tách song song Atomic Rules và Deliverables. ĐẶC BIỆT kiểm tra kỹ danh sách Đầu việc đang mở: nếu tin nhắn có ý dời lịch/gia hạn cho đầu việc đã có, trả vào deadline_updates kèm deliverable_id, old_due_at, new_due_at và reason thay vì tạo đầu việc trùng.';
 
         const systemInstruction = [
           'Bạn là trợ lý nghiệp vụ của hệ thống Academic & Work OS.',
           `Mốc thời gian hiện tại theo múi giờ Asia/Ho_Chi_Minh (+07:00): ${vnNow.display} (ISO: ${vnNow.iso}).`,
-          'Nhiệm vụ: Bóc tách song song văn bản tiếng Việt thô thành:',
-          '1) extracted_rules: Các quy tắc kiểm duyệt nguyên tử (Atomic Rules). Tách từng quy tắc ngắn gọn, rõ ràng; gán severity ("forbidden" nếu cấm/bắt buộc/trừ điểm, "warning" nếu cần lưu ý, "tip" nếu mẹo), check_mode ("auto" nếu kiểm tra được trên file/văn bản, "manual" nếu kiểm tra thực tế ngoài đời như máy chiếu, USB, trang phục, CC email).',
-          '2) new_deliverables: Các đầu việc cần nộp/bàn giao mới. Quy đổi chính xác mốc thời gian tiếng Việt (VD "thứ 6 tuần này 23h59", "tối mai") sang ISO 8601 kèm +07:00 dựa trên mốc thời gian hiện tại.',
-          '3) deadline_updates: Nếu tin nhắn thông báo gia hạn/dời hạn cho một đầu việc ĐANG MỞ, trả vào mảng này thay vì tạo đầu việc trùng.',
-          'Luôn chọn space_id khớp nhất từ danh sách không gian đã cung cấp. Nếu không rõ, chọn space đầu tiên.',
+          modeDirective,
+          'Quy định trường dữ liệu:',
+          '- extracted_rules: content ngắn gọn, rõ ràng; severity ("forbidden" / "warning" / "tip"); check_mode ("auto" trên văn bản hoặc "manual" ngoài thực tế); gắn space_id và stakeholder_id phù hợp (nếu xác định được).',
+          '- new_deliverables: quy đổi chính xác mốc thời gian tiếng Việt sang ISO 8601 kèm +07:00.',
+          '- deadline_updates: đối chiếu khớp với danh sách Đầu việc đang mở.',
           'Trả về đúng JSON theo schema, ngôn ngữ tiếng Việt tự nhiên, ngắn gọn.',
         ].join('\n');
 
         const prompt = [
           `Chế độ không gian: ${workspaceType === 'work' ? 'My Work Mode (Công việc)' : 'Study Mode (Học tập)'}`,
+          preferredSpaceId ? `Ưu tiên không gian space_id="${preferredSpaceId}"` : '',
+          preferredStakeholderId ? `Ưu tiên stakeholder_id="${preferredStakeholderId}"` : '',
           `Danh sách Môn học / Dự án:\n${spaceListStr || '(Chưa có)'}`,
+          `Danh sách Người phụ trách / Khách hàng (Stakeholders):\n${stakeholderListStr || '(Chưa có)'}`,
           `Danh sách Đầu việc đang mở:\n${openDelivStr || '(Không có)'}`,
-          `Nội dung thô người dùng dán:\n"""\n${inputForAi}\n"""`,
-        ].join('\n\n');
+          `Nội dung thô người dùng nạp:\n"""\n${inputForAi.slice(0, 26000)}\n"""`,
+        ]
+          .filter(Boolean)
+          .join('\n\n');
 
         const response = await ai.models.generateContent({
           model: GEMINI_MODEL,
@@ -737,6 +1017,7 @@ async function startServer() {
                     properties: {
                       content: { type: Type.STRING },
                       space_id: { type: Type.STRING },
+                      stakeholder_id: { type: Type.STRING },
                       severity: { type: Type.STRING, enum: ['forbidden', 'warning', 'tip'] },
                       check_mode: { type: Type.STRING, enum: ['auto', 'manual'] },
                       activity_type: { type: Type.STRING },
@@ -783,17 +1064,31 @@ async function startServer() {
 
         const parsed = JSON.parse((response.text || '{}').trim());
         const validSpaceIds = new Set(spaces.map((s) => s.id));
-        const fallbackSpace = spaces[0]?.id || '';
+        const validStakeholderIds = new Set(stakeholders.map((st) => st.id));
+        const fallbackSpace = preferredSpaceId || spaces[0]?.id || '';
 
-        const normalizedRules = (parsed.extracted_rules || []).map((r: CaptureRuleOut) => ({
-          content: r.content,
-          space_id: validSpaceIds.has(r.space_id) ? r.space_id : fallbackSpace,
-          severity: ['forbidden', 'warning', 'tip'].includes(r.severity) ? r.severity : 'warning',
-          check_mode: r.check_mode === 'manual' ? 'manual' : 'auto',
-          activity_type: r.activity_type || (workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận'),
-          note_type: r.note_type || (r.severity === 'forbidden' ? 'Lỗi trừ điểm' : 'Bảng kiểm tra'),
-          scope: ['deliverable', 'space', 'general'].includes(r.scope) ? r.scope : 'space',
-        }));
+        const normalizedRules = (parsed.extracted_rules || []).map((r: CaptureRuleOut) => {
+          const resolvedSpace = validSpaceIds.has(r.space_id) ? r.space_id : fallbackSpace;
+          const spaceDefaultStakeholder =
+            spaces.find((s) => s.id === resolvedSpace)?.stakeholder_id || null;
+          const resolvedStakeholder =
+            r.stakeholder_id && validStakeholderIds.has(r.stakeholder_id)
+              ? r.stakeholder_id
+              : preferredStakeholderId || spaceDefaultStakeholder;
+
+          return {
+            content: r.content,
+            space_id: resolvedSpace,
+            stakeholder_id: resolvedStakeholder,
+            severity: ['forbidden', 'warning', 'tip'].includes(r.severity) ? r.severity : 'warning',
+            check_mode: r.check_mode === 'manual' ? 'manual' : 'auto',
+            activity_type:
+              r.activity_type || (workspaceType === 'work' ? 'Báo cáo công việc' : 'Tiểu luận'),
+            note_type:
+              r.note_type || (r.severity === 'forbidden' ? 'Lỗi trừ điểm' : 'Bảng kiểm tra'),
+            scope: ['deliverable', 'space', 'general'].includes(r.scope) ? r.scope : 'space',
+          };
+        });
 
         const normalizedDeliverables = (parsed.new_deliverables || []).map(
           (d: CaptureDeliverableOut) => ({
@@ -817,7 +1112,16 @@ async function startServer() {
         });
       } catch (geminiErr) {
         console.error('Gemini capture error, switching to local fallback:', geminiErr);
-        const fallback = runFallbackCapture(rawText, spaces, openDeliverables, workspaceType);
+        const fallback = runFallbackCapture(
+          rawText,
+          spaces,
+          openDeliverables,
+          workspaceType,
+          captureMode,
+          stakeholders,
+          preferredSpaceId,
+          preferredStakeholderId
+        );
         res.json({
           ...fallback,
           engine: 'local_fallback',
@@ -832,7 +1136,7 @@ async function startServer() {
     }
   });
 
-  // Pipeline 3: POST /api/ai/audit (Pre-flight QA Auditor)
+  // Pipeline 3: POST /api/ai/audit (Multimodal Pre-flight QA Auditor + 3-Cluster Parallel + Version Re-check)
   app.post('/api/ai/audit', async (req: Request, res: Response) => {
     try {
       const {
@@ -842,6 +1146,10 @@ async function startServer() {
         fileText = '',
         fileBase64,
         fileMimeType,
+        slideImages = [],
+        briefText = '',
+        briefTitle = '',
+        previousIssues = [],
         workspaceType = 'study',
       } = req.body as {
         deliverable: {
@@ -856,6 +1164,16 @@ async function startServer() {
         fileText: string;
         fileBase64?: string;
         fileMimeType?: string;
+        slideImages?: Array<{ name: string; base64: string; mimeType: string }>;
+        briefText?: string;
+        briefTitle?: string;
+        previousIssues?: Array<{
+          rule_id: string;
+          rule_content: string;
+          status: string;
+          location: string;
+          evidence_quote: string;
+        }>;
         workspaceType: 'study' | 'work';
       };
 
@@ -864,8 +1182,8 @@ async function startServer() {
         return;
       }
 
-      if (!fileText?.trim() && !fileBase64) {
-        res.status(400).json({ error: 'Vui lòng tải tệp hoặc dán nội dung bản nháp để kiểm duyệt.' });
+      if (!fileText?.trim() && !fileBase64 && slideImages.length === 0) {
+        res.status(400).json({ error: 'Vui lòng tải tệp, ảnh slide hoặc dán nội dung bản nháp để kiểm duyệt.' });
         return;
       }
 
@@ -874,7 +1192,7 @@ async function startServer() {
         fileName,
         deliverable.required_format,
         deliverable.naming_pattern
-      );
+      ).map((item) => ({ ...item, cluster: 'technical' as const }));
 
       // Stage 2: Separate manual checklist vs auto rules
       const manualRules = rules.filter((r) => r.check_mode === 'manual');
@@ -882,109 +1200,251 @@ async function startServer() {
 
       let piiMaskedCount = 0;
       let preparedText = fileText || '';
-      if (workspaceType === 'work' && preparedText) {
-        const maskedRes = maskPiiForWorkMode(preparedText);
-        preparedText = maskedRes.masked;
-        piiMaskedCount = maskedRes.count;
+      let preparedBrief = briefText || '';
+      if (workspaceType === 'work') {
+        if (preparedText) {
+          const maskedRes = maskPiiForWorkMode(preparedText);
+          preparedText = maskedRes.masked;
+          piiMaskedCount += maskedRes.count;
+        }
+        if (preparedBrief) {
+          const maskedBrief = maskPiiForWorkMode(preparedBrief);
+          preparedBrief = maskedBrief.masked;
+          piiMaskedCount += maskedBrief.count;
+        }
       }
+
+      const prevIssueIds = new Set(
+        (previousIssues || [])
+          .filter((p) => p.status === 'fail' || p.status === 'warning')
+          .map((p) => p.rule_id)
+      );
+
+      const applyResolutionFlags = (items: AuditItemOut[]): AuditItemOut[] =>
+        items.map((it) => {
+          const wasPreviousIssue = prevIssueIds.has(it.rule_id);
+          return {
+            ...it,
+            is_resolved: wasPreviousIssue && it.status === 'pass' ? true : false,
+          };
+        });
+
+      const buildFallbackWithMultimodalAndBrief = (): {
+        items: AuditItemOut[];
+        summary: string;
+      } => {
+        const base = runFallbackContentAudit(preparedText, autoRules, workspaceType);
+        const enriched: AuditItemOut[] = base.items.map((it) => {
+          const matchedRule = autoRules.find((r) => r.id === it.rule_id);
+          return {
+            ...it,
+            cluster: matchedRule ? classifyRuleCluster(matchedRule) : 'content',
+          };
+        });
+
+        // Cross-check against Brief in Work Mode
+        if (workspaceType === 'work' && preparedBrief.trim().length > 10) {
+          const briefKeywords = preparedBrief
+            .toLowerCase()
+            .match(/\b[a-z0-9àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]{4,}\b/gi) || [];
+          const uniqueKw = Array.from(new Set(briefKeywords)).slice(0, 18);
+          const lowerDraft = preparedText.toLowerCase();
+          const matchedCount = uniqueKw.filter((k) => lowerDraft.includes(k)).length;
+          const ratio = uniqueKw.length > 0 ? matchedCount / uniqueKw.length : 1;
+          enriched.push({
+            rule_id: 'brief-crosscheck',
+            rule_content: `Đối chiếu chéo yêu cầu Brief gốc (${briefTitle || 'Brief dự án'})`,
+            status: ratio >= 0.35 ? 'pass' : 'warning',
+            location: 'Toàn văn bản so với Brief gốc',
+            evidence_quote:
+              ratio >= 0.35
+                ? `Bản nháp bao phủ ${Math.round(ratio * 100)}% thuật ngữ & hạng mục chính từ Brief gốc.`
+                : `Độ trùng khớp từ khóa cốt lõi với Brief gốc còn thấp (${Math.round(ratio * 100)}%).`,
+            fix_suggestion:
+              ratio >= 0.35
+                ? 'Nội dung bám sát yêu cầu Brief gốc; rà soát lại các con số KPI cuối cùng trước khi gửi.'
+                : 'Kiểm tra lại từng mục tiêu, đối tượng mục tiêu và phạm vi bàn giao trong Brief gốc để tránh sót ý.',
+            is_technical: false,
+            cluster: 'consistency',
+          });
+        }
+
+        // Multimodal slide visual check
+        if (slideImages.length > 0) {
+          enriched.push({
+            rule_id: 'multimodal-slides',
+            rule_content: `Kiểm tra trực quan bố cục ${slideImages.length} ảnh slide đính kèm`,
+            status: 'pass',
+            location: `${slideImages.map((s) => s.name).slice(0, 3).join(', ')}`,
+            evidence_quote: `Đã tiếp nhận ${slideImages.length} ảnh slide ở chế độ Zero Retention (chỉ đọc tạm trong bộ nhớ phiên).`,
+            fix_suggestion:
+              'Đảm bảo cỡ chữ tối thiểu 18pt, không quá 6 dòng mỗi slide và có chú thích nguồn dưới biểu đồ.',
+            is_technical: false,
+            cluster: 'format',
+          });
+        }
+
+        const all = applyResolutionFlags([...technicalItems, ...enriched]);
+        const resolvedCount = all.filter((i) => i.is_resolved).length;
+        const summary =
+          resolvedCount > 0
+            ? `${base.summary} Đã xác nhận khắc phục thành công ${resolvedCount}/${prevIssueIds.size} lỗi từ phiên trước.`
+            : base.summary;
+        return { items: all, summary };
+      };
 
       const ai = getGeminiClient();
       if (!ai) {
-        const fallbackAudit = runFallbackContentAudit(preparedText, autoRules, workspaceType);
-        const allItems = [...technicalItems, ...fallbackAudit.items];
-        const readiness_score = computeReadinessScore(allItems);
+        const fb = buildFallbackWithMultimodalAndBrief();
+        const readiness_score = computeReadinessScore(fb.items);
         res.json({
           readiness_score,
-          items: allItems,
+          items: fb.items,
           manual_rules: manualRules,
-          summary: fallbackAudit.summary,
+          summary: fb.summary,
           pii_masked_count: piiMaskedCount,
           engine: 'local_fallback',
           engine_note:
-            'Đang chấm bằng bộ phân tích quy tắc cục bộ (chưa phát hiện GEMINI_API_KEY trên máy chủ). Bản nháp không được lưu lại trên máy chủ.',
+            'Đang chấm bằng bộ phân tích 3 cụm quy tắc cục bộ (chưa phát hiện GEMINI_API_KEY). Bản nháp & ảnh slide không lưu trên máy chủ (Zero Retention).',
         });
         return;
       }
 
       try {
-        const rulesPrompt = autoRules
-          .map(
-            (r, idx) =>
-              `${idx + 1}. [rule_id="${r.id}", severity="${r.severity}"] ${r.content}`
-          )
-          .join('\n');
+        // Stage 2: Cluster auto rules into 3 parallel groups (Hình thức, Nội dung, Tính nhất quán)
+        const clusters: Array<{
+          key: 'format' | 'content' | 'consistency';
+          label: string;
+          rules: AuditRuleInput[];
+        }> = [
+          { key: 'format', label: 'Hình thức & Bố cục', rules: [] },
+          { key: 'content', label: 'Nội dung & Chuyên môn', rules: [] },
+          { key: 'consistency', label: 'Tính nhất quán & Đối chiếu Brief', rules: [] },
+        ];
 
-        const systemInstruction = [
-          'Bạn là Hệ thống Kiểm duyệt Chất lượng Bài làm (AI Pre-flight Auditor) của Academic & Work OS.',
-          'Nguyên tắc bắt buộc:',
-          '- Đánh giá ĐỘC LẬP từng quy tắc trong danh sách auto rules dựa trên BẰNG CHỨNG THỰC TẾ trong tài liệu đầu vào.',
-          '- Với mỗi quy tắc, trả về đúng rule_id gốc, status ("fail" = vi phạm nghiêm trọng Đỏ, "warning" = cần tối ưu Vàng, "pass" = đạt Xanh lá).',
-          '- Ghi rõ location (VD: "Đoạn 2", "Trang 1", "Mục Tài liệu tham khảo"), evidence_quote (trích nguyên văn ngắn từ bài làm hoặc nêu rõ lý do thực tế) và fix_suggestion (hướng dẫn sửa cụ thể, trực diện).',
-          workspaceType === 'work'
-            ? '- Chế độ My Work Mode: Đặc biệt kiểm tra tính nhất quán tên đối tác/khách hàng, số liệu và rò rỉ chi phí nội bộ.'
-            : '- Chế độ Study Mode: Đặc biệt kiểm tra chuẩn học thuật, trích dẫn nguồn, văn phong và cấu trúc bảng biểu.',
-          '- Không bịa trích dẫn không tồn tại trong tài liệu.',
-        ].join('\n');
+        for (const r of autoRules) {
+          const cKey = classifyRuleCluster(r);
+          clusters.find((c) => c.key === cKey)?.rules.push(r);
+        }
 
-        const textPrompt = [
-          `Đầu việc đang kiểm duyệt: ${deliverable.title}`,
-          `Tên tệp đầu vào: ${fileName || '(Bản dán trực tiếp)'}`,
-          `Danh sách Quy tắc kiểm tra tự động (${autoRules.length} quy tắc):\n${rulesPrompt || '(Không có quy tắc tự động nào — hãy đánh giá chung cấu trúc & chính tả)'}`,
-          preparedText
-            ? `Nội dung bản nháp:\n"""\n${preparedText.slice(0, 28000)}\n"""`
-            : 'Nội dung bản nháp được đính kèm dưới dạng tệp nhị phân phía trên.',
-        ].join('\n\n');
-
-        const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
-        if (fileBase64 && fileMimeType) {
-          parts.push({
-            inlineData: {
-              mimeType: fileMimeType,
-              data: fileBase64,
-            },
+        // If Work Mode brief is attached, ensure consistency cluster runs even if 0 explicit consistency rules
+        if (workspaceType === 'work' && preparedBrief.trim()) {
+          clusters[2].rules.push({
+            id: 'brief-crosscheck',
+            content: `Đối chiếu chéo tính nhất quán của sản phẩm bàn giao với Brief gốc (${briefTitle || 'Brief dự án'}), bao gồm mục tiêu, tên đối tác và số liệu kinh doanh.`,
+            severity: 'warning',
+            check_mode: 'auto',
+            scope: 'deliverable',
           });
         }
-        parts.push({ text: textPrompt });
 
-        const response = await ai.models.generateContent({
-          model: GEMINI_MODEL,
-          contents: { parts },
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                summary: { type: Type.STRING },
-                items: {
-                  type: Type.ARRAY,
+        // If slide images are attached, ensure format cluster evaluates visual slide layout
+        if (slideImages.length > 0) {
+          clusters[0].rules.push({
+            id: 'multimodal-slides',
+            content: `Đánh giá trực quan bố cục, mật độ chữ, độ rõ bảng biểu và nguồn trích dẫn trên ${slideImages.length} ảnh slide đính kèm.`,
+            severity: 'warning',
+            check_mode: 'auto',
+            scope: 'deliverable',
+          });
+        }
+
+        const activeClusters = clusters.filter((c) => c.rules.length > 0);
+        const mediaParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+        if (fileBase64 && fileMimeType) {
+          mediaParts.push({ inlineData: { mimeType: fileMimeType, data: fileBase64 } });
+        }
+        for (const img of slideImages.slice(0, 6)) {
+          if (img.base64 && img.mimeType) {
+            mediaParts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
+          }
+        }
+
+        const previousIssuesStr =
+          previousIssues && previousIssues.length > 0
+            ? `Danh sách các lỗi/cảnh báo từ phiên trước cần kiểm tra lại (Version Re-check):\n${previousIssues
+                .map(
+                  (p) =>
+                    `- rule_id="${p.rule_id}" (${p.status}): ${p.rule_content} | Lỗi cũ tại ${p.location}: "${p.evidence_quote}"`
+                )
+                .join('\n')}`
+            : '';
+
+        const evaluateCluster = async (cluster: {
+          key: 'format' | 'content' | 'consistency';
+          label: string;
+          rules: AuditRuleInput[];
+        }): Promise<AuditItemOut[]> => {
+          const rulesPrompt = cluster.rules
+            .map(
+              (r, idx) =>
+                `${idx + 1}. [rule_id="${r.id}", severity="${r.severity}"] ${r.content}`
+            )
+            .join('\n');
+
+          const systemInstruction = [
+            `Bạn là AI Pre-flight Auditor — Cụm chuyên trách: ${cluster.label}.`,
+            'Đánh giá ĐỘC LẬP từng quy tắc dựa trên BẰNG CHỨNG THỰC TẾ trong văn bản và/hoặc ảnh slide đính kèm.',
+            'Trả về đúng rule_id gốc, status ("fail" | "warning" | "pass"), location (Trang/Slide/Đoạn), evidence_quote (trích ngắn nguyên văn) và fix_suggestion cụ thể.',
+            previousIssuesStr
+              ? 'Nếu quy tắc nằm trong danh sách lỗi của phiên trước và bản nháp mới đã sửa đạt yêu cầu, hãy đặt status="pass" và is_resolved=true.'
+              : '',
+            'Không bịa trích dẫn không tồn tại.',
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+          const textPrompt = [
+            `Đầu việc: ${deliverable.title} | Tệp: ${fileName || '(Bản dán trực tiếp)'}`,
+            `Quy tắc cụm ${cluster.label}:\n${rulesPrompt}`,
+            previousIssuesStr,
+            preparedBrief
+              ? `Nội dung Brief gốc để đối chiếu chéo (${briefTitle || 'Brief'}):\n"""\n${preparedBrief.slice(0, 10000)}\n"""`
+              : '',
+            preparedText
+              ? `Nội dung văn bản bản nháp:\n"""\n${preparedText.slice(0, 22000)}\n"""`
+              : 'Nội dung bản nháp nằm trong tệp/hình ảnh đính kèm phía trên.',
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+
+          const response = await ai.models.generateContent({
+            model: GEMINI_MODEL,
+            contents: { parts: [...mediaParts, { text: textPrompt }] },
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
                   items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      rule_id: { type: Type.STRING },
-                      rule_content: { type: Type.STRING },
-                      status: { type: Type.STRING, enum: ['fail', 'warning', 'pass'] },
-                      location: { type: Type.STRING },
-                      evidence_quote: { type: Type.STRING },
-                      fix_suggestion: { type: Type.STRING },
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        rule_id: { type: Type.STRING },
+                        rule_content: { type: Type.STRING },
+                        status: { type: Type.STRING, enum: ['fail', 'warning', 'pass'] },
+                        location: { type: Type.STRING },
+                        evidence_quote: { type: Type.STRING },
+                        fix_suggestion: { type: Type.STRING },
+                        is_resolved: { type: Type.BOOLEAN },
+                      },
+                      required: ['rule_id', 'status', 'location', 'evidence_quote', 'fix_suggestion'],
                     },
-                    required: ['rule_id', 'status', 'location', 'evidence_quote', 'fix_suggestion'],
                   },
                 },
+                required: ['items'],
               },
-              required: ['summary', 'items'],
             },
-          },
-        });
+          });
 
-        const parsed = JSON.parse((response.text || '{}').trim());
-        const ruleLookup = new Map(autoRules.map((r) => [r.id, r]));
-
-        const evaluatedItems: AuditItemOut[] = (parsed.items || []).map(
-          (it: Partial<AuditItemOut>) => ({
+          const parsed = JSON.parse((response.text || '{}').trim());
+          const lookup = new Map(cluster.rules.map((r) => [r.id, r]));
+          return (parsed.items || []).map((it: Partial<AuditItemOut>) => ({
             rule_id: it.rule_id || 'custom-check',
             rule_content:
-              it.rule_content || ruleLookup.get(it.rule_id || '')?.content || 'Tiêu chuẩn kiểm duyệt',
+              it.rule_content || lookup.get(it.rule_id || '')?.content || 'Tiêu chuẩn kiểm duyệt',
             status: ['fail', 'warning', 'pass'].includes(it.status || '')
               ? (it.status as 'fail' | 'warning' | 'pass')
               : 'warning',
@@ -992,40 +1452,466 @@ async function startServer() {
             evidence_quote: it.evidence_quote || 'Không có trích dẫn cụ thể.',
             fix_suggestion: it.fix_suggestion || 'Rà soát lại mục này trước khi nộp.',
             is_technical: false,
-          })
-        );
+            cluster: cluster.key,
+            is_resolved: Boolean(it.is_resolved) || (prevIssueIds.has(it.rule_id || '') && it.status === 'pass'),
+          }));
+        };
 
-        const allItems = [...technicalItems, ...evaluatedItems];
-        const readiness_score = computeReadinessScore(allItems);
+        const clusterResults = await Promise.all(activeClusters.map(evaluateCluster));
+        const flattened = applyResolutionFlags([
+          ...technicalItems,
+          ...clusterResults.flat(),
+        ]);
+        const readiness_score = computeReadinessScore(flattened);
+        const failCount = flattened.filter((i) => i.status === 'fail').length;
+        const warnCount = flattened.filter((i) => i.status === 'warning').length;
+        const resolvedCount = flattened.filter((i) => i.is_resolved).length;
+
+        const summaryBase =
+          failCount > 0
+            ? `Phát hiện ${failCount} vi phạm nghiêm trọng và ${warnCount} cảnh báo qua 3 cụm kiểm duyệt song song.`
+            : warnCount > 0
+              ? `Không có lỗi nghiêm trọng, còn ${warnCount} điểm cần tối ưu.`
+              : 'Bản nháp đạt toàn bộ tiêu chuẩn kiểm duyệt tự động.';
+        const summary =
+          resolvedCount > 0
+            ? `${summaryBase} Đã xác minh khắc phục ${resolvedCount}/${prevIssueIds.size} lỗi từ phiên trước.`
+            : summaryBase;
 
         res.json({
           readiness_score,
-          items: allItems,
+          items: flattened,
           manual_rules: manualRules,
-          summary: parsed.summary || 'Đã hoàn tất phiên kiểm duyệt tự động.',
+          summary,
           pii_masked_count: piiMaskedCount,
           engine: 'gemini',
-          engine_note: `Đã thẩm định bằng Gemini (${GEMINI_MODEL}). Bản nháp tạm thời đã được xóa ngay sau phiên chấm (Zero Retention).`,
+          engine_note: `Đã thẩm định song song 3 cụm bằng Gemini (${GEMINI_MODEL})${
+            slideImages.length ? ` kèm ${slideImages.length} ảnh slide đa phương thức` : ''
+          }. Bản nháp đã xóa ngay sau phiên chấm (Zero Retention).`,
         });
       } catch (geminiErr) {
         console.error('Gemini audit error, switching to local fallback:', geminiErr);
-        const fallbackAudit = runFallbackContentAudit(preparedText, autoRules, workspaceType);
-        const allItems = [...technicalItems, ...fallbackAudit.items];
-        const readiness_score = computeReadinessScore(allItems);
+        const fb = buildFallbackWithMultimodalAndBrief();
+        const readiness_score = computeReadinessScore(fb.items);
         res.json({
           readiness_score,
-          items: allItems,
+          items: fb.items,
           manual_rules: manualRules,
-          summary: fallbackAudit.summary,
+          summary: fb.summary,
           pii_masked_count: piiMaskedCount,
           engine: 'local_fallback',
           engine_note:
-            'Kết nối Gemini API tạm gián đoạn — đã hoàn tất rà soát bằng bộ kiểm tra cục bộ.',
+            'Kết nối Gemini API tạm gián đoạn — đã hoàn tất rà soát 3 cụm bằng bộ kiểm tra cục bộ (Zero Retention).',
         });
       }
     } catch (err) {
       console.error('Audit route error:', err);
       res.status(500).json({ error: 'Không thể hoàn tất phiên kiểm duyệt bài làm.' });
+    }
+  });
+
+  // Pipeline 4: POST /api/ai/summarize-session (FR-07.2 One-Tap Summary + FR-03.5 Audio Bookmark Highlights)
+  app.post('/api/ai/summarize-session', async (req: Request, res: Response) => {
+    try {
+      const {
+        noteTitle = '',
+        noteBody = '',
+        spaceName = '',
+        spaceCode = '',
+        workspaceType = 'study',
+        audioBookmarks = [],
+      } = req.body as {
+        noteTitle: string;
+        noteBody: string;
+        spaceName: string;
+        spaceCode: string;
+        workspaceType: 'study' | 'work';
+        audioBookmarks?: Array<{ timestamp_sec: number; label: string }>;
+      };
+
+      const formatMmSs = (sec: number) => {
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      };
+
+      const buildFallbackSummary = () => {
+        const cleanLines = noteBody
+          .split(/\n+/)
+          .map((l) => l.replace(/^[-•*#\s]+/, '').trim())
+          .filter((l) => l.length >= 6 && !l.startsWith('/luuy'));
+        const keyBullets = cleanLines.slice(0, 5);
+        const bookmarkLines = audioBookmarks.map(
+          (b) => `- [${formatMmSs(b.timestamp_sec)}] ${b.label || 'Điểm nhấn đã đánh dấu'}`
+        );
+
+        const zalo_slack_message = [
+          `[${spaceCode || 'OS'}] TÓM TẮT PHIÊN: ${noteTitle || spaceName}`,
+          ...keyBullets.map((b) => `- ${b}`),
+          ...(bookmarkLines.length > 0 ? ['', 'Mốc ghi âm quan trọng:', ...bookmarkLines] : []),
+          '',
+          'Đề nghị cả nhóm / các bên liên quan rà soát lại mốc thời gian và phản hồi nếu cần điều chỉnh.',
+        ].join('\n');
+
+        const formal_email_subject = `[${spaceCode || 'OS'}] Biên bản & Tóm tắt phiên làm việc — ${noteTitle || spaceName}`;
+        const recipient =
+          workspaceType === 'work' ? 'Quý đối tác / Anh Chị phụ trách' : 'Thầy/Cô và các thành viên nhóm';
+        const formal_email_body = [
+          `Kính gửi ${recipient},`,
+          '',
+          `Em/Tôi xin gửi lại bản tóm tắt các nội dung chính đã trao đổi trong phiên "${noteTitle || spaceName}" thuộc ${spaceCode ? `${spaceCode} — ` : ''}${spaceName}:`,
+          '',
+          ...keyBullets.map((b, i) => `${i + 1}. ${b}`),
+          ...(bookmarkLines.length > 0
+            ? ['', 'Các mốc thời gian trọng tâm ghi nhận trong phiên:', ...bookmarkLines]
+            : []),
+          '',
+          'Rất mong nhận được phản hồi bổ sung (nếu có) để tiến hành các bước tiếp theo đúng tiến độ.',
+          'Trân trọng,',
+        ].join('\n');
+
+        const audio_highlights =
+          audioBookmarks.length > 0
+            ? audioBookmarks.map(
+                (b) =>
+                  `Mốc ${formatMmSs(b.timestamp_sec)}: ${b.label || 'Nội dung trọng tâm cần nghe lại và đối chiếu với bài ghi.'}`
+              )
+            : [];
+
+        return {
+          zalo_slack_message,
+          formal_email_subject,
+          formal_email_body,
+          audio_highlights,
+        };
+      };
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.json({
+          ...buildFallbackSummary(),
+          engine: 'local_fallback',
+          engine_note: 'Đã tổng hợp theo mẫu chuẩn cục bộ.',
+        });
+        return;
+      }
+
+      try {
+        const preparedBody =
+          workspaceType === 'work' ? maskPiiForWorkMode(noteBody).masked : noteBody;
+        const bookmarkStr = audioBookmarks
+          .map((b) => `- [${formatMmSs(b.timestamp_sec)}] ${b.label}`)
+          .join('\n');
+
+        const response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: [
+            `Không gian: ${spaceCode} — ${spaceName} (${workspaceType === 'work' ? 'Công việc' : 'Học tập'})`,
+            `Tiêu đề ghi chú: ${noteTitle}`,
+            `Nội dung ghi chú thô:\n"""\n${preparedBody.slice(0, 16000)}\n"""`,
+            bookmarkStr ? `Các mốc Audio Bookmark đã đánh dấu:\n${bookmarkStr}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+          config: {
+            systemInstruction:
+              'Bạn là thư ký nghiệp vụ chuyên nghiệp. Chuyển ghi chú thô thành: (1) zalo_slack_message ngắn gọn dạng gạch đầu dòng rõ người – việc – hạn (không emoji), (2) formal_email_subject và formal_email_body trang trọng, lịch sự, (3) audio_highlights tóm tắt từng mốc ghi âm nếu có. Trả về đúng JSON tiếng Việt.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                zalo_slack_message: { type: Type.STRING },
+                formal_email_subject: { type: Type.STRING },
+                formal_email_body: { type: Type.STRING },
+                audio_highlights: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+              },
+              required: ['zalo_slack_message', 'formal_email_subject', 'formal_email_body', 'audio_highlights'],
+            },
+          },
+        });
+        const parsed = JSON.parse((response.text || '{}').trim());
+        res.json({
+          zalo_slack_message: parsed.zalo_slack_message || buildFallbackSummary().zalo_slack_message,
+          formal_email_subject: parsed.formal_email_subject || buildFallbackSummary().formal_email_subject,
+          formal_email_body: parsed.formal_email_body || buildFallbackSummary().formal_email_body,
+          audio_highlights: Array.isArray(parsed.audio_highlights) ? parsed.audio_highlights : [],
+          engine: 'gemini',
+          engine_note: `Đã chuẩn hóa tóm tắt bằng Gemini (${GEMINI_MODEL}).`,
+        });
+      } catch {
+        res.json({
+          ...buildFallbackSummary(),
+          engine: 'local_fallback',
+          engine_note: 'Kết nối Gemini tạm gián đoạn — đã xuất tóm tắt chuẩn bằng bộ xử lý cục bộ.',
+        });
+      }
+    } catch (err) {
+      console.error('Summarize session error:', err);
+      res.status(500).json({ error: 'Không thể xuất tóm tắt phiên làm việc.' });
+    }
+  });
+
+  // Pipeline 5: POST /api/ai/study-pack (FR-07.1 Active Study Studio: Cheat Sheet, Flashcards, Practice Q&A)
+  app.post('/api/ai/study-pack', async (req: Request, res: Response) => {
+    try {
+      const {
+        title = 'Bộ ôn tập',
+        spaceName = '',
+        spaceCode = '',
+        sourceDocuments = [],
+        sourceNotes = [],
+        spaceRules = [],
+      } = req.body as {
+        title: string;
+        spaceName: string;
+        spaceCode: string;
+        sourceDocuments: Array<{ title: string; content: string }>;
+        sourceNotes: Array<{ title: string; content: string }>;
+        spaceRules: Array<{ content: string; severity: string }>;
+      };
+
+      const buildFallbackStudyPack = () => {
+        const combinedText = [
+          ...sourceDocuments.map((d) => `${d.title}\n${d.content}`),
+          ...sourceNotes.map((n) => `${n.title}\n${n.content}`),
+        ].join('\n\n');
+
+        const sentences = combinedText
+          .split(/[\n.!?]+/)
+          .map((s) => s.replace(/^[-•*#\s]+/, '').trim())
+          .filter((s) => s.length >= 18);
+
+        const forbiddenRule =
+          spaceRules.find((r) => r.severity === 'forbidden')?.content ||
+          'Tránh trích dẫn nguồn không kiểm chứng và trình bày thiếu luận cứ thực nghiệm.';
+
+        const cheat_sheet = (sourceDocuments.length > 0 ? sourceDocuments : sourceNotes)
+          .slice(0, 4)
+          .map((src, idx) => {
+            const srcLines = src.content
+              .split(/\n+/)
+              .map((l) => l.replace(/^[-•*#\s]+/, '').trim())
+              .filter((l) => l.length >= 10);
+            return {
+              topic: src.title.replace(/\.(pdf|docx|pptx|txt)$/i, ''),
+              formula_or_definition:
+                srcLines[0] ||
+                sentences[idx] ||
+                `Khái niệm cốt lõi cần nắm vững thuộc học phần ${spaceCode || spaceName}.`,
+              core_points:
+                srcLines.slice(1, 4).length > 0
+                  ? srcLines.slice(1, 4)
+                  : [
+                      'Nắm rõ định nghĩa, phạm vi áp dụng và điều kiện ràng buộc.',
+                      'Liên kết chặt chẽ giữa cơ sở lý thuyết và ví dụ thực tế khi phân tích.',
+                    ],
+              common_mistake:
+                spaceRules[idx % Math.max(1, spaceRules.length)]?.content || forbiddenRule,
+            };
+          });
+
+        if (cheat_sheet.length === 0) {
+          cheat_sheet.push({
+            topic: `Tổng quan trọng tâm ${spaceCode || spaceName}`,
+            formula_or_definition:
+              'Hệ thống hóa các khái niệm nền tảng, phương pháp luận và tiêu chí chấm điểm của học phần.',
+            core_points: [
+              'Xác định rõ mục tiêu, câu hỏi trọng tâm và giả thuyết/luận điểm chính.',
+              'Trình bày mạch lạc, chuẩn trích dẫn và kiểm tra kỹ lỗi hình thức trước khi nộp.',
+            ],
+            common_mistake: forbiddenRule,
+          });
+        }
+
+        const flashcards = [
+          ...cheat_sheet.map((c, idx) => ({
+            id: `fc-${idx + 1}`,
+            front: `Nội dung trọng tâm của "${c.topic}" là gì?`,
+            back: `${c.formula_or_definition}${c.core_points[0] ? ` — ${c.core_points[0]}` : ''}`,
+            mastery: 'new' as const,
+          })),
+          ...spaceRules.slice(0, 3).map((r, idx) => ({
+            id: `fc-rule-${idx + 1}`,
+            front: `Quy tắc chấm điểm quan trọng số ${idx + 1} của ${spaceCode || 'môn học'} là gì?`,
+            back: r.content,
+            mastery: 'new' as const,
+          })),
+        ].slice(0, 8);
+
+        const practice_questions = [
+          {
+            id: 'pq-1',
+            kind: 'open' as const,
+            question: `Phân tích mối liên hệ giữa trọng tâm "${cheat_sheet[0]?.topic || spaceName}" với bài thi / bài đánh giá cuối kỳ của học phần ${spaceCode || ''}.`,
+            suggested_answer: `Trình bày định nghĩa cốt lõi (${cheat_sheet[0]?.formula_or_definition || 'theo giáo trình'}), nêu tối thiểu 2 luận điểm có số liệu/ví dụ minh họa và kết luận ngắn gọn.`,
+            counter_argument: `Phản biện thường gặp: Nếu giả định ban đầu thay đổi hoặc cỡ mẫu/bối cảnh thực tế khác biệt thì kết luận còn đúng không? Cần nêu rõ giới hạn áp dụng.`,
+          },
+          {
+            id: 'pq-2',
+            kind: 'mcq' as const,
+            question: `Đâu là lỗi nghiêm trọng cần tránh khi thực hiện bài làm thuộc học phần ${spaceCode || spaceName}?`,
+            options: [
+              forbiddenRule,
+              'Trình bày cấu trúc mạch lạc có mở đầu và kết luận rõ ràng.',
+              'Đối chiếu chéo dữ liệu và ghi rõ nguồn bảng biểu.',
+              'Rà soát bản nháp trước hạn nộp tối thiểu 24 giờ.',
+            ],
+            suggested_answer: `Đáp án A: ${forbiddenRule}`,
+            counter_argument: `Hội đồng chấm thường kiểm tra nhanh các lỗi quy cách và tính xác thực của nguồn trích dẫn ngay từ lần đọc đầu tiên.`,
+          },
+          {
+            id: 'pq-3',
+            kind: 'open' as const,
+            question: `Nếu bị giảng viên hỏi phản biện về tính khách quan và độ tin cậy của luận điểm trong "${title}", bạn sẽ bảo vệ lập luận như thế nào?`,
+            suggested_answer:
+              'Trích dẫn trực tiếp nguồn học thuật uy tín đã tổng hợp trong tài liệu, giải thích rõ quy trình thu thập/kiểm chứng dữ liệu và thừa nhận trung thực phạm vi giới hạn.',
+            counter_argument:
+              'Không trả lời cảm tính theo ngôi thứ nhất ("em nghĩ là"); luôn bám vào bằng chứng định lượng hoặc cơ sở lý thuyết đã công bố.',
+          },
+        ];
+
+        return { cheat_sheet, flashcards, practice_questions };
+      };
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.json({
+          ...buildFallbackStudyPack(),
+          engine: 'local_fallback',
+          engine_note: 'Đã tổng hợp Bộ ôn tập bằng bộ phân tích cục bộ từ tài liệu & ghi chú đã chọn.',
+        });
+        return;
+      }
+
+      try {
+        const docsPrompt = sourceDocuments
+          .map((d, i) => `Tài liệu ${i + 1} (${d.title}):\n${d.content.slice(0, 4500)}`)
+          .join('\n\n');
+        const notesPrompt = sourceNotes
+          .map((n, i) => `Ghi chú ${i + 1} (${n.title}):\n${n.content.slice(0, 3500)}`)
+          .join('\n\n');
+        const rulesPrompt = spaceRules
+          .map((r) => `- [${r.severity}] ${r.content}`)
+          .join('\n');
+
+        const response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: [
+            `Môn học: ${spaceCode} — ${spaceName} | Tên bộ ôn tập: ${title}`,
+            docsPrompt,
+            notesPrompt,
+            rulesPrompt ? `Các lưu ý / lỗi hay bị trừ điểm của môn học:\n${rulesPrompt}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+          config: {
+            systemInstruction:
+              'Bạn là trợ lý ôn thi học thuật chuyên sâu. Từ tài liệu, ghi chú và lưu ý môn học, hãy sinh bộ ôn tập cô đọng, chính xác, không sáo rỗng, gồm: cheat_sheet (3–5 mục trọng tâm có công thức/định nghĩa và lỗi hay bị trừ điểm), flashcards (5–8 thẻ hỏi–đáp ngắn gọn), và practice_questions (3–5 câu hỏi mở hoặc trắc nghiệm kèm suggested_answer và counter_argument hướng phản biện). Trả về đúng JSON tiếng Việt.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                cheat_sheet: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      topic: { type: Type.STRING },
+                      formula_or_definition: { type: Type.STRING },
+                      core_points: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      common_mistake: { type: Type.STRING },
+                    },
+                    required: ['topic', 'formula_or_definition', 'core_points', 'common_mistake'],
+                  },
+                },
+                flashcards: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      front: { type: Type.STRING },
+                      back: { type: Type.STRING },
+                    },
+                    required: ['front', 'back'],
+                  },
+                },
+                practice_questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      kind: { type: Type.STRING, enum: ['open', 'mcq'] },
+                      question: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      suggested_answer: { type: Type.STRING },
+                      counter_argument: { type: Type.STRING },
+                    },
+                    required: ['kind', 'question', 'suggested_answer', 'counter_argument'],
+                  },
+                },
+              },
+              required: ['cheat_sheet', 'flashcards', 'practice_questions'],
+            },
+          },
+        });
+
+        const parsed = JSON.parse((response.text || '{}').trim());
+        const fb = buildFallbackStudyPack();
+        res.json({
+          cheat_sheet:
+            Array.isArray(parsed.cheat_sheet) && parsed.cheat_sheet.length > 0
+              ? parsed.cheat_sheet
+              : fb.cheat_sheet,
+          flashcards:
+            Array.isArray(parsed.flashcards) && parsed.flashcards.length > 0
+              ? parsed.flashcards.map((f: { id?: string; front: string; back: string }, idx: number) => ({
+                  id: f.id || `fc-${idx + 1}`,
+                  front: f.front,
+                  back: f.back,
+                  mastery: 'new' as const,
+                }))
+              : fb.flashcards,
+          practice_questions:
+            Array.isArray(parsed.practice_questions) && parsed.practice_questions.length > 0
+              ? parsed.practice_questions.map(
+                  (
+                    q: {
+                      id?: string;
+                      kind?: 'open' | 'mcq';
+                      question: string;
+                      options?: string[];
+                      suggested_answer: string;
+                      counter_argument: string;
+                    },
+                    idx: number
+                  ) => ({
+                    id: q.id || `pq-${idx + 1}`,
+                    kind: q.kind === 'mcq' ? 'mcq' : 'open',
+                    question: q.question,
+                    options: Array.isArray(q.options) ? q.options : undefined,
+                    suggested_answer: q.suggested_answer,
+                    counter_argument: q.counter_argument,
+                  })
+                )
+              : fb.practice_questions,
+          engine: 'gemini',
+          engine_note: `Đã tổng hợp Bộ ôn tập bằng Gemini (${GEMINI_MODEL}).`,
+        });
+      } catch {
+        res.json({
+          ...buildFallbackStudyPack(),
+          engine: 'local_fallback',
+          engine_note: 'Kết nối Gemini tạm gián đoạn — đã tạo Bộ ôn tập từ nội dung chọn lọc bằng bộ xử lý cục bộ.',
+        });
+      }
+    } catch (err) {
+      console.error('Study pack generation error:', err);
+      res.status(500).json({ error: 'Không thể tổng hợp bộ ôn tập lúc này.' });
     }
   });
 

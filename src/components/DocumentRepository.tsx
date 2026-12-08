@@ -1,9 +1,20 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import {
+  BookOpen,
   Copy,
   ExternalLink,
   FileText,
+  Globe,
+  Layers,
   Link2,
+  Loader2,
   Plus,
   Search,
   ShieldCheck,
@@ -12,18 +23,28 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  DocumentChunk,
   DocumentFileType,
   DocumentItem,
+  NoteItem,
   Space,
+  StudyPack,
+  Workspace,
   WorkspaceType,
 } from '../types/schema';
 import { extractBrowserFilePayload } from '../services/ai';
-import { generateId, uploadDocumentFile } from '../services/storage';
+import {
+  buildIndexedChunksForDocument,
+  generateId,
+  runHybridSearch,
+  uploadDocumentFile,
+  type HybridDocumentHit,
+  type HybridNoteHit,
+} from '../services/storage';
 import { SEED_OWNER_ID } from '../data/seed';
 import {
-  extractMatchSnippet,
   formatVnDateShort,
-  normalizeVietnamese,
+  highlightMatchedSegments,
 } from '../utils/format';
 
 interface DocumentRepositoryProps {
@@ -31,10 +52,22 @@ interface DocumentRepositoryProps {
   workspaceType: WorkspaceType;
   spaces: Space[];
   documents: DocumentItem[];
+  allWorkspaces?: Workspace[];
+  allSpaces?: Space[];
+  allDocuments?: DocumentItem[];
+  documentChunks: DocumentChunk[];
+  allNotes?: NoteItem[];
+  studyPacks: StudyPack[];
   fixedSpaceId?: string;
   privacyMode: boolean;
-  onAddDocument: (doc: DocumentItem) => void;
+  initialPreviewDocId?: string | null;
+  initialHighlightPage?: number | null;
+  onClearInitialPreview?: () => void;
+  onAddDocument: (doc: DocumentItem, chunks?: DocumentChunk[]) => void;
   onDeleteDocument: (docId: string) => void;
+  onCreateStudyPack: (pack: StudyPack) => void;
+  onDeleteStudyPack: (packId: string) => void;
+  onOpenNoteSpace?: (spaceId: string) => void;
   onSendToAuditor?: (doc: DocumentItem) => void;
 }
 
@@ -50,23 +83,70 @@ const FILE_TYPE_LABELS: Record<DocumentFileType, string> = {
 const PHASE_OPTIONS_STUDY = ['Giữa kỳ', 'Cuối kỳ', 'NCKH', 'Bài giảng', 'Tham khảo'];
 const PHASE_OPTIONS_WORK = ['Khởi động', 'Nội bộ', 'Bàn giao', 'Hợp đồng', 'SOP'];
 
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const segments = useMemo(() => highlightMatchedSegments(text, query), [text, query]);
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.matched ? (
+          <mark
+            key={idx}
+            className="bg-[#E8E2D2] text-[#1A1A1A] font-semibold px-0.5 rounded-[2px]"
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={idx}>{seg.text}</span>
+        )
+      )}
+    </>
+  );
+}
+
 export function DocumentRepository({
   workspaceId,
   workspaceType,
   spaces,
   documents,
+  allWorkspaces,
+  allSpaces,
+  allDocuments,
+  documentChunks,
+  allNotes,
+  studyPacks,
   fixedSpaceId,
   privacyMode,
+  initialPreviewDocId,
+  initialHighlightPage,
+  onClearInitialPreview,
   onAddDocument,
   onDeleteDocument,
+  onCreateStudyPack,
+  onDeleteStudyPack,
+  onOpenNoteSpace,
   onSendToAuditor,
 }: DocumentRepositoryProps) {
+  // === 100% React Hooks declared unconditionally at the top ===
   const [query, setQuery] = useState('');
+  const [scopeAllWorkspaces, setScopeAllWorkspaces] = useState(false);
   const [spaceFilter, setSpaceFilter] = useState<string>(fixedSpaceId || 'all');
   const [phaseFilter, setPhaseFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [activePackId, setActivePackId] = useState<string | null>(null);
+
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
+  const [highlightPage, setHighlightPage] = useState<number | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+
+  // Hybrid search live state
+  const [searching, setSearching] = useState(false);
+  const [hybridDocHits, setHybridDocHits] = useState<HybridDocumentHit[] | null>(null);
+  const [hybridNoteHits, setHybridNoteHits] = useState<HybridNoteHit[]>([]);
+  const [usedVectorRpc, setUsedVectorRpc] = useState(false);
+
+  // Study Pack multi-select state
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [packTitle, setPackTitle] = useState('');
 
   // Add form state
   const [newTitle, setNewTitle] = useState('');
@@ -81,60 +161,201 @@ export function DocumentRepository({
   const [isSensitive, setIsSensitive] = useState(workspaceType === 'work');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [indexingStatus, setIndexingStatus] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
-  const phaseOptions = workspaceType === 'work' ? PHASE_OPTIONS_WORK : PHASE_OPTIONS_STUDY;
+  const matchedChunkRef = useRef<HTMLDivElement | null>(null);
 
+  const effectiveAllSpaces = useMemo(
+    () => (allSpaces && allSpaces.length > 0 ? allSpaces : spaces),
+    [allSpaces, spaces]
+  );
+  const effectiveAllDocuments = useMemo(
+    () => (allDocuments && allDocuments.length > 0 ? allDocuments : documents),
+    [allDocuments, documents]
+  );
+  const effectiveAllNotes = useMemo(() => allNotes || [], [allNotes]);
+
+  const spaceMap = useMemo(
+    () => new Map(effectiveAllSpaces.map((s) => [s.id, s])),
+    [effectiveAllSpaces]
+  );
+  const workspaceMap = useMemo(
+    () => new Map((allWorkspaces || []).map((w) => [w.id, w])),
+    [allWorkspaces]
+  );
+
+  const phaseOptions = workspaceType === 'work' ? PHASE_OPTIONS_WORK : PHASE_OPTIONS_STUDY;
   const effectiveSpaceFilter = fixedSpaceId || spaceFilter;
+
+  // Handle jump-to-document from Ctrl+K
+  useEffect(() => {
+    if (initialPreviewDocId) {
+      setPreviewDocId(initialPreviewDocId);
+      setHighlightPage(initialHighlightPage ?? null);
+      onClearInitialPreview?.();
+    }
+  }, [initialPreviewDocId, initialHighlightPage, onClearInitialPreview]);
+
+  // Auto-scroll right preview drawer directly to the matched page chunk
+  useEffect(() => {
+    if (!previewDocId || highlightPage === null) return;
+    const timer = window.setTimeout(() => {
+      matchedChunkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [previewDocId, highlightPage]);
+
+  // Reset newSpaceId when workspace/spaces change
+  useEffect(() => {
+    if (fixedSpaceId) {
+      setNewSpaceId(fixedSpaceId);
+    } else if (spaces.length > 0 && !spaces.some((s) => s.id === newSpaceId)) {
+      setNewSpaceId(spaces[0].id);
+    }
+  }, [fixedSpaceId, spaces, newSpaceId]);
+
+  // Execute Hybrid Search (Supabase pgvector RPC + Full-Text) whenever query or scope changes
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setHybridDocHits(null);
+      setHybridNoteHits([]);
+      setUsedVectorRpc(false);
+      setSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      void runHybridSearch({
+        query: trimmed,
+        scopeAllWorkspaces: fixedSpaceId ? false : scopeAllWorkspaces,
+        currentWorkspaceId: workspaceId,
+        fixedSpaceId,
+        documents: effectiveAllDocuments,
+        documentChunks,
+        notes: effectiveAllNotes,
+        spaces: effectiveAllSpaces,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setHybridDocHits(res.documentHits);
+          setHybridNoteHits(res.noteHits);
+          setUsedVectorRpc(res.usedVectorRpc);
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    query,
+    scopeAllWorkspaces,
+    workspaceId,
+    fixedSpaceId,
+    effectiveAllDocuments,
+    documentChunks,
+    effectiveAllNotes,
+    effectiveAllSpaces,
+  ]);
+
+  const visibleStudyPacks = useMemo(() => {
+    return studyPacks.filter((p) => {
+      if (fixedSpaceId && p.space_id && p.space_id !== fixedSpaceId) return false;
+      if (!scopeAllWorkspaces && p.workspace_id !== workspaceId) return false;
+      return true;
+    });
+  }, [studyPacks, fixedSpaceId, scopeAllWorkspaces, workspaceId]);
+
+  const activePack = useMemo(
+    () => visibleStudyPacks.find((p) => p.id === activePackId) || null,
+    [visibleStudyPacks, activePackId]
+  );
 
   const availablePhases = useMemo(() => {
     const set = new Set<string>(phaseOptions);
-    documents.forEach((d) => {
+    const pool = scopeAllWorkspaces && !fixedSpaceId ? effectiveAllDocuments : documents;
+    pool.forEach((d) => {
       if (d.exam_or_phase_tag) set.add(d.exam_or_phase_tag);
     });
     return Array.from(set);
-  }, [documents, phaseOptions]);
+  }, [documents, effectiveAllDocuments, scopeAllWorkspaces, fixedSpaceId, phaseOptions]);
 
-  const filteredDocs = useMemo(() => {
-    const normQuery = normalizeVietnamese(query);
-    const terms = normQuery.split(/\s+/).filter((t) => t.length >= 2);
+  const displayedHits: HybridDocumentHit[] = useMemo(() => {
+    const trimmed = query.trim();
+    const baseHits: HybridDocumentHit[] = trimmed
+      ? hybridDocHits || []
+      : (scopeAllWorkspaces && !fixedSpaceId ? effectiveAllDocuments : documents)
+          .slice()
+          .sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+          )
+          .map((doc) => ({
+            document: doc,
+            pageNumber: null,
+            matchedSnippet: doc.summary_text,
+            score: 0,
+            matchSource: 'keyword' as const,
+          }));
 
-    return documents
-      .filter((doc) => {
-        if (effectiveSpaceFilter !== 'all' && doc.space_id !== effectiveSpaceFilter) {
-          return false;
-        }
-        if (phaseFilter !== 'all' && doc.exam_or_phase_tag !== phaseFilter) {
-          return false;
-        }
-        if (typeFilter !== 'all' && doc.file_type !== typeFilter) {
-          return false;
-        }
-        if (!normQuery) return true;
-
-        const haystack = normalizeVietnamese(
-          [
-            doc.title,
-            doc.exam_or_phase_tag,
-            doc.summary_text,
-            doc.content_text,
-            doc.tags_array.join(' '),
-            spaceMap.get(doc.space_id)?.name || '',
-            spaceMap.get(doc.space_id)?.code || '',
-          ].join(' ')
-        );
-
-        if (haystack.includes(normQuery)) return true;
-        return terms.length > 0 && terms.every((t) => haystack.includes(t));
-      })
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [documents, effectiveSpaceFilter, phaseFilter, typeFilter, query, spaceMap]);
+    return baseHits.filter((hit) => {
+      const doc = hit.document;
+      if (activePack && !activePack.source_document_ids.includes(doc.id)) {
+        return false;
+      }
+      if (!scopeAllWorkspaces && effectiveSpaceFilter !== 'all' && doc.space_id !== effectiveSpaceFilter) {
+        return false;
+      }
+      if (fixedSpaceId && doc.space_id !== fixedSpaceId) {
+        return false;
+      }
+      if (phaseFilter !== 'all' && doc.exam_or_phase_tag !== phaseFilter) {
+        return false;
+      }
+      if (typeFilter !== 'all' && doc.file_type !== typeFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    query,
+    hybridDocHits,
+    scopeAllWorkspaces,
+    fixedSpaceId,
+    effectiveAllDocuments,
+    documents,
+    activePack,
+    effectiveSpaceFilter,
+    phaseFilter,
+    typeFilter,
+  ]);
 
   const previewDoc = useMemo(
-    () => documents.find((d) => d.id === previewDocId) || null,
-    [documents, previewDocId]
+    () => effectiveAllDocuments.find((d) => d.id === previewDocId) || null,
+    [effectiveAllDocuments, previewDocId]
   );
+
+  const previewDocChunks = useMemo(() => {
+    if (!previewDoc) return [];
+    return documentChunks
+      .filter((c) => c.document_id === previewDoc.id)
+      .sort((a, b) => a.page_number - b.page_number);
+  }, [documentChunks, previewDoc]);
+
+  const chunkCountByDoc = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of documentChunks) {
+      map.set(c.document_id, (map.get(c.document_id) || 0) + 1);
+    }
+    return map;
+  }, [documentChunks]);
 
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -165,49 +386,87 @@ export function DocumentRepository({
       .map((t) => t.trim())
       .filter(Boolean);
 
+    setUploading(true);
+    setIndexingStatus('Đang tải tệp & tách đoạn lập chỉ mục ngữ nghĩa...');
+
     let resolvedUrl = newUrl.trim();
-    if (selectedFile) {
-      setUploading(true);
-      try {
+    try {
+      if (selectedFile) {
         const publicUrl = await uploadDocumentFile(selectedFile, targetSpaceId);
         if (publicUrl) {
           resolvedUrl = publicUrl;
         }
-      } finally {
-        setUploading(false);
       }
-    }
 
-    const summary =
-      newContent.trim().slice(0, 160) ||
-      `Tài liệu ${FILE_TYPE_LABELS[newFileType]} thuộc giai đoạn ${newPhase}.`;
-
-    const doc: DocumentItem = {
-      id: generateId('doc'),
-      workspace_id: workspaceId,
-      space_id: targetSpaceId,
-      uploader_id: SEED_OWNER_ID,
-      title: newTitle.trim(),
-      file_url: resolvedUrl,
-      file_type: newFileType,
-      tags_array: parsedTags.length > 0 ? parsedTags : [newPhase.toLowerCase()],
-      exam_or_phase_tag: newPhase,
-      summary_text: summary,
-      content_text:
+      const fullContent =
         newContent.trim() ||
-        `Liên kết tài liệu: ${resolvedUrl || newTitle.trim()}. Giai đoạn: ${newPhase}.`,
-      is_sensitive: workspaceType === 'work' ? isSensitive : false,
+        `Liên kết tài liệu: ${resolvedUrl || newTitle.trim()}. Giai đoạn: ${newPhase}.`;
+      const summary =
+        newContent.trim().slice(0, 160) ||
+        `Tài liệu ${FILE_TYPE_LABELS[newFileType]} thuộc giai đoạn ${newPhase}.`;
+
+      const docId = generateId('doc');
+      const doc: DocumentItem = {
+        id: docId,
+        workspace_id: workspaceId,
+        space_id: targetSpaceId,
+        uploader_id: SEED_OWNER_ID,
+        title: newTitle.trim(),
+        file_url: resolvedUrl,
+        file_type: newFileType,
+        tags_array: parsedTags.length > 0 ? parsedTags : [newPhase.toLowerCase()],
+        exam_or_phase_tag: newPhase,
+        summary_text: summary,
+        content_text: fullContent,
+        is_sensitive: workspaceType === 'work' ? isSensitive : false,
+        created_at: new Date().toISOString(),
+      };
+
+      const indexedChunks = await buildIndexedChunksForDocument(docId, fullContent);
+      onAddDocument(doc, indexedChunks);
+
+      setNewTitle('');
+      setNewUrl('');
+      setNewTags('');
+      setNewContent('');
+      setSelectedFile(null);
+      setShowAddForm(false);
+      setPreviewDocId(doc.id);
+      setHighlightPage(indexedChunks[0]?.page_number ?? null);
+    } finally {
+      setUploading(false);
+      setIndexingStatus(null);
+    }
+  };
+
+  const toggleSelectDoc = (docId: string) => {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    );
+  };
+
+  const handleBundleStudyPack = (e: FormEvent) => {
+    e.preventDefault();
+    if (selectedDocIds.length === 0) return;
+    const defaultTitle =
+      workspaceType === 'work'
+        ? `Bộ hồ sơ bàn giao (${selectedDocIds.length} tệp)`
+        : query.trim()
+          ? `Bộ ôn tập: ${query.trim()}`
+          : `Bộ ôn tập (${selectedDocIds.length} tệp)`;
+
+    const pack: StudyPack = {
+      id: generateId('pack'),
+      workspace_id: workspaceId,
+      space_id: fixedSpaceId || (effectiveSpaceFilter !== 'all' ? effectiveSpaceFilter : null),
+      title: packTitle.trim() || defaultTitle,
+      source_document_ids: [...selectedDocIds],
       created_at: new Date().toISOString(),
     };
-
-    onAddDocument(doc);
-    setNewTitle('');
-    setNewUrl('');
-    setNewTags('');
-    setNewContent('');
-    setSelectedFile(null);
-    setShowAddForm(false);
-    setPreviewDocId(doc.id);
+    onCreateStudyPack(pack);
+    setSelectedDocIds([]);
+    setPackTitle('');
+    setActivePackId(pack.id);
   };
 
   const handleCopyContent = (doc: DocumentItem) => {
@@ -221,18 +480,21 @@ export function DocumentRepository({
       ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
       : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
 
+  const activeAccentBorder =
+    workspaceType === 'work' ? 'border-[#1B4332]' : 'border-[#1E3A5F]';
+
   return (
     <div className="relative">
-      <div className={fixedSpaceId ? 'space-y-5' : 'max-w-5xl mx-auto px-6 py-8 space-y-6'}>
-        {/* Header (only when standalone global view) */}
+      <div className={fixedSpaceId ? 'space-y-5 pb-20' : 'max-w-5xl mx-auto px-6 py-8 space-y-6 pb-24'}>
+        {/* Header (standalone global view) */}
         {!fixedSpaceId && (
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E2DFD7]">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#1A1A1A]">
-                Kho tài liệu & Truy xuất nhanh
+                Kho tài liệu & Truy xuất ngữ nghĩa
               </h1>
               <p className="mt-1 text-xs text-[#5C5A54]">
-                Tìm kiếm theo tên tệp, nhãn giai đoạn hoặc nội dung trích xuất bên trong (thử gõ "thi cuối kì" hoặc "APA").
+                Tìm kiếm kết hợp theo ý định (Vector + Toàn văn) kèm định vị số trang — thử gõ &ldquo;tài liệu thi cuối kì&rdquo; hoặc &ldquo;trích dẫn APA&rdquo;.
               </p>
             </div>
             <button
@@ -246,88 +508,197 @@ export function DocumentRepository({
           </div>
         )}
 
-        {/* Toolbar & Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search
-              className="w-4 h-4 text-[#5C5A54] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              strokeWidth={1.5}
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder='Tìm tài liệu theo ý định (VD: "thi cuối kì", "APA", "brief")...'
-              className="w-full pl-9 pr-8 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] placeholder:text-[#5C5A54]/70 focus:outline-none focus:border-[#1E3A5F]"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" strokeWidth={1.5} />
-              </button>
-            )}
-          </div>
+        {/* Search Toolbar & Workspace Scope Toggle */}
+        <div className="space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-lg">
+              <Search
+                className="w-4 h-4 text-[#5C5A54] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                strokeWidth={1.5}
+              />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder='Tìm theo ý định tự nhiên (VD: "tài liệu thi cuối kì", "trích dẫn APA")...'
+                className="w-full pl-9 pr-14 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] placeholder:text-[#5C5A54]/70 focus:outline-none focus:border-[#1E3A5F]"
+              />
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                {searching && (
+                  <Loader2 className="w-3.5 h-3.5 text-[#5C5A54] animate-spin" strokeWidth={1.5} />
+                )}
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                )}
+              </div>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!fixedSpaceId && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!fixedSpaceId && (
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={scopeAllWorkspaces}
+                    onChange={(e) => {
+                      setScopeAllWorkspaces(e.target.checked);
+                      if (e.target.checked) setSpaceFilter('all');
+                    }}
+                    className="accent-[#1E3A5F]"
+                  />
+                  <Globe className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                  Tìm toàn hệ thống
+                </label>
+              )}
+
+              {!fixedSpaceId && !scopeAllWorkspaces && (
+                <select
+                  value={spaceFilter}
+                  onChange={(e) => setSpaceFilter(e.target.value)}
+                  aria-label="Lọc theo môn học hoặc dự án"
+                  className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
+                >
+                  <option value="all">Tất cả không gian</option>
+                  {spaces.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.code} — {sp.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               <select
-                value={spaceFilter}
-                onChange={(e) => setSpaceFilter(e.target.value)}
-                aria-label="Lọc theo môn học hoặc dự án"
+                value={phaseFilter}
+                onChange={(e) => setPhaseFilter(e.target.value)}
+                aria-label="Lọc theo giai đoạn"
                 className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
               >
-                <option value="all">Tất cả không gian</option>
-                {spaces.map((sp) => (
-                  <option key={sp.id} value={sp.id}>
-                    {sp.code} — {sp.name}
+                <option value="all">Mọi giai đoạn</option>
+                {availablePhases.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
                   </option>
                 ))}
               </select>
-            )}
 
-            <select
-              value={phaseFilter}
-              onChange={(e) => setPhaseFilter(e.target.value)}
-              aria-label="Lọc theo giai đoạn"
-              className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
-            >
-              <option value="all">Mọi giai đoạn</option>
-              {availablePhases.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Lọc theo định dạng tệp"
+                className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
+              >
+                <option value="all">Mọi định dạng</option>
+                {Object.entries(FILE_TYPE_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              aria-label="Lọc theo định dạng tệp"
-              className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
-            >
-              <option value="all">Mọi định dạng</option>
-              {Object.entries(FILE_TYPE_LABELS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              {fixedSpaceId && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${accentBtn}`}
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Thêm tài liệu
+                </button>
+              )}
+            </div>
+          </div>
 
-            {fixedSpaceId && (
+          {/* Search scope summary hairline */}
+          {query.trim() && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C5A54]">
+              <span className="tabular-nums">
+                Tìm thấy <span className="font-medium text-[#1A1A1A]">{displayedHits.length} tài liệu</span>
+                {hybridNoteHits.length > 0 && (
+                  <>
+                    {' '}và{' '}
+                    <span className="font-medium text-[#1A1A1A]">{hybridNoteHits.length} ghi chép</span>
+                  </>
+                )}{' '}
+                · Phạm vi:{' '}
+                <span className="text-[#1A1A1A]">
+                  {scopeAllWorkspaces && !fixedSpaceId
+                    ? 'Toàn hệ thống (Study + My Work)'
+                    : fixedSpaceId
+                      ? spaceMap.get(fixedSpaceId)?.code || 'Không gian hiện tại'
+                      : workspaceType === 'work'
+                        ? 'My Work Mode'
+                        : 'Study Mode'}
+                </span>
+              </span>
+              <span className="font-mono text-[11px] text-[#5C5A54]">
+                {usedVectorRpc ? 'Hybrid: Vector + Toàn văn' : 'Toàn văn & Phân đoạn trang'}
+              </span>
+            </div>
+          )}
+
+          {/* Saved Study Packs Strip */}
+          {visibleStudyPacks.length > 0 && (
+            <div className="bg-white border border-[#E2DFD7] rounded-md px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5A54] shrink-0">
+                <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {workspaceType === 'work' ? 'Bộ hồ sơ đã gom:' : 'Bộ ôn tập (Study Pack):'}
+              </span>
+
               <button
                 type="button"
-                onClick={() => setShowAddForm((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${accentBtn}`}
+                onClick={() => setActivePackId(null)}
+                className={`cursor-pointer ${
+                  activePackId === null
+                    ? 'font-semibold text-[#1A1A1A] underline underline-offset-4'
+                    : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Thêm tài liệu
+                Tất cả tài liệu
               </button>
-            )}
-          </div>
+
+              {visibleStudyPacks.map((pack) => {
+                const isActive = activePackId === pack.id;
+                return (
+                  <span key={pack.id} className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="text-[#E2DFD7]">
+                      |
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePackId(isActive ? null : pack.id)}
+                      className={`cursor-pointer ${
+                        isActive
+                          ? 'font-semibold text-[#1E3A5F] underline underline-offset-4'
+                          : 'text-[#1A1A1A] hover:underline'
+                      }`}
+                    >
+                      {pack.title}{' '}
+                      <span className="font-mono text-[11px] text-[#5C5A54] tabular-nums">
+                        ({pack.source_document_ids.length})
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activePackId === pack.id) setActivePackId(null);
+                        onDeleteStudyPack(pack.id);
+                      }}
+                      aria-label={`Xóa ${pack.title}`}
+                      className="text-[#5C5A54]/70 hover:text-[#B42318] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" strokeWidth={1.5} />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Inline Add Document / Link Panel */}
@@ -352,7 +723,7 @@ export function DocumentRepository({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 bg-[#F7F6F2] border border-dashed border-[#D5D1C7] rounded-md px-4 py-3">
                 <div className="text-xs text-[#5C5A54]">
-                  Tải tệp cục bộ (<span className="font-mono">.pdf, .docx, .pptx, .txt, .md</span>) để tự động trích xuất văn bản lập chỉ mục.
+                  Tải tệp cục bộ (<span className="font-mono">.pdf, .docx, .pptx, .txt, .md</span>) để tự động tách đoạn (~500–800 ký tự) &amp; lập chỉ mục vector.
                 </div>
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap">
                   <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -463,19 +834,19 @@ export function DocumentRepository({
 
               <div className="md:col-span-2">
                 <label className="block text-xs font-medium text-[#5C5A54] mb-1">
-                  Nội dung trích xuất / Tóm tắt phục vụ tìm kiếm ngữ cảnh
+                  Nội dung trích xuất / Văn bản dán (tự tách theo Trang/Slide để nhúng Vector)
                 </label>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}
-                  placeholder="Nội dung văn bản được trích từ tệp tải lên hoặc tóm tắt ý chính..."
+                  placeholder="Nội dung văn bản được trích từ tệp tải lên hoặc dán trực tiếp (có thể ngăn bằng Trang 1:, Trang 2: hoặc Slide 1:)..."
                   className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-[#E2DFD7]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2DFD7]">
               {workspaceType === 'work' ? (
                 <label className="inline-flex items-center gap-2 text-xs text-[#5C5A54] cursor-pointer">
                   <input
@@ -488,7 +859,8 @@ export function DocumentRepository({
                 </label>
               ) : (
                 <span className="text-xs text-[#5C5A54]">
-                  Tài liệu sẽ tự động lập chỉ mục tìm kiếm tức thì.
+                  {indexingStatus ||
+                    'Tự động tách đoạn theo trang và tạo vector 768 chiều (fallback toàn văn khi ngoại tuyến).'}
                 </span>
               )}
 
@@ -502,9 +874,11 @@ export function DocumentRepository({
                 </button>
                 <button
                   type="submit"
-                  className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${accentBtn}`}
+                  disabled={uploading}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer ${accentBtn}`}
                 >
-                  Lưu vào Kho tài liệu
+                  {uploading && <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />}
+                  Lưu &amp; Lập chỉ mục
                 </button>
               </div>
             </div>
@@ -512,18 +886,19 @@ export function DocumentRepository({
         )}
 
         {/* Document List Table */}
-        {filteredDocs.length === 0 ? (
+        {displayedHits.length === 0 ? (
           <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center">
             <p className="text-sm text-[#5C5A54]">
-              Không tìm thấy tài liệu nào khớp với bộ lọc hiện tại.
+              Không tìm thấy tài liệu nào khớp với truy vấn và bộ lọc hiện tại.
             </p>
-            {query && (
+            {(query || activePackId) && (
               <button
                 type="button"
                 onClick={() => {
                   setQuery('');
                   setPhaseFilter('all');
                   setTypeFilter('all');
+                  setActivePackId(null);
                   if (!fixedSpaceId) setSpaceFilter('all');
                 }}
                 className="mt-3 px-3.5 py-1.5 text-xs font-medium text-[#1A1A1A] bg-[#EFECE6] hover:bg-[#E2DFD7] rounded-md cursor-pointer"
@@ -534,78 +909,137 @@ export function DocumentRepository({
           </div>
         ) : (
           <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
-            {filteredDocs.map((doc) => {
+            {displayedHits.map((hit) => {
+              const doc = hit.document;
               const space = spaceMap.get(doc.space_id);
-              const snippet = query ? extractMatchSnippet(doc.content_text, query) : null;
-              const isSelected = previewDocId === doc.id;
-              const shouldBlur = privacyMode && (doc.is_sensitive || space?.is_sensitive || workspaceType === 'work');
+              const ws = workspaceMap.get(doc.workspace_id);
+              const isSelectedForPreview = previewDocId === doc.id;
+              const isChecked = selectedDocIds.includes(doc.id);
+              const docIsWork = ws?.type === 'work' || workspaceType === 'work';
+              const shouldBlur =
+                privacyMode && (doc.is_sensitive || space?.is_sensitive || docIsWork);
+              const chunkCount = chunkCountByDoc.get(doc.id) || 0;
 
               return (
                 <div
                   key={doc.id}
-                  onClick={() => setPreviewDocId(doc.id)}
+                  onClick={() => {
+                    setPreviewDocId(doc.id);
+                    setHighlightPage(hit.pageNumber ?? null);
+                  }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setPreviewDocId(doc.id);
+                      setHighlightPage(hit.pageNumber ?? null);
                     }
                   }}
                   className={`px-5 py-3.5 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-[#EFECE6]/75' : 'hover:bg-[#F7F6F2]'
+                    isSelectedForPreview ? 'bg-[#EFECE6]/75' : 'hover:bg-[#F7F6F2]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-4">
-                    <div className={`min-w-0 flex-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
-                      <div className="flex items-center gap-2">
-                        {doc.file_type === 'link' ? (
-                          <Link2 className="w-4 h-4 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        aria-label={`Chọn tài liệu ${doc.title}`}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleSelectDoc(doc.id)}
+                        className="mt-1 accent-[#1E3A5F] shrink-0 cursor-pointer"
+                      />
+
+                      <div className={`min-w-0 flex-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
+                        <div className="flex items-center gap-2">
+                          {doc.file_type === 'link' ? (
+                            <Link2
+                              className="w-4 h-4 text-[#5C5A54] shrink-0"
+                              strokeWidth={1.5}
+                            />
+                          ) : (
+                            <FileText
+                              className="w-4 h-4 text-[#5C5A54] shrink-0"
+                              strokeWidth={1.5}
+                            />
+                          )}
+                          <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                            {query.trim() ? (
+                              <HighlightedText text={doc.title} query={query} />
+                            ) : (
+                              doc.title
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="mt-1 pl-6 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5C5A54]">
+                          {scopeAllWorkspaces && ws && (
+                            <>
+                              <span className="font-medium text-[#1A1A1A]">
+                                {ws.type === 'work' ? 'My Work' : 'Study'}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          )}
+                          {!fixedSpaceId && (
+                            <>
+                              <span className="font-mono text-[#1A1A1A]">
+                                {space?.code || 'CHUNG'}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          )}
+                          <span>{doc.exam_or_phase_tag}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">{FILE_TYPE_LABELS[doc.file_type]}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">
+                            {formatVnDateShort(doc.created_at)}
+                          </span>
+                          {chunkCount > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {chunkCount} đoạn chỉ mục
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {query.trim() ? (
+                          <div className="mt-2 ml-6 text-xs text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded px-3 py-2 leading-relaxed space-y-1">
+                            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[#5C5A54]">
+                              {hit.pageNumber !== null && (
+                                <span className="font-mono font-semibold text-[#1E3A5F] tabular-nums">
+                                  Trang {hit.pageNumber}
+                                </span>
+                              )}
+                              {hit.pageNumber !== null && <span aria-hidden="true">·</span>}
+                              <span>
+                                {hit.matchSource === 'hybrid'
+                                  ? 'Khớp ngữ nghĩa & từ khóa'
+                                  : hit.matchSource === 'vector'
+                                    ? 'Khớp ngữ nghĩa (Vector)'
+                                    : 'Khớp nội dung'}
+                              </span>
+                            </div>
+                            <p className="text-[#1A1A1A]">
+                              <HighlightedText text={hit.matchedSnippet} query={query} />
+                            </p>
+                          </div>
                         ) : (
-                          <FileText className="w-4 h-4 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
-                        )}
-                        <span className="text-sm font-medium text-[#1A1A1A] truncate">
-                          {doc.title}
-                        </span>
-                      </div>
-
-                      <div className="mt-1 pl-6 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5C5A54]">
-                        {!fixedSpaceId && (
-                          <>
-                            <span className="font-mono text-[#1A1A1A]">
-                              {space?.code || 'CHUNG'}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                          </>
-                        )}
-                        <span>{doc.exam_or_phase_tag}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono">{FILE_TYPE_LABELS[doc.file_type]}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums">
-                          {formatVnDateShort(doc.created_at)}
-                        </span>
-                        {doc.tags_array.length > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">{doc.tags_array.join(', ')}</span>
-                          </>
+                          <p className="mt-1 ml-6 text-xs text-[#5C5A54] line-clamp-1">
+                            {doc.summary_text}
+                          </p>
                         )}
                       </div>
-
-                      {snippet ? (
-                        <p className="mt-2 ml-6 text-xs text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded px-3 py-1.5 leading-relaxed">
-                          Khớp nội dung: {snippet}
-                        </p>
-                      ) : (
-                        <p className="mt-1 ml-6 text-xs text-[#5C5A54] line-clamp-1">
-                          {doc.summary_text}
-                        </p>
-                      )}
                     </div>
 
                     <span className="text-xs text-[#5C5A54] whitespace-nowrap shrink-0 pt-0.5">
-                      Xem trước
+                      {query.trim() && hit.pageNumber !== null
+                        ? `Mở Trang ${hit.pageNumber}`
+                        : 'Xem trước'}
                     </span>
                   </div>
                 </div>
@@ -613,9 +1047,100 @@ export function DocumentRepository({
             })}
           </div>
         )}
+
+        {/* Matching Notes Section (when searching by intent) */}
+        {query.trim() && hybridNoteHits.length > 0 && (
+          <div className="space-y-2.5 pt-2">
+            <h2 className="text-xs font-semibold text-[#5C5A54] flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Ghi chép liên quan ({hybridNoteHits.length})
+            </h2>
+            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+              {hybridNoteHits.map((nh) => {
+                const sp = spaceMap.get(nh.note.space_id);
+                return (
+                  <div
+                    key={nh.note.id}
+                    className="px-5 py-3 flex items-start justify-between gap-4 hover:bg-[#F7F6F2]"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
+                        <span className="font-mono text-[#1A1A1A]">{sp?.code || 'NOTE'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                          <HighlightedText text={nh.note.title} query={query} />
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#5C5A54] leading-relaxed">
+                        <HighlightedText text={nh.matchedSnippet} query={query} />
+                      </p>
+                    </div>
+                    {onOpenNoteSpace && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNoteSpace(nh.note.space_id)}
+                        className="text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Mở ghi chép
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Right Slide-Over Preview Drawer */}
+      {/* Floating Bottom Study Pack Bundler Bar (visible when >=1 document selected) */}
+      {selectedDocIds.length > 0 && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl bg-white/95 backdrop-blur-md border border-[#E2DFD7] rounded-md px-4 py-3">
+          <form
+            onSubmit={handleBundleStudyPack}
+            className="flex flex-col sm:flex-row sm:items-center gap-2.5"
+          >
+            <div className="flex items-center gap-2 text-xs text-[#1A1A1A] whitespace-nowrap shrink-0">
+              <Layers className="w-4 h-4 text-[#5C5A54]" strokeWidth={1.5} />
+              <span className="font-medium tabular-nums">
+                Đã chọn {selectedDocIds.length} tệp
+              </span>
+            </div>
+
+            <input
+              type="text"
+              value={packTitle}
+              onChange={(e) => setPackTitle(e.target.value)}
+              placeholder={
+                workspaceType === 'work'
+                  ? 'Tên Bộ hồ sơ bàn giao (tùy chọn)...'
+                  : 'Tên Bộ ôn tập (VD: Gói ôn thi cuối kỳ NCKH301)...'
+              }
+              className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+            />
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${accentBtn}`}
+              >
+                {workspaceType === 'work'
+                  ? 'Gom thành Bộ hồ sơ'
+                  : 'Gom thành Bộ ôn tập (Study Pack)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDocIds([])}
+                aria-label="Bỏ chọn tất cả"
+                className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Right Slide-Over Preview Drawer with Exact Page Chunk Highlight */}
       {previewDoc && (
         <div className="fixed inset-y-0 right-0 z-40 w-full max-w-lg bg-white border-l border-[#E2DFD7] flex flex-col">
           <div className="px-5 py-4 border-b border-[#E2DFD7] flex items-start justify-between gap-3 bg-[#F7F6F2]">
@@ -628,6 +1153,14 @@ export function DocumentRepository({
                 <span>{previewDoc.exam_or_phase_tag}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono">{FILE_TYPE_LABELS[previewDoc.file_type]}</span>
+                {highlightPage !== null && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono font-semibold text-[#1E3A5F] tabular-nums">
+                      Định vị Trang {highlightPage}
+                    </span>
+                  </>
+                )}
               </div>
               <h3 className="mt-1 text-base font-semibold text-[#1A1A1A] break-words">
                 {previewDoc.title}
@@ -635,7 +1168,10 @@ export function DocumentRepository({
             </div>
             <button
               type="button"
-              onClick={() => setPreviewDocId(null)}
+              onClick={() => {
+                setPreviewDocId(null);
+                setHighlightPage(null);
+              }}
               aria-label="Đóng bảng xem trước"
               className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded-md cursor-pointer"
             >
@@ -665,14 +1201,70 @@ export function DocumentRepository({
               )}
             </div>
 
-            <div>
-              <h4 className="text-xs font-semibold text-[#5C5A54] mb-2">
-                Nội dung trích xuất (xem tại chỗ)
-              </h4>
-              <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 text-sm text-[#1A1A1A] whitespace-pre-wrap leading-relaxed font-normal">
-                {previewDoc.content_text || previewDoc.summary_text}
+            {previewDocChunks.length > 0 ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-semibold text-[#5C5A54]">
+                    Các đoạn nội dung đã lập chỉ mục ({previewDocChunks.length} trang/khối)
+                  </h4>
+                  {highlightPage !== null && (
+                    <span className="text-[11px] font-mono text-[#1E3A5F]">
+                      Đã cuộn tới Trang {highlightPage}
+                    </span>
+                  )}
+                </div>
+
+                {previewDocChunks.map((chunk) => {
+                  const isMatchedPage =
+                    highlightPage !== null && chunk.page_number === highlightPage;
+                  return (
+                    <div
+                      key={chunk.id}
+                      ref={isMatchedPage ? matchedChunkRef : null}
+                      className={`rounded-md p-4 text-sm leading-relaxed border transition-colors ${
+                        isMatchedPage
+                          ? `bg-[#EFECE6]/75 ${activeAccentBorder}`
+                          : 'bg-[#F7F6F2] border-[#E2DFD7]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5A54] mb-1.5">
+                        <span className={isMatchedPage ? 'font-semibold text-[#1A1A1A]' : ''}>
+                          Trang {chunk.page_number}
+                        </span>
+                        {isMatchedPage && (
+                          <span className="text-[#1E3A5F] font-sans font-medium">
+                            Đoạn khớp truy vấn
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[#1A1A1A] whitespace-pre-wrap">
+                        {query.trim() ? (
+                          <HighlightedText text={chunk.content_snippet} query={query} />
+                        ) : (
+                          chunk.content_snippet
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
+            ) : (
+              <div>
+                <h4 className="text-xs font-semibold text-[#5C5A54] mb-2">
+                  Nội dung trích xuất (xem tại chỗ)
+                </h4>
+                <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 text-sm text-[#1A1A1A] whitespace-pre-wrap leading-relaxed font-normal">
+                  {query.trim() ? (
+                    <HighlightedText
+                      text={previewDoc.content_text || previewDoc.summary_text}
+                      query={query}
+                    />
+                  ) : (
+                    previewDoc.content_text || previewDoc.summary_text
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="px-5 py-3.5 border-t border-[#E2DFD7] bg-[#F7F6F2] flex flex-wrap items-center justify-between gap-2">
@@ -704,6 +1296,7 @@ export function DocumentRepository({
                   onClick={() => {
                     onSendToAuditor(previewDoc);
                     setPreviewDocId(null);
+                    setHighlightPage(null);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer"
                 >
@@ -718,6 +1311,7 @@ export function DocumentRepository({
               onClick={() => {
                 onDeleteDocument(previewDoc.id);
                 setPreviewDocId(null);
+                setHighlightPage(null);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#B42318] hover:bg-[#FEF3F2] rounded-md cursor-pointer"
             >
