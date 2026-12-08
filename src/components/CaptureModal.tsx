@@ -36,6 +36,7 @@ import type {
 } from '../types/schema';
 import {
   extractBrowserFilePayload,
+  fallbackExtractInbox,
   runAiCapture,
   type CaptureDeadlineUpdateDraft,
   type CaptureDeliverableDraft,
@@ -177,6 +178,7 @@ export function CaptureModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [engineNote, setEngineNote] = useState<string | null>(null);
+  const [engineType, setEngineType] = useState<'gemini' | 'local_fallback' | null>(null);
 
   const [ruleDrafts, setRuleDrafts] = useState<CaptureRuleDraft[]>([]);
   const [deliverableDrafts, setDeliverableDrafts] = useState<CaptureDeliverableDraft[]>([]);
@@ -313,6 +315,7 @@ export function CaptureModal({
       setDeliverableDrafts([]);
       setUpdateDrafts([]);
       setEngineNote(null);
+      setEngineType(null);
     }
   };
 
@@ -338,24 +341,15 @@ export function CaptureModal({
     setLoading(true);
     setErrorMsg(null);
     setEngineNote(null);
+    setEngineType(null);
 
-    try {
-      const openDeliverables = deliverables.filter(
-        (d) =>
-          d.pipeline_stage !== 'Đã hoàn thành nộp bài' &&
-          d.pipeline_stage !== 'Đã nghiệm thu (Approved)'
-      );
-      const res = await runAiCapture({
-        rawText,
-        spaces,
-        stakeholders: workspaceStakeholders,
-        openDeliverables,
-        workspaceType,
-        captureMode: activeTab,
-        preferredSpaceId: preferredSpaceId || undefined,
-        preferredStakeholderId: preferredStakeholderId || undefined,
-      });
+    const openDeliverables = deliverables.filter(
+      (d) =>
+        d.pipeline_stage !== 'Đã hoàn thành nộp bài' &&
+        d.pipeline_stage !== 'Đã nghiệm thu (Approved)'
+    );
 
+    const applyResult = (res: Awaited<ReturnType<typeof runAiCapture>>) => {
       setRuleDrafts(
         (res.extracted_rules || []).map((r) => ({
           ...r,
@@ -378,9 +372,34 @@ export function CaptureModal({
         }))
       );
       setEngineNote(res.engine_note);
+      setEngineType(res.engine);
       setHasPreview(true);
+    };
+
+    try {
+      const res = await runAiCapture({
+        rawText,
+        spaces,
+        stakeholders: workspaceStakeholders,
+        openDeliverables,
+        workspaceType,
+        captureMode: activeTab,
+        preferredSpaceId: preferredSpaceId || undefined,
+        preferredStakeholderId: preferredStakeholderId || undefined,
+      });
+      applyResult(res);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Lỗi bóc tách dữ liệu.');
+      console.error('[AI Inbox Error]', err);
+      const shortErr = err instanceof Error ? err.message.slice(0, 70) : 'Lỗi kết nối';
+      const fallbackRes = fallbackExtractInbox(rawText, spaces, openDeliverables, {
+        workspaceType,
+        captureMode: activeTab,
+        stakeholders: workspaceStakeholders,
+        preferredSpaceId: preferredSpaceId || undefined,
+        preferredStakeholderId: preferredStakeholderId || undefined,
+        reasonNote: `Không gọi được AI (${shortErr}) — đang dùng bộ bóc tách nhanh cục bộ.`,
+      });
+      applyResult(fallbackRes);
     } finally {
       setLoading(false);
     }
@@ -730,9 +749,14 @@ export function CaptureModal({
                   <h3 className="text-sm font-semibold text-[#1A1A1A]">
                     Thẻ xem trước kết quả (chỉnh sửa hoặc bỏ chọn trước khi lưu)
                   </h3>
-                  {engineNote && (
-                    <p className="text-xs text-[#5C5A54] mt-0.5">{engineNote}</p>
-                  )}
+                  {engineNote &&
+                    (engineType === 'local_fallback' ? (
+                      <div className="mt-2 px-3 py-2 text-xs text-[#B54708] bg-[#FFFAEB] border border-[#FEDF89] rounded-md">
+                        {engineNote}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#5C5A54] mt-0.5">{engineNote}</p>
+                    ))}
                 </div>
 
                 {/* Deadline Extension Comparison Card */}

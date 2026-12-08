@@ -8,10 +8,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const GEMINI_MODEL = 'gemini-4-hydrogen';
+const GEMINI_MODEL = 'gemini-2.5-flash';
 
 function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    process.env.VITE_API_KEY ||
+    ''
+  ).trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
@@ -23,6 +29,40 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+function safeParseJson<T>(rawText: string, fallback: T): T {
+  const cleaned = (rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return fallback;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as T;
+      } catch {
+        return fallback;
+      }
+    }
+    return fallback;
+  }
+}
+
+function formatShortGeminiError(err: unknown): string {
+  if (!err) return 'Lỗi không xác định';
+  const obj = err as { status?: number; code?: number | string; message?: string };
+  const status = obj.status || (typeof obj.code === 'number' ? obj.code : undefined);
+  const msg = obj.message || (err instanceof Error ? err.message : String(err));
+  const httpMatch = msg.match(/\b(400|401|403|404|429|500|502|503)\b/);
+  const code = status || (httpMatch ? httpMatch[1] : '');
+  if (code) return `HTTP ${code}`;
+  return msg.slice(0, 80);
 }
 
 function getVietnamNowInfo(): { iso: string; display: string; dateObj: Date } {
@@ -1062,7 +1102,11 @@ async function startServer() {
           },
         });
 
-        const parsed = JSON.parse((response.text || '{}').trim());
+        const parsed = safeParseJson<{
+          extracted_rules?: CaptureRuleOut[];
+          new_deliverables?: CaptureDeliverableOut[];
+          deadline_updates?: CaptureDeadlineUpdateOut[];
+        }>(response.text || '{}', {});
         const validSpaceIds = new Set(spaces.map((s) => s.id));
         const validStakeholderIds = new Set(stakeholders.map((st) => st.id));
         const fallbackSpace = preferredSpaceId || spaces[0]?.id || '';
@@ -1111,7 +1155,8 @@ async function startServer() {
           reference_time: vnNow.iso,
         });
       } catch (geminiErr) {
-        console.error('Gemini capture error, switching to local fallback:', geminiErr);
+        console.error('[AI Inbox Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
         const fallback = runFallbackCapture(
           rawText,
           spaces,
@@ -1125,8 +1170,7 @@ async function startServer() {
         res.json({
           ...fallback,
           engine: 'local_fallback',
-          engine_note:
-            'Kết nối Gemini API tạm gián đoạn — đã chuyển sang bộ bóc tách cục bộ để không gián đoạn thao tác.',
+          engine_note: `Gemini API tạm lỗi (${errCode}) — đang dùng bộ bóc tách nhanh cục bộ.`,
           reference_time: vnNow.iso,
         });
       }
@@ -1439,7 +1483,10 @@ async function startServer() {
             },
           });
 
-          const parsed = JSON.parse((response.text || '{}').trim());
+          const parsed = safeParseJson<{ items?: Partial<AuditItemOut>[] }>(
+            response.text || '{}',
+            {}
+          );
           const lookup = new Map(cluster.rules.map((r) => [r.id, r]));
           return (parsed.items || []).map((it: Partial<AuditItemOut>) => ({
             rule_id: it.rule_id || 'custom-check',
@@ -1490,7 +1537,8 @@ async function startServer() {
           }. Bản nháp đã xóa ngay sau phiên chấm (Zero Retention).`,
         });
       } catch (geminiErr) {
-        console.error('Gemini audit error, switching to local fallback:', geminiErr);
+        console.error('[AI Audit Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
         const fb = buildFallbackWithMultimodalAndBrief();
         const readiness_score = computeReadinessScore(fb.items);
         res.json({
@@ -1500,8 +1548,7 @@ async function startServer() {
           summary: fb.summary,
           pii_masked_count: piiMaskedCount,
           engine: 'local_fallback',
-          engine_note:
-            'Kết nối Gemini API tạm gián đoạn — đã hoàn tất rà soát 3 cụm bằng bộ kiểm tra cục bộ (Zero Retention).',
+          engine_note: `Gemini API tạm lỗi (${errCode}) — đã hoàn tất rà soát 3 cụm bằng bộ kiểm tra cục bộ (Zero Retention).`,
         });
       }
     } catch (err) {
@@ -1632,7 +1679,12 @@ async function startServer() {
             },
           },
         });
-        const parsed = JSON.parse((response.text || '{}').trim());
+        const parsed = safeParseJson<{
+          zalo_slack_message?: string;
+          formal_email_subject?: string;
+          formal_email_body?: string;
+          audio_highlights?: string[];
+        }>(response.text || '{}', {});
         res.json({
           zalo_slack_message: parsed.zalo_slack_message || buildFallbackSummary().zalo_slack_message,
           formal_email_subject: parsed.formal_email_subject || buildFallbackSummary().formal_email_subject,
@@ -1641,11 +1693,13 @@ async function startServer() {
           engine: 'gemini',
           engine_note: `Đã chuẩn hóa tóm tắt bằng Gemini (${GEMINI_MODEL}).`,
         });
-      } catch {
+      } catch (geminiErr) {
+        console.error('[AI Summary Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
         res.json({
           ...buildFallbackSummary(),
           engine: 'local_fallback',
-          engine_note: 'Kết nối Gemini tạm gián đoạn — đã xuất tóm tắt chuẩn bằng bộ xử lý cục bộ.',
+          engine_note: `Gemini API tạm lỗi (${errCode}) — đã xuất tóm tắt chuẩn bằng bộ xử lý cục bộ.`,
         });
       }
     } catch (err) {
@@ -1860,7 +1914,23 @@ async function startServer() {
           },
         });
 
-        const parsed = JSON.parse((response.text || '{}').trim());
+        const parsed = safeParseJson<{
+          cheat_sheet?: Array<{
+            topic: string;
+            formula_or_definition: string;
+            core_points: string[];
+            common_mistake: string;
+          }>;
+          flashcards?: Array<{ id?: string; front: string; back: string }>;
+          practice_questions?: Array<{
+            id?: string;
+            kind?: 'open' | 'mcq';
+            question: string;
+            options?: string[];
+            suggested_answer: string;
+            counter_argument: string;
+          }>;
+        }>(response.text || '{}', {});
         const fb = buildFallbackStudyPack();
         res.json({
           cheat_sheet:
@@ -1869,7 +1939,7 @@ async function startServer() {
               : fb.cheat_sheet,
           flashcards:
             Array.isArray(parsed.flashcards) && parsed.flashcards.length > 0
-              ? parsed.flashcards.map((f: { id?: string; front: string; back: string }, idx: number) => ({
+              ? parsed.flashcards.map((f, idx: number) => ({
                   id: f.id || `fc-${idx + 1}`,
                   front: f.front,
                   back: f.back,
@@ -1878,35 +1948,25 @@ async function startServer() {
               : fb.flashcards,
           practice_questions:
             Array.isArray(parsed.practice_questions) && parsed.practice_questions.length > 0
-              ? parsed.practice_questions.map(
-                  (
-                    q: {
-                      id?: string;
-                      kind?: 'open' | 'mcq';
-                      question: string;
-                      options?: string[];
-                      suggested_answer: string;
-                      counter_argument: string;
-                    },
-                    idx: number
-                  ) => ({
-                    id: q.id || `pq-${idx + 1}`,
-                    kind: q.kind === 'mcq' ? 'mcq' : 'open',
-                    question: q.question,
-                    options: Array.isArray(q.options) ? q.options : undefined,
-                    suggested_answer: q.suggested_answer,
-                    counter_argument: q.counter_argument,
-                  })
-                )
+              ? parsed.practice_questions.map((q, idx: number) => ({
+                  id: q.id || `pq-${idx + 1}`,
+                  kind: q.kind === 'mcq' ? 'mcq' : 'open',
+                  question: q.question,
+                  options: Array.isArray(q.options) ? q.options : undefined,
+                  suggested_answer: q.suggested_answer,
+                  counter_argument: q.counter_argument,
+                }))
               : fb.practice_questions,
           engine: 'gemini',
           engine_note: `Đã tổng hợp Bộ ôn tập bằng Gemini (${GEMINI_MODEL}).`,
         });
-      } catch {
+      } catch (geminiErr) {
+        console.error('[AI StudyPack Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
         res.json({
           ...buildFallbackStudyPack(),
           engine: 'local_fallback',
-          engine_note: 'Kết nối Gemini tạm gián đoạn — đã tạo Bộ ôn tập từ nội dung chọn lọc bằng bộ xử lý cục bộ.',
+          engine_note: `Gemini API tạm lỗi (${errCode}) — đã tạo Bộ ôn tập từ nội dung chọn lọc bằng bộ xử lý cục bộ.`,
         });
       }
     } catch (err) {
