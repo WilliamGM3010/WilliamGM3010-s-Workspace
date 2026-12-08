@@ -1,5 +1,50 @@
 import type { DatabaseState } from '../types/schema';
 
+export const SEED_OWNER_ID = '00000000-0000-4000-8000-000000000001';
+
+export const SEED_IDS = {
+  WS_STUDY: '11111111-1111-4111-8111-111111111101',
+  WS_WORK: '11111111-1111-4111-8111-111111111102',
+
+  ST_QUAN: '22222222-2222-4222-8222-222222222201',
+  ST_LAN: '22222222-2222-4222-8222-222222222202',
+  ST_HA: '22222222-2222-4222-8222-222222222203',
+
+  SP_NCKH: '33333333-3333-4333-8333-333333333301',
+  SP_ECON: '33333333-3333-4333-8333-333333333302',
+  SP_NOVA: '33333333-3333-4333-8333-333333333303',
+
+  DOC_1: '44444444-4444-4444-8444-444444444401',
+  DOC_2: '44444444-4444-4444-8444-444444444402',
+  DOC_3: '44444444-4444-4444-8444-444444444403',
+  DOC_4: '44444444-4444-4444-8444-444444444404',
+  DOC_5: '44444444-4444-4444-8444-444444444405',
+  DOC_6: '44444444-4444-4444-8444-444444444406',
+
+  NOTE_1: '55555555-5555-4555-8555-555555555501',
+  NOTE_2: '55555555-5555-4555-8555-555555555502',
+  NOTE_3: '55555555-5555-4555-8555-555555555503',
+  NOTE_4: '55555555-5555-4555-8555-555555555504',
+
+  RULE_1: '66666666-6666-4666-8666-666666666601',
+  RULE_2: '66666666-6666-4666-8666-666666666602',
+  RULE_3: '66666666-6666-4666-8666-666666666603',
+  RULE_4: '66666666-6666-4666-8666-666666666604',
+  RULE_5: '66666666-6666-4666-8666-666666666605',
+  RULE_6: '66666666-6666-4666-8666-666666666606',
+  RULE_7: '66666666-6666-4666-8666-666666666607',
+  RULE_8: '66666666-6666-4666-8666-666666666608',
+  RULE_9: '66666666-6666-4666-8666-666666666609',
+  RULE_10: '66666666-6666-4666-8666-666666666610',
+  RULE_11: '66666666-6666-4666-8666-666666666611',
+
+  DEL_1: '77777777-7777-4777-8777-777777777701',
+  DEL_2: '77777777-7777-4777-8777-777777777702',
+  DEL_3: '77777777-7777-4777-8777-777777777703',
+  DEL_4: '77777777-7777-4777-8777-777777777704',
+  DEL_5: '77777777-7777-4777-8777-777777777705',
+} as const;
+
 function offsetIsoFromNow(daysOffset: number, hour = 23, minute = 59): string {
   const d = new Date();
   d.setDate(d.getDate() + daysOffset);
@@ -7,19 +52,19 @@ function offsetIsoFromNow(daysOffset: number, hour = 23, minute = 59): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(hour)}:${pad(minute)}:00+07:00`;
 }
 
-export function createInitialSeedData(): DatabaseState {
+export function createInitialSeedData(ownerId: string = SEED_OWNER_ID): DatabaseState {
   return {
     workspaces: [
       {
-        id: 'ws-study',
-        owner_id: 'user-local',
+        id: SEED_IDS.WS_STUDY,
+        owner_id: ownerId,
         name: 'Học tập — Học kỳ 1 (2026–2027)',
         type: 'study',
         allow_public_share: true,
       },
       {
-        id: 'ws-work',
-        owner_id: 'user-local',
+        id: SEED_IDS.WS_WORK,
+        owner_id: ownerId,
         name: 'Công việc cá nhân (Riêng tư)',
         type: 'work',
         allow_public_share: false,
@@ -27,8 +72,8 @@ export function createInitialSeedData(): DatabaseState {
     ],
     stakeholders: [
       {
-        id: 'st-quan',
-        workspace_id: 'ws-study',
+        id: SEED_IDS.ST_QUAN,
+        workspace_id: SEED_IDS.WS_STUDY,
         name: 'TS. Nguyễn Minh Quân',
         role: 'Giảng viên phụ trách NCKH301',
         contact_info: 'quan.nm@university.edu.vn · Giờ tiếp SV: Thứ 4 (14:00–16:00)',
@@ -36,8 +81,8 @@ export function createInitialSeedData(): DatabaseState {
           'Tiêu đề email bắt buộc bắt đầu bằng [NCKH301][MSSV]. Thầy đặc biệt khắt khe về chuẩn trích dẫn APA 7 và không chấp nhận bài nộp sau hạn LMS dù chỉ 1 phút.',
       },
       {
-        id: 'st-lan',
-        workspace_id: 'ws-study',
+        id: SEED_IDS.ST_LAN,
+        workspace_id: SEED_IDS.WS_STUDY,
         name: 'PGS.TS. Trần Thị Lan',
         role: 'Giảng viên Kinh tế Lượng Ứng dụng',
         contact_info: 'lan.tt@university.edu.vn · Văn phòng B304',
@@ -45,8 +90,8 @@ export function createInitialSeedData(): DatabaseState {
           'Mọi kết quả hồi quy Stata/R phải đính kèm bảng kiểm định đa cộng tuyến VIF và phương sai sai số thay đổi.',
       },
       {
-        id: 'st-ha',
-        workspace_id: 'ws-work',
+        id: SEED_IDS.ST_HA,
+        workspace_id: SEED_IDS.WS_WORK,
         name: 'Lê Thu Hà',
         role: 'Account Director · Nova Retail',
         contact_info: 'ha.le@novaretail.vn · Slack #proj-nova-q4',
@@ -56,11 +101,11 @@ export function createInitialSeedData(): DatabaseState {
     ],
     spaces: [
       {
-        id: 'sp-nckh',
-        workspace_id: 'ws-study',
+        id: SEED_IDS.SP_NCKH,
+        workspace_id: SEED_IDS.WS_STUDY,
         name: 'Phương pháp Nghiên cứu Khoa học',
         code: 'NCKH301',
-        stakeholder_id: 'st-quan',
+        stakeholder_id: SEED_IDS.ST_QUAN,
         semester_or_client: 'HK1 2026–2027 · 3 Tín chỉ',
         calendar_keyword: 'NCKH301',
         pinned_links_json: [
@@ -82,11 +127,11 @@ export function createInitialSeedData(): DatabaseState {
         ],
       },
       {
-        id: 'sp-econ',
-        workspace_id: 'ws-study',
+        id: SEED_IDS.SP_ECON,
+        workspace_id: SEED_IDS.WS_STUDY,
         name: 'Kinh tế Lượng Ứng dụng',
         code: 'ECON204',
-        stakeholder_id: 'st-lan',
+        stakeholder_id: SEED_IDS.ST_LAN,
         semester_or_client: 'HK1 2026–2027 · 3 Tín chỉ',
         calendar_keyword: 'ECON204',
         pinned_links_json: [
@@ -98,11 +143,11 @@ export function createInitialSeedData(): DatabaseState {
         ],
       },
       {
-        id: 'sp-nova',
-        workspace_id: 'ws-work',
+        id: SEED_IDS.SP_NOVA,
+        workspace_id: SEED_IDS.WS_WORK,
         name: 'Chiến dịch Ra mắt Q4 — Nova Retail',
         code: 'NOVA-Q4',
-        stakeholder_id: 'st-ha',
+        stakeholder_id: SEED_IDS.ST_HA,
         semester_or_client: 'Khách hàng: Nova Retail · Hợp đồng Q4',
         calendar_keyword: 'Nova Retail',
         is_sensitive: true,
@@ -122,10 +167,10 @@ export function createInitialSeedData(): DatabaseState {
     ],
     documents: [
       {
-        id: 'doc-1',
-        workspace_id: 'ws-study',
-        space_id: 'sp-nckh',
-        uploader_id: 'user-local',
+        id: SEED_IDS.DOC_1,
+        workspace_id: SEED_IDS.WS_STUDY,
+        space_id: SEED_IDS.SP_NCKH,
+        uploader_id: ownerId,
         title: 'Hướng dẫn ôn thi cuối kỳ & Tiêu chí chấm tiểu luận NCKH301.pdf',
         file_url: 'https://lms.university.edu.vn/files/nckh301-huong-dan-cuoi-ky.pdf',
         file_type: 'pdf',
@@ -138,10 +183,10 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-12, 9, 15),
       },
       {
-        id: 'doc-2',
-        workspace_id: 'ws-study',
-        space_id: 'sp-nckh',
-        uploader_id: 'user-local',
+        id: SEED_IDS.DOC_2,
+        workspace_id: SEED_IDS.WS_STUDY,
+        space_id: SEED_IDS.SP_NCKH,
+        uploader_id: ownerId,
         title: 'Slide Tuần 6 — Trích dẫn APA 7 & Phòng tránh đạo văn.pptx',
         file_url: 'https://lms.university.edu.vn/files/nckh301-slide-tuan-6-apa7.pptx',
         file_type: 'pptx',
@@ -154,10 +199,10 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-18, 14, 0),
       },
       {
-        id: 'doc-3',
-        workspace_id: 'ws-study',
-        space_id: 'sp-nckh',
-        uploader_id: 'user-local',
+        id: SEED_IDS.DOC_3,
+        workspace_id: SEED_IDS.WS_STUDY,
+        space_id: SEED_IDS.SP_NCKH,
+        uploader_id: ownerId,
         title: 'Đề cương chi tiết học phần NCKH301 (2026–2027).docx',
         file_url: 'https://lms.university.edu.vn/files/nckh301-syllabus.docx',
         file_type: 'docx',
@@ -170,10 +215,10 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-40, 8, 0),
       },
       {
-        id: 'doc-4',
-        workspace_id: 'ws-study',
-        space_id: 'sp-econ',
-        uploader_id: 'user-local',
+        id: SEED_IDS.DOC_4,
+        workspace_id: SEED_IDS.WS_STUDY,
+        space_id: SEED_IDS.SP_ECON,
+        uploader_id: ownerId,
         title: 'Tổng hợp công thức ôn thi cuối kỳ Kinh tế Lượng (ECON204).pdf',
         file_url: 'https://lms.university.edu.vn/files/econ204-on-thi-cuoi-ky.pdf',
         file_type: 'pdf',
@@ -186,10 +231,10 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-5, 19, 30),
       },
       {
-        id: 'doc-5',
-        workspace_id: 'ws-work',
-        space_id: 'sp-nova',
-        uploader_id: 'user-local',
+        id: SEED_IDS.DOC_5,
+        workspace_id: SEED_IDS.WS_WORK,
+        space_id: SEED_IDS.SP_NOVA,
+        uploader_id: ownerId,
         title: 'Brief Chiến dịch Ra mắt Q4 — Nova Retail (Bản chốt nội bộ).pdf',
         file_url: 'https://docs.google.com/document/d/nova-q4-brief',
         file_type: 'pdf',
@@ -203,10 +248,10 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-10, 10, 0),
       },
       {
-        id: 'doc-6',
-        workspace_id: 'ws-work',
-        space_id: 'sp-nova',
-        uploader_id: 'user-local',
+        id: SEED_IDS.DOC_6,
+        workspace_id: SEED_IDS.WS_WORK,
+        space_id: SEED_IDS.SP_NOVA,
+        uploader_id: ownerId,
         title: 'Bảng chiết tính ngân sách & biên lợi nhuận Q4 (Mật).docx',
         file_url: 'https://docs.google.com/spreadsheets/d/nova-q4-budget-internal',
         file_type: 'docx',
@@ -222,11 +267,11 @@ export function createInitialSeedData(): DatabaseState {
     ],
     notes: [
       {
-        id: 'note-1',
-        space_id: 'sp-nckh',
+        id: SEED_IDS.NOTE_1,
+        space_id: SEED_IDS.SP_NCKH,
         title: 'Buổi 6 — Chuẩn trích dẫn APA 7 & Lưu ý chấm tiểu luận cuối kỳ',
         note_kind: 'lecture',
-        attached_document_id: 'doc-1',
+        attached_document_id: SEED_IDS.DOC_1,
         content_json: {
           body: [
             '# Tóm tắt buổi học về quy chuẩn trình bày Tiểu luận NCKH301',
@@ -245,11 +290,11 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-4, 9, 0),
       },
       {
-        id: 'note-2',
-        space_id: 'sp-nckh',
+        id: SEED_IDS.NOTE_2,
+        space_id: SEED_IDS.SP_NCKH,
         title: 'Dàn ý sơ bộ Tiểu luận: Tác động của AI tạo sinh đến năng suất học tập SV',
         note_kind: 'brief',
-        attached_document_id: 'doc-3',
+        attached_document_id: SEED_IDS.DOC_3,
         content_json: {
           body: [
             '# Dàn ý đề cương tiểu luận NCKH301',
@@ -264,11 +309,11 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-3, 20, 0),
       },
       {
-        id: 'note-3',
-        space_id: 'sp-econ',
+        id: SEED_IDS.NOTE_3,
+        space_id: SEED_IDS.SP_ECON,
         title: 'Ghi chú thực hành Stata — Kiểm định đa cộng tuyến và tự tương quan',
         note_kind: 'lecture',
-        attached_document_id: 'doc-4',
+        attached_document_id: SEED_IDS.DOC_4,
         content_json: {
           body: [
             '# Lệnh Stata trọng tâm cho bài tập lớn ECON204',
@@ -283,11 +328,11 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-3, 10, 0),
       },
       {
-        id: 'note-4',
-        space_id: 'sp-nova',
+        id: SEED_IDS.NOTE_4,
+        space_id: SEED_IDS.SP_NOVA,
         title: 'Biên bản họp Kick-off Q4 — Thống nhất phạm vi bàn giao Nova Retail',
         note_kind: 'meeting',
-        attached_document_id: 'doc-5',
+        attached_document_id: SEED_IDS.DOC_5,
         content_json: {
           body: [
             '# Biên bản họp Kick-off Chiến dịch Q4 — Nova Retail',
@@ -308,9 +353,9 @@ export function createInitialSeedData(): DatabaseState {
     raw_captures: [],
     rules: [
       {
-        id: 'rule-1',
-        space_id: 'sp-nckh',
-        stakeholder_id: 'st-quan',
+        id: SEED_IDS.RULE_1,
+        space_id: SEED_IDS.SP_NCKH,
+        stakeholder_id: SEED_IDS.ST_QUAN,
         content:
           'Tuyệt đối không trích dẫn nguồn từ Wikipedia, blog cá nhân hoặc báo mạng phổ thông chưa qua bình duyệt.',
         activity_type: 'Tiểu luận',
@@ -322,9 +367,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-14, 10, 0),
       },
       {
-        id: 'rule-2',
-        space_id: 'sp-nckh',
-        stakeholder_id: 'st-quan',
+        id: SEED_IDS.RULE_2,
+        space_id: SEED_IDS.SP_NCKH,
+        stakeholder_id: SEED_IDS.ST_QUAN,
         content:
           'Bắt buộc đặt tên tệp đúng cú pháp MSSV_HoTen_NCKH301_CuoiKy.pdf và nộp định dạng PDF lên cổng LMS.',
         activity_type: 'Tiểu luận',
@@ -336,9 +381,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-12, 9, 20),
       },
       {
-        id: 'rule-3',
-        space_id: 'sp-nckh',
-        stakeholder_id: 'st-quan',
+        id: SEED_IDS.RULE_3,
+        space_id: SEED_IDS.SP_NCKH,
+        stakeholder_id: SEED_IDS.ST_QUAN,
         content:
           'Không dùng đại từ nhân xưng ngôi thứ nhất ("em", "nhóm em", "tôi") trong bài báo cáo khoa học; chuyển sang "tác giả" hoặc "nhóm nghiên cứu".',
         activity_type: 'Tiểu luận',
@@ -350,9 +395,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-10, 15, 0),
       },
       {
-        id: 'rule-4',
-        space_id: 'sp-nckh',
-        stakeholder_id: 'st-quan',
+        id: SEED_IDS.RULE_4,
+        space_id: SEED_IDS.SP_NCKH,
+        stakeholder_id: SEED_IDS.ST_QUAN,
         content:
           'Mọi bảng biểu phải có tên bảng đặt phía trên (VD: Bảng 1.1) và ghi rõ dòng "Nguồn:" ở phía dưới bảng.',
         activity_type: 'Tiểu luận',
@@ -364,9 +409,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-9, 11, 0),
       },
       {
-        id: 'rule-5',
-        space_id: 'sp-nckh',
-        stakeholder_id: 'st-quan',
+        id: SEED_IDS.RULE_5,
+        space_id: SEED_IDS.SP_NCKH,
+        stakeholder_id: SEED_IDS.ST_QUAN,
         content:
           'Phần Mở đầu nên nêu rõ tính cấp thiết, mục tiêu nghiên cứu và cấu trúc báo cáo trong khoảng 250–400 từ.',
         activity_type: 'Tiểu luận',
@@ -378,9 +423,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-8, 16, 0),
       },
       {
-        id: 'rule-6',
-        space_id: 'sp-nckh',
-        stakeholder_id: 'st-quan',
+        id: SEED_IDS.RULE_6,
+        space_id: SEED_IDS.SP_NCKH,
+        stakeholder_id: SEED_IDS.ST_QUAN,
         content:
           'Kiểm tra trước máy chiếu, cổng HDMI/Type-C và chép bản sao PDF dự phòng vào USB trước giờ bảo vệ 15 phút.',
         activity_type: 'Thuyết trình',
@@ -392,9 +437,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-7, 8, 30),
       },
       {
-        id: 'rule-7',
-        space_id: 'sp-econ',
-        stakeholder_id: 'st-lan',
+        id: SEED_IDS.RULE_7,
+        space_id: SEED_IDS.SP_ECON,
+        stakeholder_id: SEED_IDS.ST_LAN,
         content:
           'Báo cáo hồi quy bắt buộc kèm bảng kết quả kiểm định VIF (đa cộng tuyến) và kiểm định White (phương sai sai số thay đổi).',
         activity_type: 'Tiểu luận',
@@ -406,9 +451,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-6, 10, 0),
       },
       {
-        id: 'rule-8',
-        space_id: 'sp-nova',
-        stakeholder_id: 'st-ha',
+        id: SEED_IDS.RULE_8,
+        space_id: SEED_IDS.SP_NOVA,
+        stakeholder_id: SEED_IDS.ST_HA,
         content:
           'Luôn viết đúng tên thương hiệu đối tác là "Nova Retail" (không viết liền "Novaretail" và không viết tắt "NR").',
         activity_type: 'Báo cáo công việc',
@@ -420,9 +465,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-8, 14, 0),
       },
       {
-        id: 'rule-9',
-        space_id: 'sp-nova',
-        stakeholder_id: 'st-ha',
+        id: SEED_IDS.RULE_9,
+        space_id: SEED_IDS.SP_NOVA,
+        stakeholder_id: SEED_IDS.ST_HA,
         content:
           'Tuyệt đối không để lọt thông tin giá vốn, chi phí nội bộ hoặc biên lợi nhuận (margin) vào tài liệu gửi khách hàng.',
         activity_type: 'Báo cáo công việc',
@@ -434,9 +479,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-7, 15, 0),
       },
       {
-        id: 'rule-10',
-        space_id: 'sp-nova',
-        stakeholder_id: 'st-ha',
+        id: SEED_IDS.RULE_10,
+        space_id: SEED_IDS.SP_NOVA,
+        stakeholder_id: SEED_IDS.ST_HA,
         content:
           'Mở đầu đề xuất phải có mục Tóm tắt điều hành (Executive Summary) ngắn gọn tối đa 5 gạch đầu dòng.',
         activity_type: 'Báo cáo công việc',
@@ -448,9 +493,9 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-6, 11, 30),
       },
       {
-        id: 'rule-11',
-        space_id: 'sp-nova',
-        stakeholder_id: 'st-ha',
+        id: SEED_IDS.RULE_11,
+        space_id: SEED_IDS.SP_NOVA,
+        stakeholder_id: SEED_IDS.ST_HA,
         content:
           'Kiểm tra kỹ danh sách người nhận CC (Account Director & Legal) và xác nhận tệp đính kèm đúng bản v1 trước khi bấm gửi email đối tác.',
         activity_type: 'Báo cáo công việc',
@@ -464,8 +509,8 @@ export function createInitialSeedData(): DatabaseState {
     ],
     deliverables: [
       {
-        id: 'del-1',
-        space_id: 'sp-nckh',
+        id: SEED_IDS.DEL_1,
+        space_id: SEED_IDS.SP_NCKH,
         title: 'Tiểu luận Cuối kỳ NCKH301 — Bản chính thức',
         due_at: offsetIsoFromNow(2, 23, 59),
         channel: 'LMS',
@@ -479,8 +524,8 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-12, 9, 30),
       },
       {
-        id: 'del-2',
-        space_id: 'sp-nckh',
+        id: SEED_IDS.DEL_2,
+        space_id: SEED_IDS.SP_NCKH,
         title: 'Slide Bảo vệ Đề cương Giữa kỳ — Nhóm 04',
         due_at: offsetIsoFromNow(-4, 17, 0),
         channel: 'LMS',
@@ -494,8 +539,8 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-20, 10, 0),
       },
       {
-        id: 'del-3',
-        space_id: 'sp-econ',
+        id: SEED_IDS.DEL_3,
+        space_id: SEED_IDS.SP_ECON,
         title: 'Bài tập lớn Thực hành Stata — Phân tích hồi quy đa biến',
         due_at: offsetIsoFromNow(5, 22, 0),
         channel: 'LMS',
@@ -509,8 +554,8 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-5, 19, 45),
       },
       {
-        id: 'del-4',
-        space_id: 'sp-nova',
+        id: SEED_IDS.DEL_4,
+        space_id: SEED_IDS.SP_NOVA,
         title: 'Đề xuất Kế hoạch Truyền thông Q4 — Nova Retail (Bản v1)',
         due_at: offsetIsoFromNow(1, 17, 30),
         channel: 'Email chị Lê Thu Hà (Duyệt nội bộ)',
@@ -525,8 +570,8 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-5, 15, 0),
       },
       {
-        id: 'del-5',
-        space_id: 'sp-nova',
+        id: SEED_IDS.DEL_5,
+        space_id: SEED_IDS.SP_NOVA,
         title: 'Chờ khách hàng phê duyệt Bộ nhận diện Key Visual Q4',
         due_at: offsetIsoFromNow(3, 12, 0),
         channel: 'Slack #proj-nova-q4',
@@ -541,6 +586,28 @@ export function createInitialSeedData(): DatabaseState {
         created_at: offsetIsoFromNow(-4, 10, 15),
       },
     ],
+    audit_sessions: [],
+    audit_items: [],
+  };
+}
+
+/**
+ * First-run Supabase seed: strictly 1 Study Mode + 1 sample Course (NCKH301)
+ * and 1 My Work Mode + 1 sample Project (NOVA-Q4) with their related records.
+ */
+export function createSupabaseFirstRunSeed(ownerId: string = SEED_OWNER_ID): DatabaseState {
+  const full = createInitialSeedData(ownerId);
+  const keptSpaceIds = new Set<string>([SEED_IDS.SP_NCKH, SEED_IDS.SP_NOVA]);
+  const keptStakeholderIds = new Set<string>([SEED_IDS.ST_QUAN, SEED_IDS.ST_HA]);
+  return {
+    workspaces: full.workspaces,
+    stakeholders: full.stakeholders.filter((st) => keptStakeholderIds.has(st.id)),
+    spaces: full.spaces.filter((sp) => keptSpaceIds.has(sp.id)),
+    documents: full.documents.filter((doc) => keptSpaceIds.has(doc.space_id)),
+    notes: full.notes.filter((note) => keptSpaceIds.has(note.space_id)),
+    raw_captures: [],
+    rules: full.rules.filter((rule) => keptSpaceIds.has(rule.space_id)),
+    deliverables: full.deliverables.filter((del) => keptSpaceIds.has(del.space_id)),
     audit_sessions: [],
     audit_items: [],
   };

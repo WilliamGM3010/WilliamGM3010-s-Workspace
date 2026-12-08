@@ -29,10 +29,28 @@ import type {
   WorkspaceType,
 } from './types/schema';
 import {
+  bootstrapDatabaseFromSupabase,
   generateId,
   loadDatabase,
   resetDatabaseToSeed,
   saveDatabase,
+  syncCreateAuditSession,
+  syncCreateDeliverable,
+  syncCreateDeliverablesBatch,
+  syncCreateDocument,
+  syncCreateNote,
+  syncCreateRawCapture,
+  syncCreateRule,
+  syncCreateRulesBatch,
+  syncCreateSpace,
+  syncDeleteDeliverable,
+  syncDeleteDocument,
+  syncDeleteNote,
+  syncDeleteRule,
+  syncUpdateDeliverable,
+  syncUpdateNoteDebounced,
+  syncUpdateRule,
+  syncUpdateSpace,
 } from './services/storage';
 import { TodayView } from './components/TodayView';
 import { DocumentRepository } from './components/DocumentRepository';
@@ -44,9 +62,13 @@ type MainView = 'today' | 'repository' | 'auditor' | 'space';
 
 export default function App() {
   const [db, setDb] = useState<DatabaseState>(() => loadDatabase());
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>('ws-study');
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(
+    () => loadDatabase().workspaces.find((w) => w.type === 'study')?.id || loadDatabase().workspaces[0]?.id || ''
+  );
   const [activeView, setActiveView] = useState<MainView>('today');
-  const [activeSpaceId, setActiveSpaceId] = useState<string>('sp-nckh');
+  const [activeSpaceId, setActiveSpaceId] = useState<string>(
+    () => loadDatabase().spaces[0]?.id || ''
+  );
   const [activeSpaceTab, setActiveSpaceTab] = useState<SpaceTabKey>('notes');
 
   const [focusMode, setFocusMode] = useState(false);
@@ -68,6 +90,29 @@ export default function App() {
   useEffect(() => {
     saveDatabase(db);
   }, [db]);
+
+  // Hydrate from Supabase if configured (automatically seeds once when workspaces is empty; falls back to localStorage on error)
+  useEffect(() => {
+    let cancelled = false;
+    void bootstrapDatabaseFromSupabase().then((remoteDb) => {
+      if (cancelled || !remoteDb || remoteDb.workspaces.length === 0) return;
+      setDb(remoteDb);
+      setActiveWorkspaceId((prevWsId) => {
+        if (remoteDb.workspaces.some((w) => w.id === prevWsId)) return prevWsId;
+        return (
+          remoteDb.workspaces.find((w) => w.type === 'study')?.id ||
+          remoteDb.workspaces[0].id
+        );
+      });
+      setActiveSpaceId((prevSpId) => {
+        if (remoteDb.spaces.some((s) => s.id === prevSpId)) return prevSpId;
+        return remoteDb.spaces[0]?.id || '';
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -192,6 +237,7 @@ export default function App() {
     };
 
     setDb((prev) => ({ ...prev, spaces: [...prev.spaces, created] }));
+    void syncCreateSpace(created);
     setNewSpaceCode('');
     setNewSpaceName('');
     setNewSpaceSubtitle('');
@@ -207,25 +253,38 @@ export default function App() {
     deadlineUpdates: Array<{ deliverableId: string; newDueAt: string }>;
     targetSpaceId?: string;
   }) => {
+    const rawCaptureRecord = {
+      id: generateId('cap'),
+      user_id: activeWorkspace.owner_id,
+      source_text: payload.rawText,
+      created_at: new Date().toISOString(),
+    };
+
+    const updatedDeliverableRows: Deliverable[] = [];
+
     setDb((prev) => {
       const updatedDeliverables = prev.deliverables.map((d) => {
         const upd = payload.deadlineUpdates.find((u) => u.deliverableId === d.id);
-        return upd ? { ...d, due_at: upd.newDueAt } : d;
+        if (upd) {
+          const next = { ...d, due_at: upd.newDueAt };
+          updatedDeliverableRows.push(next);
+          return next;
+        }
+        return d;
       });
       return {
         ...prev,
-        raw_captures: [
-          {
-            id: generateId('cap'),
-            user_id: 'user-local',
-            source_text: payload.rawText,
-            created_at: new Date().toISOString(),
-          },
-          ...prev.raw_captures,
-        ],
+        raw_captures: [rawCaptureRecord, ...prev.raw_captures],
         rules: [...payload.rules, ...prev.rules],
         deliverables: [...payload.deliverables, ...updatedDeliverables],
       };
+    });
+
+    void syncCreateRawCapture(rawCaptureRecord);
+    void syncCreateRulesBatch(payload.rules);
+    void syncCreateDeliverablesBatch(payload.deliverables);
+    updatedDeliverableRows.forEach((d) => {
+      void syncUpdateDeliverable(d);
     });
 
     const parts: string[] = [];
@@ -249,6 +308,8 @@ export default function App() {
       audit_sessions: [session, ...prev.audit_sessions],
       audit_items: [...items, ...prev.audit_items],
     }));
+    // Zero Retention: only structured audit_sessions & audit_items are persisted to Supabase
+    void syncCreateAuditSession(session, items);
     showToast(`Hoàn tất kiểm duyệt v${session.version_number} — Điểm sẵn sàng ${session.readiness_score}%.`);
   };
 
@@ -271,6 +332,10 @@ export default function App() {
   const handleMarkDeliverableAudited = (deliverableId: string) => {
     const nextStage =
       activeWorkspace.type === 'work' ? 'Đã qua AI QA' : 'Đã qua AI Audit';
+    const existing = db.deliverables.find((d) => d.id === deliverableId);
+    if (existing) {
+      void syncUpdateDeliverable({ ...existing, pipeline_stage: nextStage });
+    }
     setDb((prev) => ({
       ...prev,
       deliverables: prev.deliverables.map((d) =>
@@ -474,8 +539,10 @@ export default function App() {
           onClick={() => {
             const fresh = resetDatabaseToSeed();
             setDb(fresh);
-            setActiveWorkspaceId('ws-study');
-            setActiveSpaceId('sp-nckh');
+            setActiveWorkspaceId(
+              fresh.workspaces.find((w) => w.type === 'study')?.id || fresh.workspaces[0]?.id || ''
+            );
+            setActiveSpaceId(fresh.spaces[0]?.id || '');
             setActiveView('today');
             showToast('Đã khôi phục toàn bộ dữ liệu mẫu ban đầu.');
           }}
@@ -643,6 +710,7 @@ export default function App() {
               privacyMode={privacyMode}
               onAddDocument={(doc) => {
                 setDb((prev) => ({ ...prev, documents: [doc, ...prev.documents] }));
+                void syncCreateDocument(doc);
                 showToast(`Đã lập chỉ mục tài liệu "${doc.title}".`);
               }}
               onDeleteDocument={(docId) => {
@@ -650,6 +718,7 @@ export default function App() {
                   ...prev,
                   documents: prev.documents.filter((d) => d.id !== docId),
                 }));
+                void syncDeleteDocument(docId);
                 showToast('Đã xóa tài liệu khỏi kho.');
               }}
               onSendToAuditor={(doc) => {
@@ -690,72 +759,84 @@ export default function App() {
               activeTab={activeSpaceTab}
               privacyMode={privacyMode}
               onChangeTab={setActiveSpaceTab}
-              onUpdateSpace={(updated) =>
+              onUpdateSpace={(updated) => {
                 setDb((prev) => ({
                   ...prev,
                   spaces: prev.spaces.map((s) => (s.id === updated.id ? updated : s)),
-                }))
-              }
-              onCreateNote={(note) =>
-                setDb((prev) => ({ ...prev, notes: [note, ...prev.notes] }))
-              }
-              onUpdateNote={(note) =>
+                }));
+                void syncUpdateSpace(updated);
+              }}
+              onCreateNote={(note) => {
+                setDb((prev) => ({ ...prev, notes: [note, ...prev.notes] }));
+                void syncCreateNote(note);
+              }}
+              onUpdateNote={(note) => {
                 setDb((prev) => ({
                   ...prev,
                   notes: prev.notes.map((n) => (n.id === note.id ? note : n)),
-                }))
-              }
-              onDeleteNote={(noteId) =>
+                }));
+                syncUpdateNoteDebounced(note);
+              }}
+              onDeleteNote={(noteId) => {
                 setDb((prev) => ({
                   ...prev,
                   notes: prev.notes.filter((n) => n.id !== noteId),
-                }))
-              }
+                }));
+                void syncDeleteNote(noteId);
+              }}
               onAddDocument={(doc) => {
                 setDb((prev) => ({ ...prev, documents: [doc, ...prev.documents] }));
+                void syncCreateDocument(doc);
                 showToast(`Đã thêm tài liệu "${doc.title}".`);
               }}
-              onDeleteDocument={(docId) =>
+              onDeleteDocument={(docId) => {
                 setDb((prev) => ({
                   ...prev,
                   documents: prev.documents.filter((d) => d.id !== docId),
-                }))
-              }
+                }));
+                void syncDeleteDocument(docId);
+              }}
               onAddRule={(rule) => {
                 setDb((prev) => ({ ...prev, rules: [rule, ...prev.rules] }));
+                void syncCreateRule(rule);
                 showToast('Đã lưu quy tắc mới.');
               }}
-              onUpdateRule={(rule) =>
+              onUpdateRule={(rule) => {
                 setDb((prev) => ({
                   ...prev,
                   rules: prev.rules.map((r) => (r.id === rule.id ? rule : r)),
-                }))
-              }
-              onDeleteRule={(ruleId) =>
+                }));
+                void syncUpdateRule(rule);
+              }}
+              onDeleteRule={(ruleId) => {
                 setDb((prev) => ({
                   ...prev,
                   rules: prev.rules.filter((r) => r.id !== ruleId),
-                }))
-              }
+                }));
+                void syncDeleteRule(ruleId);
+              }}
               onAddDeliverable={(del) => {
                 setDb((prev) => ({
                   ...prev,
                   deliverables: [del, ...prev.deliverables],
                 }));
+                void syncCreateDeliverable(del);
                 showToast(`Đã tạo đầu việc "${del.title}".`);
               }}
-              onUpdateDeliverable={(del) =>
+              onUpdateDeliverable={(del) => {
                 setDb((prev) => ({
                   ...prev,
                   deliverables: prev.deliverables.map((d) => (d.id === del.id ? del : d)),
-                }))
-              }
-              onDeleteDeliverable={(delId) =>
+                }));
+                void syncUpdateDeliverable(del);
+              }}
+              onDeleteDeliverable={(delId) => {
                 setDb((prev) => ({
                   ...prev,
                   deliverables: prev.deliverables.filter((d) => d.id !== delId),
-                }))
-              }
+                }));
+                void syncDeleteDeliverable(delId);
+              }}
               onOpenAuditor={handleOpenAuditor}
             />
           )}

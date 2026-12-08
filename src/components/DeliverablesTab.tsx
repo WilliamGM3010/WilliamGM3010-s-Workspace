@@ -18,7 +18,7 @@ import {
   type Space,
   type WorkspaceType,
 } from '../types/schema';
-import { generateId } from '../services/storage';
+import { generateId, uploadProofFile } from '../services/storage';
 import {
   formatVnDateTime,
   fromDatetimeLocalValue,
@@ -126,24 +126,39 @@ export function DeliverablesTab({
     setEditingProofId(null);
   };
 
-  const handleProofImageUpload = (
+  const handleProofImageUpload = async (
     e: ChangeEvent<HTMLInputElement>,
     del: Deliverable
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const noteText = proofNoteInput || `Ảnh biên nhận: ${file.name}`;
+    const publicUrl = await uploadProofFile(file, del.id);
+    if (publicUrl) {
+      setProofUrlInput(publicUrl);
+      if (!proofNoteInput) {
+        setProofNoteInput(noteText);
+      }
+      onUpdateDeliverable({
+        ...del,
+        proof_url: publicUrl,
+        proof_note: noteText,
+      });
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (dataUrl) {
         setProofUrlInput(dataUrl);
         if (!proofNoteInput) {
-          setProofNoteInput(`Ảnh biên nhận: ${file.name}`);
+          setProofNoteInput(noteText);
         }
         onUpdateDeliverable({
           ...del,
           proof_url: dataUrl,
-          proof_note: proofNoteInput || `Ảnh biên nhận: ${file.name}`,
+          proof_note: noteText,
         });
       }
     };
@@ -306,7 +321,9 @@ export function DeliverablesTab({
               .sort((a, b) => b.version_number - a.version_number);
             const latestAudit = sessionsForDel[0] || null;
             const isEditingProof = editingProofId === del.id;
-            const isDataImage = del.proof_url.startsWith('data:image/');
+            const isDataImage =
+              del.proof_url.startsWith('data:image/') ||
+              /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(del.proof_url);
 
             const urgencyClass =
               urgency.tone === 'error'

@@ -18,7 +18,8 @@ import type {
   WorkspaceType,
 } from '../types/schema';
 import { extractBrowserFilePayload } from '../services/ai';
-import { generateId } from '../services/storage';
+import { generateId, uploadDocumentFile } from '../services/storage';
+import { SEED_OWNER_ID } from '../data/seed';
 import {
   extractMatchSnippet,
   formatVnDateShort,
@@ -78,6 +79,7 @@ export function DocumentRepository({
   const [newTags, setNewTags] = useState('');
   const [newContent, setNewContent] = useState('');
   const [isSensitive, setIsSensitive] = useState(workspaceType === 'work');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -137,6 +139,7 @@ export function DocumentRepository({
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setSelectedFile(file);
     setUploading(true);
     try {
       const extracted = await extractBrowserFilePayload(file);
@@ -153,7 +156,7 @@ export function DocumentRepository({
     }
   };
 
-  const handleCreateDocument = (e: FormEvent) => {
+  const handleCreateDocument = async (e: FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
     const targetSpaceId = fixedSpaceId || newSpaceId || spaces[0]?.id || '';
@@ -161,6 +164,19 @@ export function DocumentRepository({
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
+
+    let resolvedUrl = newUrl.trim();
+    if (selectedFile) {
+      setUploading(true);
+      try {
+        const publicUrl = await uploadDocumentFile(selectedFile, targetSpaceId);
+        if (publicUrl) {
+          resolvedUrl = publicUrl;
+        }
+      } finally {
+        setUploading(false);
+      }
+    }
 
     const summary =
       newContent.trim().slice(0, 160) ||
@@ -170,16 +186,16 @@ export function DocumentRepository({
       id: generateId('doc'),
       workspace_id: workspaceId,
       space_id: targetSpaceId,
-      uploader_id: 'user-local',
+      uploader_id: SEED_OWNER_ID,
       title: newTitle.trim(),
-      file_url: newUrl.trim(),
+      file_url: resolvedUrl,
       file_type: newFileType,
       tags_array: parsedTags.length > 0 ? parsedTags : [newPhase.toLowerCase()],
       exam_or_phase_tag: newPhase,
       summary_text: summary,
       content_text:
         newContent.trim() ||
-        `Liên kết tài liệu: ${newUrl.trim() || newTitle.trim()}. Giai đoạn: ${newPhase}.`,
+        `Liên kết tài liệu: ${resolvedUrl || newTitle.trim()}. Giai đoạn: ${newPhase}.`,
       is_sensitive: workspaceType === 'work' ? isSensitive : false,
       created_at: new Date().toISOString(),
     };
@@ -189,6 +205,7 @@ export function DocumentRepository({
     setNewUrl('');
     setNewTags('');
     setNewContent('');
+    setSelectedFile(null);
     setShowAddForm(false);
     setPreviewDocId(doc.id);
   };
