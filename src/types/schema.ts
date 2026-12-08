@@ -273,6 +273,8 @@ export interface FeatureFlags {
   enable_vault_utilities: boolean;
   enable_smart_kickoff: boolean;
   enable_calendar_sync: boolean;
+  enable_notebook_studio: boolean;
+  enable_case_library: boolean;
   // Nhóm 3: Trợ lý AI & Quyền riêng tư
   show_ai_launchpad: boolean;
   aiCaptureModal: boolean;
@@ -296,6 +298,8 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   enable_vault_utilities: true,
   enable_smart_kickoff: true,
   enable_calendar_sync: true,
+  enable_notebook_studio: true,
+  enable_case_library: true,
   show_ai_launchpad: true,
   aiCaptureModal: true,
   aiPreflightAuditor: true,
@@ -636,5 +640,193 @@ export interface KickoffPlaybook {
   created_at: string;
   updated_at: string;
 }
+
+// ============================================================================
+// CASE LIBRARY (THƯ VIỆN TÌNH HUỐNG & BÀI HỌC KINH NGHIỆM)
+// ============================================================================
+
+export type CaseLibraryCategory =
+  | 'academic'
+  | 'client_project'
+  | 'team_ops'
+  | 'technical'
+  | 'event_org';
+
+export type CaseLibrarySeverity = 'critical' | 'warning' | 'insight';
+
+export interface CaseLibraryEntry {
+  id: string;
+  owner_id: string;
+  workspace_id: string;
+  space_id: string | null;
+  title: string;
+  category: CaseLibraryCategory;
+  severity: CaseLibrarySeverity;
+  situation: string;
+  root_cause: string;
+  action_taken: string;
+  lesson_learned: string;
+  prevention_rule: string;
+  tags: string[];
+  source_ref: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ============================================================================
+// OMNI-COMMAND HOME (GEMINI-STYLE SINGLE ENTRY & HUMAN-IN-THE-LOOP ROUTING)
+// ============================================================================
+
+export type OmniDestinationType =
+  | 'document'
+  | 'deadline'
+  | 'event'
+  | 'note'
+  | 'rule'
+  | 'drl_activity'
+  | 'case_library'
+  | 'masterplan_batch';
+
+export type OmniCitationEntityType =
+  | 'document'
+  | 'note'
+  | 'deliverable'
+  | 'rule'
+  | 'drl'
+  | 'case_library';
+
+export interface OmniAttachmentMeta {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  kind: 'pdf' | 'docx' | 'xlsx' | 'csv' | 'text' | 'image' | 'pptx';
+  extractedText: string;
+  base64?: string;
+  previewUrl?: string;
+}
+
+export interface OmniCitation {
+  index: number;
+  entity_type: OmniCitationEntityType;
+  entity_id: string;
+  space_id?: string | null;
+  title: string;
+  snippet: string;
+}
+
+export interface OmniBatchTaskDraft {
+  title: string;
+  due_at: string;
+  item_type?: DeliverableItemType;
+  phase?: string;
+  color_tag?: DeliverableColorTag;
+}
+
+export interface OmniProposedItem {
+  id: string;
+  selected: boolean;
+  destination: OmniDestinationType;
+  space_id: string;
+  new_space_name?: string;
+  new_space_code?: string;
+  title: string;
+  summary_or_body: string;
+  due_at?: string;
+  start_at?: string;
+  color_tag?: DeliverableColorTag;
+  eisenhower_quadrant?: EisenhowerQuadrant;
+  channel?: string;
+  rule_severity?: RuleSeverity;
+  drl_category_code?: DrlCategoryCode;
+  drl_points?: number;
+  drl_organizer?: string;
+  case_category?: CaseLibraryCategory;
+  case_severity?: CaseLibrarySeverity;
+  case_situation?: string;
+  case_root_cause?: string;
+  case_lesson?: string;
+  case_prevention?: string;
+  case_tags?: string[];
+  batch_items?: OmniBatchTaskDraft[];
+  source_file_name?: string;
+  source_file_type?: DocumentFileType;
+}
+
+export interface OmniSavedTarget {
+  label: string;
+  destination: OmniDestinationType;
+  entity_id: string;
+  space_id?: string | null;
+}
+
+export interface OmniMessageRecord {
+  id: string;
+  session_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  attachments?: Array<{
+    name: string;
+    size: number;
+    kind: OmniAttachmentMeta['kind'];
+  }>;
+  branch?: 'query_answer' | 'ingest_plan' | 'hybrid' | 'clarify';
+  citations?: OmniCitation[];
+  routing_reason?: string;
+  proposed_items?: OmniProposedItem[];
+  proposal_status?: 'pending' | 'saved' | 'cancelled';
+  saved_targets?: OmniSavedTarget[];
+  clarify_options?: string[];
+  engine?: 'gemini' | 'local_fallback';
+  pii_masked_count?: number;
+  created_at: string;
+}
+
+// ============================================================================
+// NOTEBOOK STUDIO (3-COLUMN GROUNDED DOCUMENT ASSISTANT)
+// ============================================================================
+
+export type NotebookSourceType = 'document' | 'note';
+
+export interface NotebookCitation {
+  index: number;
+  source_id: string;
+  source_type: NotebookSourceType;
+  source_title: string;
+  quote: string;
+}
+
+export interface NotebookChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  citations?: NotebookCitation[];
+  engine?: 'gemini' | 'local_fallback';
+  created_at: string;
+}
+
+export type NotebookStudioToolMode =
+  | 'briefing'
+  | 'study_guide'
+  | 'faq_quiz'
+  | 'concept_matrix'
+  | 'action_checklist';
+
+export interface NotebookStudioArtifact {
+  id: string;
+  mode: NotebookStudioToolMode;
+  title: string;
+  summary_md: string;
+  key_takeaways: string[];
+  structured_items: Array<{
+    heading: string;
+    detail: string;
+    meta?: string;
+  }>;
+  source_count: number;
+  engine: 'gemini' | 'local_fallback';
+  created_at: string;
+}
+
 
 

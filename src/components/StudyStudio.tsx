@@ -278,15 +278,15 @@ export function StudyStudio({
   return (
     <div className="space-y-6">
       {/* Studio Top Bar: Pick existing pack or create new */}
-      <div className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-md p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#1A1A1A]">
+            <h2 className="text-base font-semibold text-[#FFFFFF]">
               Studio Ôn tập Chủ động (Study Pack Studio)
             </h2>
-            <p className="text-xs text-[#5C5A54] mt-0.5">
+            <p className="text-xs text-[#A1A1AA] mt-0.5">
               Chọn gói tài liệu đã gom từ Kho tài liệu hoặc chọn trực tiếp ghi chép và tệp của môn{' '}
-              <span className="font-mono text-[#1A1A1A]">{space.code}</span> để sinh Cheat Sheet, Flashcard và Câu hỏi phản biện.
+              <span className="font-mono text-[#FFFFFF]">{space.code}</span> để sinh Cheat Sheet, Flashcard và Câu hỏi phản biện.
             </p>
           </div>
 
@@ -303,7 +303,7 @@ export function StudyStudio({
                   setShowSources(true);
                 }
               }}
-              className="px-3 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] max-w-[260px]"
+              className="px-3 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] max-w-[260px]"
             >
               <option value="__new__">+ Tạo bộ ôn tập mới</option>
               {spacePacks.map((p) => (
@@ -322,7 +322,7 @@ export function StudyStudio({
                   setShowSources(true);
                 }}
                 aria-label="Xóa bộ ôn tập"
-                className="p-1.5 text-[#5C5A54] hover:text-[#B42318] border border-[#E2DFD7] rounded-md cursor-pointer"
+                className="p-1.5 text-[#A1A1AA] hover:text-red-400 border border-white/[0.08] rounded-md cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
@@ -331,11 +331,11 @@ export function StudyStudio({
         </div>
 
         {/* Toggle Source Selector */}
-        <div className="pt-3 border-t border-[#E2DFD7] flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-[#5C5A54] tabular-nums">
+        <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-[#A1A1AA] tabular-nums">
             Nguồn đã chọn:{' '}
-            <span className="font-medium text-[#1A1A1A]">{selectedDocIds.length} tài liệu</span> ·{' '}
-            <span className="font-medium text-[#1A1A1A]">{selectedNoteIds.length} ghi chép</span>
+            <span className="font-medium text-[#FFFFFF]">{selectedDocIds.length} tài liệu</span> ·{' '}
+            <span className="font-medium text-[#FFFFFF]">{selectedNoteIds.length} ghi chép</span>
             {activePack?.updated_at && (
               <>
                 <span aria-hidden="true"> · </span>
@@ -350,7 +350,7 @@ export function StudyStudio({
             <button
               type="button"
               onClick={() => setShowSources((v) => !v)}
-              className="text-xs text-[#1E3A5F] hover:underline cursor-pointer"
+              className="text-xs text-[#38BDF8] hover:underline cursor-pointer"
             >
               {showSources ? 'Thu gọn danh sách nguồn' : 'Chọn lại tài liệu & ghi chép'}
             </button>
@@ -358,7 +358,7 @@ export function StudyStudio({
               type="button"
               disabled={generating}
               onClick={handleGenerateStudyPack}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] rounded-md transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#0099FF] hover:bg-[#0088EE] rounded-md transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               {generating ? (
                 <>
@@ -376,9 +376,9 @@ export function StudyStudio({
         </div>
 
         {showSources && (
-          <div className="pt-3 border-t border-[#E2DFD7] space-y-4">
+          <div className="pt-3 border-t border-white/[0.08] space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                 Tên bộ ôn tập
               </label>
               <input
@@ -386,36 +386,36 @@ export function StudyStudio({
                 value={packTitle}
                 onChange={(e) => setPackTitle(e.target.value)}
                 placeholder={`VD: Bộ ôn thi cuối kỳ — ${space.code}`}
-                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
               />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Source Documents */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-[#1A1A1A]">
+                <div className="text-xs font-semibold text-[#FFFFFF]">
                   Tài liệu trong môn ({documents.length})
                 </div>
                 {documents.length === 0 ? (
-                  <p className="text-xs text-[#5C5A54]">Chưa có tài liệu trong môn học này.</p>
+                  <p className="text-xs text-[#A1A1AA]">Chưa có tài liệu trong môn học này.</p>
                 ) : (
-                  <div className="max-h-44 overflow-y-auto border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7] bg-[#F7F6F2]">
+                  <div className="max-h-44 overflow-y-auto border border-white/[0.08] rounded-md divide-y divide-white/[0.06] bg-[#161616]">
                     {documents.map((doc) => {
                       const checked = selectedDocIds.includes(doc.id);
                       return (
                         <label
                           key={doc.id}
-                          className="flex items-start gap-2.5 px-3 py-2 text-xs hover:bg-[#EFECE6]/70 cursor-pointer"
+                          className="flex items-start gap-2.5 px-3 py-2 text-xs hover:bg-white/[0.06] cursor-pointer"
                         >
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleDoc(doc.id)}
-                            className="mt-0.5 accent-[#1E3A5F]"
+                            className="mt-0.5 accent-[#0099FF]"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="font-medium text-[#1A1A1A] truncate">{doc.title}</div>
-                            <div className="text-[11px] text-[#5C5A54] font-mono">
+                            <div className="font-medium text-[#FFFFFF] truncate">{doc.title}</div>
+                            <div className="text-[11px] text-[#A1A1AA] font-mono">
                               {doc.file_type.toUpperCase()} · {doc.exam_or_phase_tag}
                             </div>
                           </div>
@@ -428,29 +428,29 @@ export function StudyStudio({
 
               {/* Source Notes */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-[#1A1A1A]">
+                <div className="text-xs font-semibold text-[#FFFFFF]">
                   Ghi chép bài giảng ({notes.length})
                 </div>
                 {notes.length === 0 ? (
-                  <p className="text-xs text-[#5C5A54]">Chưa có ghi chép nào trong môn học này.</p>
+                  <p className="text-xs text-[#A1A1AA]">Chưa có ghi chép nào trong môn học này.</p>
                 ) : (
-                  <div className="max-h-44 overflow-y-auto border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7] bg-[#F7F6F2]">
+                  <div className="max-h-44 overflow-y-auto border border-white/[0.08] rounded-md divide-y divide-white/[0.06] bg-[#161616]">
                     {notes.map((note) => {
                       const checked = selectedNoteIds.includes(note.id);
                       return (
                         <label
                           key={note.id}
-                          className="flex items-start gap-2.5 px-3 py-2 text-xs hover:bg-[#EFECE6]/70 cursor-pointer"
+                          className="flex items-start gap-2.5 px-3 py-2 text-xs hover:bg-white/[0.06] cursor-pointer"
                         >
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleNote(note.id)}
-                            className="mt-0.5 accent-[#1E3A5F]"
+                            className="mt-0.5 accent-[#0099FF]"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="font-medium text-[#1A1A1A] truncate">{note.title}</div>
-                            <div className="text-[11px] text-[#5C5A54] font-mono">
+                            <div className="font-medium text-[#FFFFFF] truncate">{note.title}</div>
+                            <div className="text-[11px] text-[#A1A1AA] font-mono">
                               {formatVnDateTime(note.updated_at)}
                             </div>
                           </div>
@@ -465,13 +465,13 @@ export function StudyStudio({
         )}
 
         {errorMsg && (
-          <div className="px-3.5 py-2 text-xs text-[#B42318] bg-[#FEF3F2] border border-[#FECDCA] rounded">
+          <div className="px-3.5 py-2 text-xs text-red-400 bg-red-500/10 border border-red-500/35 rounded">
             {errorMsg}
           </div>
         )}
 
         {engineNote && (
-          <div className="text-[11px] text-[#5C5A54]">{engineNote}</div>
+          <div className="text-[11px] text-[#A1A1AA]">{engineNote}</div>
         )}
       </div>
 
@@ -479,14 +479,14 @@ export function StudyStudio({
       {activePack && (cheatSheet.length > 0 || flashcards.length > 0 || questions.length > 0) ? (
         <div className="space-y-5">
           {/* Sub-tab bar */}
-          <div className="border-b border-[#E2DFD7] flex items-center gap-6 overflow-x-auto">
+          <div className="border-b border-white/[0.08] flex items-center gap-6 overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveSubTab('cheat_sheet')}
               className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                 activeSubTab === 'cheat_sheet'
-                  ? 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                  : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
+                  ? 'border-[#0099FF]/50 text-[#FFFFFF] font-semibold'
+                  : 'border-transparent text-[#A1A1AA] hover:text-white'
               }`}
             >
               <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -497,8 +497,8 @@ export function StudyStudio({
               onClick={() => setActiveSubTab('flashcards')}
               className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                 activeSubTab === 'flashcards'
-                  ? 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                  : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
+                  ? 'border-[#0099FF]/50 text-[#FFFFFF] font-semibold'
+                  : 'border-transparent text-[#A1A1AA] hover:text-white'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -509,8 +509,8 @@ export function StudyStudio({
               onClick={() => setActiveSubTab('questions')}
               className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                 activeSubTab === 'questions'
-                  ? 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                  : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
+                  ? 'border-[#0099FF]/50 text-[#FFFFFF] font-semibold'
+                  : 'border-transparent text-[#A1A1AA] hover:text-white'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -522,18 +522,18 @@ export function StudyStudio({
           {activeSubTab === 'cheat_sheet' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-[#5C5A54]">
+                <div className="text-xs text-[#A1A1AA]">
                   Bảng tổng hợp kiến thức trọng tâm, công thức và lỗi dễ mất điểm từ nguồn đã chọn.
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleCopyCheatSheet}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer"
                   >
                     {copiedCheatSheet ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#166534]" strokeWidth={1.5} />
+                        <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
                         Đã sao chép
                       </>
                     ) : (
@@ -546,7 +546,7 @@ export function StudyStudio({
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" strokeWidth={1.5} />
                     In bảng tóm tắt
@@ -554,23 +554,23 @@ export function StudyStudio({
                 </div>
               </div>
 
-              <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+              <div className="bg-[#111111] border border-white/[0.08] rounded-md divide-y divide-white/[0.06]">
                 {cheatSheet.map((item, idx) => (
                   <div key={`${item.topic}-${idx}`} className="p-5 space-y-2.5">
                     <div className="flex items-baseline gap-2">
-                      <span className="font-mono text-xs text-[#5C5A54] tabular-nums">
+                      <span className="font-mono text-xs text-[#A1A1AA] tabular-nums">
                         {String(idx + 1).padStart(2, '0')}.
                       </span>
-                      <h3 className="text-sm font-semibold text-[#1A1A1A]">{item.topic}</h3>
+                      <h3 className="text-sm font-semibold text-[#FFFFFF]">{item.topic}</h3>
                     </div>
 
-                    <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded px-3.5 py-2 text-xs text-[#1A1A1A] leading-relaxed">
-                      <span className="font-medium text-[#5C5A54]">Định nghĩa / Công thức: </span>
+                    <div className="bg-[#161616] border border-white/[0.08] rounded px-3.5 py-2 text-xs text-[#FFFFFF] leading-relaxed">
+                      <span className="font-medium text-[#A1A1AA]">Định nghĩa / Công thức: </span>
                       {item.formula_or_definition}
                     </div>
 
                     {item.core_points.length > 0 && (
-                      <ul className="list-disc pl-5 space-y-1 text-xs text-[#1A1A1A] leading-relaxed">
+                      <ul className="list-disc pl-5 space-y-1 text-xs text-[#FFFFFF] leading-relaxed">
                         {item.core_points.map((pt, pIdx) => (
                           <li key={pIdx}>{pt}</li>
                         ))}
@@ -578,7 +578,7 @@ export function StudyStudio({
                     )}
 
                     {item.common_mistake && (
-                      <div className="text-xs text-[#B54708] pt-1">
+                      <div className="text-xs text-amber-400 pt-1">
                         <span className="font-semibold">Lỗi dễ mất điểm: </span>
                         {item.common_mistake}
                       </div>
@@ -594,7 +594,7 @@ export function StudyStudio({
             <div className="space-y-4">
               {currentCard ? (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#5C5A54]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#A1A1AA]">
                     <div className="font-mono tabular-nums">
                       Thẻ {cardIndex + 1} / {flashcards.length} · Đã thuộc {masteryStats.mastered} ·
                       Cần ôn lại {masteryStats.review}
@@ -608,19 +608,19 @@ export function StudyStudio({
                   <button
                     type="button"
                     onClick={() => setCardFlipped((v) => !v)}
-                    className="w-full text-left bg-white border border-[#E2DFD7] rounded-md p-8 min-h-[230px] flex flex-col justify-between hover:border-[#B8B3A8] transition-colors cursor-pointer"
+                    className="w-full text-left bg-[#111111] border border-white/[0.08] rounded-md p-8 min-h-[230px] flex flex-col justify-between hover:border-white/[0.22] transition-colors cursor-pointer"
                   >
-                    <div className="flex items-center justify-between text-xs text-[#5C5A54]">
+                    <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
                       <span className="font-mono font-medium uppercase">
                         {cardFlipped ? 'Mặt sau · Giải thích / Đáp án' : 'Mặt trước · Khái niệm / Câu hỏi'}
                       </span>
                       <span
                         className={`font-mono ${
                           currentCard.mastery === 'mastered'
-                            ? 'text-[#166534] font-medium'
+                            ? 'text-emerald-400 font-medium'
                             : currentCard.mastery === 'review'
-                              ? 'text-[#B54708] font-medium'
-                              : 'text-[#5C5A54]'
+                              ? 'text-amber-400 font-medium'
+                              : 'text-[#A1A1AA]'
                         }`}
                       >
                         {currentCard.mastery === 'mastered'
@@ -631,11 +631,11 @@ export function StudyStudio({
                       </span>
                     </div>
 
-                    <div className="my-6 text-base font-medium text-[#1A1A1A] leading-relaxed whitespace-pre-wrap">
+                    <div className="my-6 text-base font-medium text-[#FFFFFF] leading-relaxed whitespace-pre-wrap">
                       {cardFlipped ? currentCard.back : currentCard.front}
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs text-[#5C5A54]">
+                    <div className="flex items-center gap-1.5 text-xs text-[#A1A1AA]">
                       <RotateCw className="w-3.5 h-3.5" strokeWidth={1.5} />
                       <span>Nhấn vào thẻ hoặc phím Space để lật</span>
                     </div>
@@ -647,7 +647,7 @@ export function StudyStudio({
                       <button
                         type="button"
                         onClick={goToPrevCard}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Thẻ trước
@@ -655,7 +655,7 @@ export function StudyStudio({
                       <button
                         type="button"
                         onClick={goToNextCard}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer"
                       >
                         Thẻ tiếp
                         <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -666,14 +666,14 @@ export function StudyStudio({
                       <button
                         type="button"
                         onClick={() => handleSetCardMastery(currentCard.id, 'review')}
-                        className="px-3.5 py-1.5 text-xs font-medium text-[#B54708] bg-[#FFFAEB] border border-[#FEDF89] rounded-md hover:bg-[#FEF0C7] cursor-pointer"
+                        className="px-3.5 py-1.5 text-xs font-medium text-amber-400 bg-amber-500/10 border border-amber-500/35 rounded-md hover:bg-amber-500/20 cursor-pointer"
                       >
                         Cần ôn lại
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSetCardMastery(currentCard.id, 'mastered')}
-                        className="px-3.5 py-1.5 text-xs font-medium text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md hover:bg-[#DCFCE7] cursor-pointer"
+                        className="px-3.5 py-1.5 text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/35 rounded-md hover:bg-emerald-500/20 cursor-pointer"
                       >
                         Đã thuộc
                       </button>
@@ -681,7 +681,7 @@ export function StudyStudio({
                   </div>
                 </>
               ) : (
-                <div className="bg-white border border-[#E2DFD7] rounded-md p-6 text-center text-xs text-[#5C5A54]">
+                <div className="bg-[#111111] border border-white/[0.08] rounded-md p-6 text-center text-xs text-[#A1A1AA]">
                   Chưa có thẻ ghi nhớ trong bộ ôn tập này.
                 </div>
               )}
@@ -690,14 +690,14 @@ export function StudyStudio({
 
           {/* 3. PRACTICE QUESTIONS & COUNTER-ARGUMENTS TAB */}
           {activeSubTab === 'questions' && (
-            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md divide-y divide-white/[0.06]">
               {questions.map((q, idx) => {
                 const isRevealed = Boolean(revealedIds[q.id]);
                 const pickedOpt = selectedOptions[q.id] || '';
                 return (
                   <div key={q.id} className="p-5 space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
-                      <span className="font-mono font-semibold text-[#1A1A1A]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
+                      <span className="font-mono font-semibold text-[#FFFFFF]">
                         Câu {idx + 1}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -706,7 +706,7 @@ export function StudyStudio({
                       </span>
                     </div>
 
-                    <div className="text-sm font-medium text-[#1A1A1A] leading-relaxed">
+                    <div className="text-sm font-medium text-[#FFFFFF] leading-relaxed">
                       {q.question}
                     </div>
 
@@ -719,8 +719,8 @@ export function StudyStudio({
                               key={opt}
                               className={`flex items-start gap-2.5 px-3 py-2 text-xs rounded border cursor-pointer transition-colors ${
                                 isSelected
-                                  ? 'bg-[#EFECE6] border-[#1E3A5F] text-[#1A1A1A] font-medium'
-                                  : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#1A1A1A] hover:bg-[#EFECE6]/60'
+                                  ? 'bg-[#1C1C1C] border-[#0099FF]/50 text-[#FFFFFF] font-medium'
+                                  : 'bg-[#161616] border-white/[0.08] text-[#FFFFFF] hover:bg-white/[0.06]'
                               }`}
                             >
                               <input
@@ -730,7 +730,7 @@ export function StudyStudio({
                                 onChange={() =>
                                   setSelectedOptions((prev) => ({ ...prev, [q.id]: opt }))
                                 }
-                                className="mt-0.5 accent-[#1E3A5F]"
+                                className="mt-0.5 accent-[#0099FF]"
                               />
                               <span>{opt}</span>
                             </label>
@@ -745,7 +745,7 @@ export function StudyStudio({
                         onClick={() =>
                           setRevealedIds((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
                         }
-                        className="text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer"
+                        className="text-xs font-medium text-[#38BDF8] hover:underline cursor-pointer"
                       >
                         {isRevealed
                           ? 'Ẩn gợi ý trả lời & hướng phản biện'
@@ -754,16 +754,16 @@ export function StudyStudio({
                     </div>
 
                     {isRevealed && (
-                      <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-2.5 text-xs leading-relaxed">
+                      <div className="bg-[#161616] border border-white/[0.08] rounded-md p-4 space-y-2.5 text-xs leading-relaxed">
                         <div>
-                          <div className="font-semibold text-[#1A1A1A]">Gợi ý trả lời chuẩn:</div>
-                          <p className="mt-0.5 text-[#1A1A1A]">{q.suggested_answer}</p>
+                          <div className="font-semibold text-[#FFFFFF]">Gợi ý trả lời chuẩn:</div>
+                          <p className="mt-0.5 text-[#FFFFFF]">{q.suggested_answer}</p>
                         </div>
-                        <div className="pt-2 border-t border-[#E2DFD7]">
-                          <div className="font-semibold text-[#1E3A5F]">
+                        <div className="pt-2 border-t border-white/[0.08]">
+                          <div className="font-semibold text-[#38BDF8]">
                             Hướng phản biện &amp; Câu hỏi đào sâu của giảng viên:
                           </div>
-                          <p className="mt-0.5 text-[#1A1A1A]">{q.counter_argument}</p>
+                          <p className="mt-0.5 text-[#FFFFFF]">{q.counter_argument}</p>
                         </div>
                       </div>
                     )}
@@ -774,13 +774,13 @@ export function StudyStudio({
           )}
         </div>
       ) : (
-        <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center space-y-2">
-          <p className="text-sm font-medium text-[#1A1A1A]">
+        <div className="bg-[#111111] border border-white/[0.08] rounded-md p-8 text-center space-y-2">
+          <p className="text-sm font-medium text-[#FFFFFF]">
             {activePack
               ? `Gói "${activePack.title}" đã sẵn sàng ${activePack.source_document_ids.length} tài liệu nguồn.`
               : 'Chưa có bộ ôn tập nào được tổng hợp cho môn học này.'}
           </p>
-          <p className="text-xs text-[#5C5A54]">
+          <p className="text-xs text-[#A1A1AA]">
             Bấm &ldquo;Tổng hợp bộ ôn tập bằng AI&rdquo; ở trên để tạo Cheat Sheet, Flashcard và Câu hỏi tự luyện &amp; Phản biện.
           </p>
         </div>

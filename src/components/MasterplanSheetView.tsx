@@ -120,15 +120,15 @@ function isOverdueOpen(del: Deliverable): boolean {
 function renderOutputIcon(type?: DeliverableOutputType) {
   switch (type) {
     case 'sheet':
-      return <FileSpreadsheet className="w-3.5 h-3.5 text-[#15803D] shrink-0" strokeWidth={1.6} />;
+      return <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" strokeWidth={1.6} />;
     case 'doc':
-      return <FileText className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" strokeWidth={1.6} />;
+      return <FileText className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" strokeWidth={1.6} />;
     case 'slides':
-      return <Presentation className="w-3.5 h-3.5 text-[#B45309] shrink-0" strokeWidth={1.6} />;
+      return <Presentation className="w-3.5 h-3.5 text-amber-400 shrink-0" strokeWidth={1.6} />;
     case 'design':
-      return <Palette className="w-3.5 h-3.5 text-[#7E22CE] shrink-0" strokeWidth={1.6} />;
+      return <Palette className="w-3.5 h-3.5 text-purple-400 shrink-0" strokeWidth={1.6} />;
     default:
-      return <Link2 className="w-3.5 h-3.5 text-[#52525B] shrink-0" strokeWidth={1.6} />;
+      return <Link2 className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" strokeWidth={1.6} />;
   }
 }
 
@@ -495,43 +495,43 @@ export function MasterplanSheetView({
   return (
     <div className="space-y-4">
       {/* 1. Header Progress Bar Card */}
-      <div className="bg-white border border-[#E4E4E7] rounded-lg p-5 space-y-4">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-lg p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
-            <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#71717A]">
+            <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#888888]">
               WORKING SPACE · MASTERPLAN
             </div>
-            <h2 className="text-lg font-bold tracking-tight text-[#111111]">
+            <h2 className="text-lg font-bold tracking-tight text-[#FFFFFF]">
               {space.name}
             </h2>
           </div>
 
           <div className="flex items-baseline gap-2.5 sm:text-right">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#111111]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-[#FFFFFF]">
               {completionStats.formatted}%
             </span>
-            <span className="text-xs font-mono tabular-nums text-[#71717A]">
+            <span className="text-xs font-mono tabular-nums text-[#888888]">
               ({completionStats.done}/{completionStats.total} đầu việc)
             </span>
           </div>
         </div>
 
         {/* Monochrome Crisp Progress Track */}
-        <div className="w-full h-2 bg-[#EFEFEF] rounded-sm overflow-hidden">
+        <div className="w-full h-2 bg-white/[0.08] rounded-sm overflow-hidden">
           <div
-            className="h-full bg-[#111111] transition-all duration-300"
+            className="h-full bg-[#0099FF] transition-all duration-300"
             style={{ width: `${Math.min(100, Math.max(0, completionStats.percent))}%` }}
           />
         </div>
 
         {/* Filter Bar + CSV Export + Add Task */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#E4E4E7]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-white/[0.08]">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={phaseFilter}
               onChange={(e) => setPhaseFilter(e.target.value)}
               aria-label="Lọc theo Phase"
-              className="px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+              className="px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded text-[#FFFFFF]"
             >
               <option value="all">Tất cả Phase ({allPhases.length})</option>
               {allPhases.map((ph) => (
@@ -545,7 +545,7 @@ export function MasterplanSheetView({
               value={picFilter}
               onChange={(e) => setPicFilter(e.target.value)}
               aria-label="Lọc theo PIC"
-              className="px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+              className="px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded text-[#FFFFFF]"
             >
               <option value="all">Tất cả PIC</option>
               {allPics.map((p) => (
@@ -559,7 +559,7 @@ export function MasterplanSheetView({
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusBucket)}
               aria-label="Lọc theo Trạng thái"
-              className="px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+              className="px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded text-[#FFFFFF]"
             >
               <option value="all">Mọi trạng thái</option>
               <option value="done">Đã xong</option>
@@ -576,7 +576,7 @@ export function MasterplanSheetView({
                   setPicFilter('all');
                   setStatusFilter('all');
                 }}
-                className="text-xs text-[#71717A] hover:text-[#111111] underline cursor-pointer px-1"
+                className="text-xs text-[#888888] hover:text-white underline cursor-pointer px-1"
               >
                 Xóa lọc
               </button>
@@ -587,7 +587,7 @@ export function MasterplanSheetView({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
               Xuất bảng Masterplan (.CSV UTF-8)
@@ -595,7 +595,7 @@ export function MasterplanSheetView({
             <button
               type="button"
               onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#111111] hover:bg-[#27272A] rounded transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#0099FF] hover:bg-[#0088EE] rounded transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
               Thêm công việc
@@ -605,32 +605,32 @@ export function MasterplanSheetView({
       </div>
 
       {/* 2. 8-Column Masterplan Sheet Table with Hierarchical Row-Span Grouping */}
-      <div className="bg-white border border-[#E4E4E7] rounded-lg overflow-hidden">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs min-w-[960px]">
             <thead>
-              <tr className="bg-[#F9F9F9] border-b border-[#E4E4E7] text-[10px] font-semibold uppercase tracking-[0.08em] text-[#71717A]">
-                <th className="w-11 px-2 py-3 text-center border-r border-[#E4E4E7]">PHASE</th>
-                <th className="w-36 px-3 py-3 text-left border-r border-[#E4E4E7]">NỘI DUNG</th>
-                <th className="min-w-[230px] px-3 py-3 text-left border-r border-[#E4E4E7]">
+              <tr className="bg-[#161616] border-b border-white/[0.08] text-[10px] font-semibold uppercase tracking-[0.08em] text-[#888888]">
+                <th className="w-11 px-2 py-3 text-center border-r border-white/[0.08]">PHASE</th>
+                <th className="w-36 px-3 py-3 text-left border-r border-white/[0.08]">NỘI DUNG</th>
+                <th className="min-w-[230px] px-3 py-3 text-left border-r border-white/[0.08]">
                   CÔNG VIỆC
                 </th>
-                <th className="w-24 px-2.5 py-3 text-center border-r border-[#E4E4E7]">
+                <th className="w-24 px-2.5 py-3 text-center border-r border-white/[0.08]">
                   DEADLINE
                 </th>
-                <th className="w-40 px-3 py-3 text-left border-r border-[#E4E4E7]">PIC</th>
-                <th className="w-40 px-2.5 py-3 text-left border-r border-[#E4E4E7]">
+                <th className="w-40 px-3 py-3 text-left border-r border-white/[0.08]">PIC</th>
+                <th className="w-40 px-2.5 py-3 text-left border-r border-white/[0.08]">
                   TRẠNG THÁI
                 </th>
-                <th className="w-48 px-3 py-3 text-left border-r border-[#E4E4E7]">OUTPUT</th>
+                <th className="w-48 px-3 py-3 text-left border-r border-white/[0.08]">OUTPUT</th>
                 <th className="min-w-[200px] px-3 py-3 text-left">NOTE</th>
               </tr>
             </thead>
             <tbody>
               {groupedPhases.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 px-6 text-center text-[#71717A]">
-                    <p className="text-sm text-[#111111] font-medium">
+                  <td colSpan={8} className="py-12 px-6 text-center text-[#888888]">
+                    <p className="text-sm text-[#FFFFFF] font-medium">
                       Chưa có đầu việc nào khớp bộ lọc hiện tại.
                     </p>
                     <p className="text-xs mt-1">
@@ -653,13 +653,13 @@ export function MasterplanSheetView({
                         return (
                           <tr
                             key={del.id}
-                            className="border-b border-[#E4E4E7] hover:bg-[#FAFAFA] align-top"
+                            className="border-b border-white/[0.08] hover:bg-white/[0.06] align-top"
                           >
                             {/* Col 1: PHASE (rowSpan across entire phase, rotated vertical text, monochrome #111111) */}
                             {isFirstOfPhase && (
                               <td
                                 rowSpan={phaseBlock.rowSpan}
-                                className="bg-[#111111] text-white border-r border-[#E4E4E7] text-center align-middle p-1 select-none"
+                                className="bg-[#0099FF] text-white border-r border-white/[0.08] text-center align-middle p-1 select-none"
                               >
                                 <div
                                   className="inline-block font-mono text-[11px] font-semibold tracking-[0.14em] uppercase whitespace-nowrap"
@@ -677,19 +677,19 @@ export function MasterplanSheetView({
                             {isFirstOfGroup && (
                               <td
                                 rowSpan={grp.rowSpan}
-                                className="bg-[#F9F9F9] border-r border-[#E4E4E7] px-3 py-3 align-middle"
+                                className="bg-[#161616] border-r border-white/[0.08] px-3 py-3 align-middle"
                               >
-                                <div className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#111111] leading-snug">
+                                <div className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#FFFFFF] leading-snug">
                                   {grp.taskGroup}
                                 </div>
-                                <div className="text-[10px] font-mono text-[#71717A] tabular-nums mt-1">
+                                <div className="text-[10px] font-mono text-[#888888] tabular-nums mt-1">
                                   {grp.items.length} việc
                                 </div>
                               </td>
                             )}
 
                             {/* Col 3: CÔNG VIỆC (inline click-to-edit + sidecar inspect button) */}
-                            <td className="px-3 py-2.5 border-r border-[#E4E4E7] group">
+                            <td className="px-3 py-2.5 border-r border-white/[0.08] group">
                               {editingTitleId === del.id ? (
                                 <input
                                   type="text"
@@ -701,7 +701,7 @@ export function MasterplanSheetView({
                                     if (e.key === 'Enter') commitTitleEdit(del);
                                     if (e.key === 'Escape') setEditingTitleId(null);
                                   }}
-                                  className="w-full px-2 py-1 text-xs bg-white border border-[#111111] rounded text-[#111111] focus:outline-none"
+                                  className="w-full px-2 py-1 text-xs bg-[#111111] border border-white/[0.18] rounded text-[#FFFFFF] focus:outline-none"
                                 />
                               ) : (
                                 <div className="flex items-start justify-between gap-2">
@@ -714,8 +714,8 @@ export function MasterplanSheetView({
                                     title="Nhấp để sửa nhanh tên công việc"
                                     className={`text-left leading-relaxed cursor-text flex-1 ${
                                       isDeliverableDone(del.pipeline_stage)
-                                        ? 'text-[#71717A] line-through'
-                                        : 'text-[#111111] font-medium'
+                                        ? 'text-[#888888] line-through'
+                                        : 'text-[#FFFFFF] font-medium'
                                     }`}
                                   >
                                     {del.title}
@@ -726,7 +726,7 @@ export function MasterplanSheetView({
                                         type="button"
                                         onClick={() => onInspectDeliverable(del.id)}
                                         title="Mở chi tiết & AI Audit ở ngăn phụ"
-                                        className="p-1 text-[#71717A] hover:text-[#111111] rounded cursor-pointer"
+                                        className="p-1 text-[#888888] hover:text-white rounded cursor-pointer"
                                       >
                                         <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
                                       </button>
@@ -735,7 +735,7 @@ export function MasterplanSheetView({
                                       type="button"
                                       onClick={() => onDeleteDeliverable(del.id)}
                                       title="Xóa công việc"
-                                      className="p-1 text-[#71717A] hover:text-[#B91C1C] rounded cursor-pointer"
+                                      className="p-1 text-[#888888] hover:text-red-400 rounded cursor-pointer"
                                     >
                                       <Trash2 className="w-3 h-3" strokeWidth={1.5} />
                                     </button>
@@ -745,7 +745,7 @@ export function MasterplanSheetView({
                             </td>
 
                             {/* Col 4: DEADLINE (dd/mm mono, click to pick date, crimson if overdue) */}
-                            <td className="px-2 py-2.5 border-r border-[#E4E4E7] text-center align-middle">
+                            <td className="px-2 py-2.5 border-r border-white/[0.08] text-center align-middle">
                               {editingDateId === del.id ? (
                                 <input
                                   type="date"
@@ -753,17 +753,17 @@ export function MasterplanSheetView({
                                   defaultValue={toVnDateKey(del.due_at)}
                                   onBlur={(e) => commitDateEdit(del, e.target.value)}
                                   onChange={(e) => commitDateEdit(del, e.target.value)}
-                                  className="w-full px-1 py-0.5 text-[11px] font-mono bg-white border border-[#111111] rounded"
+                                  className="w-full px-1 py-0.5 text-[11px] font-mono bg-[#111111] border border-white/[0.18] rounded"
                                 />
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => setEditingDateId(del.id)}
                                   title="Nhấp để đổi hạn chót"
-                                  className={`font-mono text-xs tabular-nums px-1.5 py-0.5 rounded hover:bg-[#F4F4F5] cursor-pointer ${
+                                  className={`font-mono text-xs tabular-nums px-1.5 py-0.5 rounded hover:bg-white/[0.06] cursor-pointer ${
                                     overdue
-                                      ? 'text-[#B91C1C] font-semibold'
-                                      : 'text-[#111111]'
+                                      ? 'text-red-400 font-semibold'
+                                      : 'text-[#FFFFFF]'
                                   }`}
                                 >
                                   {formatDdMm(del.due_at)}
@@ -772,7 +772,7 @@ export function MasterplanSheetView({
                             </td>
 
                             {/* Col 5: PIC (multi-pill pastel tags + inline popover) */}
-                            <td className="px-2.5 py-2 border-r border-[#E4E4E7] relative">
+                            <td className="px-2.5 py-2 border-r border-white/[0.08] relative">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -783,7 +783,7 @@ export function MasterplanSheetView({
                                 title="Nhấp để gán hoặc chỉnh sửa người phụ trách"
                               >
                                 {pics.length === 0 ? (
-                                  <span className="text-[11px] text-[#A1A1AA] hover:text-[#111111]">
+                                  <span className="text-[11px] text-[#A1A1AA] hover:text-white">
                                     + Gán PIC
                                   </span>
                                 ) : (
@@ -807,13 +807,13 @@ export function MasterplanSheetView({
                               </button>
 
                               {picPopoverId === del.id && (
-                                <div className="absolute left-2 top-full mt-1 z-30 w-56 bg-white border border-[#111111] rounded-md p-2.5 space-y-2">
-                                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+                                <div className="absolute left-2 top-full mt-1 z-30 w-56 bg-[#111111] border border-white/[0.18] rounded-md p-2.5 space-y-2">
+                                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
                                     <span>Chọn PIC</span>
                                     <button
                                       type="button"
                                       onClick={() => setPicPopoverId(null)}
-                                      className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                                      className="text-[#888888] hover:text-white cursor-pointer"
                                     >
                                       <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                                     </button>
@@ -828,19 +828,19 @@ export function MasterplanSheetView({
                                           onClick={() => togglePicOnDeliverable(del, member)}
                                           className={`w-full flex items-center justify-between px-2 py-1 text-xs rounded cursor-pointer ${
                                             selected
-                                              ? 'bg-[#F4F4F5] font-medium text-[#111111]'
-                                              : 'hover:bg-[#F9F9F9] text-[#52525B]'
+                                              ? 'bg-[#1C1C1C] font-medium text-[#FFFFFF]'
+                                              : 'hover:bg-white/[0.06] text-[#A1A1AA]'
                                           }`}
                                         >
                                           <span className="truncate">{member}</span>
                                           {selected && (
-                                            <Check className="w-3.5 h-3.5 text-[#111111] shrink-0" strokeWidth={1.75} />
+                                            <Check className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" strokeWidth={1.75} />
                                           )}
                                         </button>
                                       );
                                     })}
                                   </div>
-                                  <div className="pt-1.5 border-t border-[#E4E4E7] flex items-center gap-1">
+                                  <div className="pt-1.5 border-t border-white/[0.08] flex items-center gap-1">
                                     <input
                                       type="text"
                                       value={picDraftInput}
@@ -852,12 +852,12 @@ export function MasterplanSheetView({
                                         }
                                       }}
                                       placeholder="Thêm tên + Enter..."
-                                      className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                                      className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-[#161616] border border-white/[0.08] rounded"
                                     />
                                     <button
                                       type="button"
                                       onClick={() => addCustomPic(del)}
-                                      className="px-2 py-1 text-[11px] font-medium bg-[#111111] text-white rounded cursor-pointer"
+                                      className="px-2 py-1 text-[11px] font-medium bg-[#0099FF] text-white rounded cursor-pointer"
                                     >
                                       +
                                     </button>
@@ -868,7 +868,7 @@ export function MasterplanSheetView({
 
                             {/* Col 6: TRẠNG THÁI (full-cell soft tint dropdown synced to Supabase) */}
                             <td
-                              className="p-0 border-r border-[#E4E4E7] align-middle"
+                              className="p-0 border-r border-white/[0.08] align-middle"
                               style={{ backgroundColor: stageStyle.bg }}
                             >
                               <select
@@ -884,7 +884,7 @@ export function MasterplanSheetView({
                                 style={{ color: stageStyle.text }}
                               >
                                 {stages.map((st) => (
-                                  <option key={st} value={st} className="bg-white text-[#111111]">
+                                  <option key={st} value={st} className="bg-[#111111] text-[#FFFFFF]">
                                     {st}
                                   </option>
                                 ))}
@@ -892,7 +892,7 @@ export function MasterplanSheetView({
                             </td>
 
                             {/* Col 7: OUTPUT (Smart Chip + Edit Popover) */}
-                            <td className="px-2.5 py-2 border-r border-[#E4E4E7] relative">
+                            <td className="px-2.5 py-2 border-r border-white/[0.08] relative">
                               <div className="flex items-center justify-between gap-1.5">
                                 {del.output_title || del.output_url ? (
                                   del.output_url ? (
@@ -900,19 +900,19 @@ export function MasterplanSheetView({
                                       href={del.output_url}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#F9F9F9] border border-[#E4E4E7] hover:border-[#111111] text-[11px] font-medium text-[#111111] max-w-[155px] transition-colors"
+                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#161616] border border-white/[0.08] hover:border-white/[0.24] text-[11px] font-medium text-[#FFFFFF] max-w-[155px] transition-colors"
                                     >
                                       {renderOutputIcon(del.output_type)}
                                       <span className="truncate">
                                         {del.output_title || 'Mở liên kết'}
                                       </span>
                                       <ExternalLink
-                                        className="w-2.5 h-2.5 text-[#71717A] shrink-0"
+                                        className="w-2.5 h-2.5 text-[#888888] shrink-0"
                                         strokeWidth={1.5}
                                       />
                                     </a>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#F9F9F9] border border-[#E4E4E7] text-[11px] font-medium text-[#111111] max-w-[155px]">
+                                    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#161616] border border-white/[0.08] text-[11px] font-medium text-[#FFFFFF] max-w-[155px]">
                                       {renderOutputIcon(del.output_type)}
                                       <span className="truncate">{del.output_title}</span>
                                     </span>
@@ -921,7 +921,7 @@ export function MasterplanSheetView({
                                   <button
                                     type="button"
                                     onClick={() => openOutputEditor(del)}
-                                    className="text-[11px] text-[#A1A1AA] hover:text-[#111111] cursor-pointer"
+                                    className="text-[11px] text-[#A1A1AA] hover:text-white cursor-pointer"
                                   >
                                     + Gắn output
                                   </button>
@@ -935,7 +935,7 @@ export function MasterplanSheetView({
                                       : openOutputEditor(del)
                                   }
                                   title="Chỉnh sửa tệp Output"
-                                  className="p-1 text-[#71717A] hover:text-[#111111] rounded cursor-pointer shrink-0"
+                                  className="p-1 text-[#888888] hover:text-white rounded cursor-pointer shrink-0"
                                 >
                                   <Pencil className="w-3 h-3" strokeWidth={1.5} />
                                 </button>
@@ -944,14 +944,14 @@ export function MasterplanSheetView({
                               {outputPopoverId === del.id && (
                                 <form
                                   onSubmit={(e) => saveOutputEditor(e, del)}
-                                  className="absolute right-2 top-full mt-1 z-30 w-64 bg-white border border-[#111111] rounded-md p-3 space-y-2"
+                                  className="absolute right-2 top-full mt-1 z-30 w-64 bg-[#111111] border border-white/[0.18] rounded-md p-3 space-y-2"
                                 >
-                                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+                                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
                                     <span>Đính kèm Output</span>
                                     <button
                                       type="button"
                                       onClick={() => setOutputPopoverId(null)}
-                                      className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                                      className="text-[#888888] hover:text-white cursor-pointer"
                                     >
                                       <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                                     </button>
@@ -961,21 +961,21 @@ export function MasterplanSheetView({
                                     value={outputTitleDraft}
                                     onChange={(e) => setOutputTitleDraft(e.target.value)}
                                     placeholder="Tên hiển thị (VD: KPI Sheet v2)"
-                                    className="w-full px-2 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                                    className="w-full px-2 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded"
                                   />
                                   <input
                                     type="url"
                                     value={outputUrlDraft}
                                     onChange={(e) => setOutputUrlDraft(e.target.value)}
                                     placeholder="https://docs.google.com/..."
-                                    className="w-full px-2 py-1.5 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                                    className="w-full px-2 py-1.5 text-xs font-mono bg-[#161616] border border-white/[0.08] rounded"
                                   />
                                   <select
                                     value={outputTypeDraft}
                                     onChange={(e) =>
                                       setOutputTypeDraft(e.target.value as DeliverableOutputType)
                                     }
-                                    className="w-full px-2 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                                    className="w-full px-2 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded"
                                   >
                                     {OUTPUT_TYPE_OPTIONS.map((opt) => (
                                       <option key={opt.value} value={opt.value}>
@@ -991,14 +991,14 @@ export function MasterplanSheetView({
                                           setOutputPopoverId(null);
                                           onOpenAuditor(del.id);
                                         }}
-                                        className="text-[11px] text-[#71717A] hover:text-[#111111] underline cursor-pointer"
+                                        className="text-[11px] text-[#888888] hover:text-white underline cursor-pointer"
                                       >
                                         AI Audit
                                       </button>
                                     )}
                                     <button
                                       type="submit"
-                                      className="ml-auto px-3 py-1 text-xs font-medium bg-[#111111] text-white rounded cursor-pointer"
+                                      className="ml-auto px-3 py-1 text-xs font-medium bg-[#0099FF] text-white rounded cursor-pointer"
                                     >
                                       Lưu
                                     </button>
@@ -1016,7 +1016,7 @@ export function MasterplanSheetView({
                                   value={editingNoteVal}
                                   onChange={(e) => setEditingNoteVal(e.target.value)}
                                   onBlur={() => commitNoteEdit(del)}
-                                  className="w-full px-2 py-1 text-xs bg-white border border-[#111111] rounded text-[#111111] leading-relaxed focus:outline-none"
+                                  className="w-full px-2 py-1 text-xs bg-[#111111] border border-white/[0.18] rounded text-[#FFFFFF] leading-relaxed focus:outline-none"
                                 />
                               ) : (
                                 <button
@@ -1028,9 +1028,9 @@ export function MasterplanSheetView({
                                   className="w-full text-left text-[11px] leading-relaxed whitespace-pre-wrap cursor-text min-h-[24px]"
                                 >
                                   {del.note ? (
-                                    <span className="text-[#52525B]">{del.note}</span>
+                                    <span className="text-[#A1A1AA]">{del.note}</span>
                                   ) : (
-                                    <span className="text-[#A1A1AA] hover:text-[#111111]">
+                                    <span className="text-[#A1A1AA] hover:text-white">
                                       Thêm ghi chú...
                                     </span>
                                   )}
@@ -1044,7 +1044,7 @@ export function MasterplanSheetView({
                       {/* Inline Quick-Add Row at bottom of each task_group */}
                       <tr
                         key={`add-${grp.groupKey}`}
-                        className="border-b border-[#E4E4E7] bg-[#FCFCFC]"
+                        className="border-b border-white/[0.08] bg-[#161616]"
                       >
                         <td colSpan={6} className="px-3 py-1.5">
                           {quickAddGroupKey === grp.groupKey ? (
@@ -1061,17 +1061,17 @@ export function MasterplanSheetView({
                                 value={quickAddTitle}
                                 onChange={(e) => setQuickAddTitle(e.target.value)}
                                 placeholder={`Tên đầu việc mới trong ${grp.taskGroup}...`}
-                                className="flex-1 min-w-[200px] px-2.5 py-1 text-xs bg-white border border-[#111111] rounded text-[#111111]"
+                                className="flex-1 min-w-[200px] px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.18] rounded text-[#FFFFFF]"
                               />
                               <input
                                 type="date"
                                 value={quickAddDue}
                                 onChange={(e) => setQuickAddDue(e.target.value)}
-                                className="px-2 py-1 text-[11px] font-mono bg-white border border-[#E4E4E7] rounded"
+                                className="px-2 py-1 text-[11px] font-mono bg-[#111111] border border-white/[0.08] rounded"
                               />
                               <button
                                 type="submit"
-                                className="px-3 py-1 text-xs font-medium bg-[#111111] text-white rounded cursor-pointer"
+                                className="px-3 py-1 text-xs font-medium bg-[#0099FF] text-white rounded cursor-pointer"
                               >
                                 Thêm
                               </button>
@@ -1081,7 +1081,7 @@ export function MasterplanSheetView({
                                   setQuickAddGroupKey(null);
                                   setQuickAddTitle('');
                                 }}
-                                className="px-2 py-1 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                                className="px-2 py-1 text-xs text-[#888888] hover:text-white cursor-pointer"
                               >
                                 Hủy
                               </button>
@@ -1093,7 +1093,7 @@ export function MasterplanSheetView({
                                 setQuickAddGroupKey(grp.groupKey);
                                 setQuickAddTitle('');
                               }}
-                              className="inline-flex items-center gap-1.5 text-[11px] text-[#71717A] hover:text-[#111111] cursor-pointer py-0.5"
+                              className="inline-flex items-center gap-1.5 text-[11px] text-[#888888] hover:text-white cursor-pointer py-0.5"
                             >
                               <Plus className="w-3 h-3" strokeWidth={1.5} />
                               Thêm đầu việc vào nhóm này
@@ -1113,28 +1113,28 @@ export function MasterplanSheetView({
       {/* Add Task to Masterplan Modal */}
       {showAddModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-[#111111]/25"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/75 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setShowAddModal(false);
           }}
         >
           <form
             onSubmit={handleAddModalSubmit}
-            className="w-full max-w-lg bg-white border border-[#111111] rounded-lg p-6 space-y-4"
+            className="w-full max-w-lg bg-[#111111] border border-white/[0.18] rounded-lg p-6 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div>
-                <h3 className="text-sm font-bold text-[#111111]">
+                <h3 className="text-sm font-bold text-[#FFFFFF]">
                   Thêm công việc vào Masterplan
                 </h3>
-                <p className="text-[11px] text-[#71717A] mt-0.5">
+                <p className="text-[11px] text-[#888888] mt-0.5">
                   Tự động đồng bộ sang Lịch 2 tuần và Ma trận Eisenhower.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -1142,7 +1142,7 @@ export function MasterplanSheetView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888] mb-1">
                   Phase *
                 </label>
                 <input
@@ -1152,7 +1152,7 @@ export function MasterplanSheetView({
                   onChange={(e) => setNewPhase(e.target.value)}
                   list="masterplan-phase-presets"
                   placeholder="PRE-EVENT, IN-EVENT..."
-                  className="w-full px-3 py-1.5 text-xs font-mono uppercase bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                  className="w-full px-3 py-1.5 text-xs font-mono uppercase bg-[#161616] border border-white/[0.08] rounded"
                 />
                 <datalist id="masterplan-phase-presets">
                   {Array.from(new Set([...phasePresets, ...allPhases])).map((ph) => (
@@ -1161,7 +1161,7 @@ export function MasterplanSheetView({
                 </datalist>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888] mb-1">
                   Nhóm nội dung *
                 </label>
                 <input
@@ -1170,13 +1170,13 @@ export function MasterplanSheetView({
                   value={newGroup}
                   onChange={(e) => setNewGroup(e.target.value)}
                   placeholder="KICK-OFF, BRAINSTORM..."
-                  className="w-full px-3 py-1.5 text-xs uppercase bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                  className="w-full px-3 py-1.5 text-xs uppercase bg-[#161616] border border-white/[0.08] rounded"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888] mb-1">
                 Tên công việc *
               </label>
               <input
@@ -1185,13 +1185,13 @@ export function MasterplanSheetView({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="VD: Chốt kịch bản MC & Run-of-Show sự kiện"
-                className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888] mb-1">
                   Deadline *
                 </label>
                 <input
@@ -1199,11 +1199,11 @@ export function MasterplanSheetView({
                   required
                   value={newDueDate}
                   onChange={(e) => setNewDueDate(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-[#161616] border border-white/[0.08] rounded"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888] mb-1">
                   PIC (cách nhau bằng dấu phẩy)
                 </label>
                 <input
@@ -1211,7 +1211,7 @@ export function MasterplanSheetView({
                   value={newPicsText}
                   onChange={(e) => setNewPicsText(e.target.value)}
                   placeholder="Minh Gia, Khánh Linh hoặc cả team"
-                  className="w-full px-3 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                  className="w-full px-3 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded"
                 />
               </div>
             </div>
@@ -1222,19 +1222,19 @@ export function MasterplanSheetView({
                 value={newOutputTitle}
                 onChange={(e) => setNewOutputTitle(e.target.value)}
                 placeholder="Tên Output (VD: Brief v1)"
-                className="px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                className="px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded"
               />
               <input
                 type="url"
                 value={newOutputUrl}
                 onChange={(e) => setNewOutputUrl(e.target.value)}
                 placeholder="https://..."
-                className="px-2.5 py-1.5 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                className="px-2.5 py-1.5 text-xs font-mono bg-[#161616] border border-white/[0.08] rounded"
               />
               <select
                 value={newOutputType}
                 onChange={(e) => setNewOutputType(e.target.value as DeliverableOutputType)}
-                className="px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                className="px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded"
               >
                 {OUTPUT_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -1245,7 +1245,7 @@ export function MasterplanSheetView({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A] mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888] mb-1">
                 Ghi chú (Note)
               </label>
               <textarea
@@ -1253,21 +1253,21 @@ export function MasterplanSheetView({
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
                 placeholder="Lưu ý brief, quy cách xuất file hoặc phụ thuộc..."
-                className="w-full px-3 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded"
+                className="w-full px-3 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E4E4E7]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="px-3.5 py-1.5 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="px-3.5 py-1.5 text-xs text-[#888888] hover:text-white cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded cursor-pointer"
+                className="px-4 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded cursor-pointer"
               >
                 Lưu công việc
               </button>

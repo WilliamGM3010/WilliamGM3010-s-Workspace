@@ -236,7 +236,7 @@ export function DeliverablesTab({
     downloadIcsFile(`${space.code}_${del.id}.ics`, ics);
   };
 
-  const accentBtn = 'bg-[#111111] hover:bg-[#27272A] text-white';
+  const accentBtn = 'bg-[#0099FF] hover:bg-[#0088EE] text-white';
 
   const effectiveSubTab: DeliverablesSubTab =
     isWork || !flags.toolStudyStudio ? 'list' : subTab;
@@ -246,19 +246,19 @@ export function DeliverablesTab({
   return (
     <div className="space-y-5">
       {/* Top Bar: Sub-tabs (Study) + Danh sách | Bảng Masterplan Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
         <div className="flex items-center gap-5">
           <button
             type="button"
             onClick={() => setSubTab('list')}
             className={`text-xs font-medium pb-1 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               effectiveSubTab === 'list'
-                ? 'border-[#111111] text-[#111111] font-semibold'
-                : 'border-transparent text-[#71717A] hover:text-[#111111]'
+                ? 'border-white/[0.18] text-[#FFFFFF] font-semibold'
+                : 'border-transparent text-[#888888] hover:text-white'
             }`}
           >
             Quản lý Task{' '}
-            <span className="font-mono tabular-nums text-[#71717A]">
+            <span className="font-mono tabular-nums text-[#888888]">
               ({sortedDeliverables.length})
             </span>
           </button>
@@ -268,27 +268,27 @@ export function DeliverablesTab({
               onClick={() => setSubTab('study_studio')}
               className={`text-xs font-medium pb-1 border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                 effectiveSubTab === 'study_studio'
-                  ? 'border-[#111111] text-[#111111] font-semibold'
-                  : 'border-transparent text-[#71717A] hover:text-[#111111]'
+                  ? 'border-white/[0.18] text-[#FFFFFF] font-semibold'
+                  : 'border-transparent text-[#888888] hover:text-white'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
               Studio Ôn tập Chủ động
-              <span className="font-mono tabular-nums text-[#71717A]">({spacePackCount})</span>
+              <span className="font-mono tabular-nums text-[#888888]">({spacePackCount})</span>
             </button>
           )}
         </div>
 
         {/* View Mode Switcher: Danh sách | Bảng Masterplan */}
         {effectiveSubTab === 'list' && flags.toolMasterplanSheet && (
-          <div className="inline-flex items-center p-0.5 bg-[#F4F4F5] border border-[#E4E4E7] rounded-md">
+          <div className="inline-flex items-center p-0.5 bg-[#1C1C1C] border border-white/[0.08] rounded-md">
             <button
               type="button"
               onClick={() => setTaskViewMode('list')}
               className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                 effectiveTaskViewMode === 'list'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#71717A] hover:text-[#111111]'
+                  ? 'bg-[#0099FF] text-white'
+                  : 'text-[#888888] hover:text-white'
               }`}
             >
               <LayoutList className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -299,8 +299,8 @@ export function DeliverablesTab({
               onClick={() => setTaskViewMode('masterplan')}
               className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                 effectiveTaskViewMode === 'masterplan'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#71717A] hover:text-[#111111]'
+                  ? 'bg-[#0099FF] text-white'
+                  : 'text-[#888888] hover:text-white'
               }`}
             >
               <Table2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -335,10 +335,10 @@ export function DeliverablesTab({
       ) : (
         <>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-[#71717A] tabular-nums">
+            <div className="text-xs text-[#888888] tabular-nums">
               Mỗi đầu việc tự động liên kết với{' '}
-              <span className="font-medium text-[#111111]">{rules.length} quy tắc</span> của không gian{' '}
-              <span className="font-mono text-[#111111]">{space.code}</span> ({autoRuleCount} tự động ·{' '}
+              <span className="font-medium text-[#FFFFFF]">{rules.length} quy tắc</span> của không gian{' '}
+              <span className="font-mono text-[#FFFFFF]">{space.code}</span> ({autoRuleCount} tự động ·{' '}
               {manualRuleCount} thủ công).
             </div>
             <button
@@ -355,11 +355,11 @@ export function DeliverablesTab({
           {showAddForm && (
             <form
               onSubmit={handleAdd}
-              className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+              className="bg-[#111111] border border-white/[0.08] rounded-md p-5 space-y-4"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Tên đầu việc / Sản phẩm bàn giao *
                   </label>
                   <input
@@ -368,24 +368,24 @@ export function DeliverablesTab({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="VD: Báo cáo Tiểu luận cuối kỳ — Bản hoàn chỉnh"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Hạn chót (Asia/Ho_Chi_Minh)
                   </label>
                   <input
                     type="datetime-local"
                     value={dueLocal}
                     onChange={(e) => setDueLocal(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2DFD7] rounded-md"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#111111] border border-white/[0.08] rounded-md"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Kênh nộp / Bàn giao
                   </label>
                   <input
@@ -393,12 +393,12 @@ export function DeliverablesTab({
                     value={channel}
                     onChange={(e) => setChannel(e.target.value)}
                     placeholder="LMS, Email, Slack..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Định dạng tệp bắt buộc
                   </label>
                   <input
@@ -406,12 +406,12 @@ export function DeliverablesTab({
                     value={requiredFormat}
                     onChange={(e) => setRequiredFormat(e.target.value)}
                     placeholder=".pdf"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2DFD7] rounded-md"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#111111] border border-white/[0.08] rounded-md"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Biểu thức Regex đặt tên tệp (tùy chọn)
                   </label>
                   <input
@@ -419,12 +419,12 @@ export function DeliverablesTab({
                     value={namingPattern}
                     onChange={(e) => setNamingPattern(e.target.value)}
                     placeholder="VD: ^\d{8}_[A-Za-z]+_NCKH301\.pdf$"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2DFD7] rounded-md"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#111111] border border-white/[0.08] rounded-md"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Đường dẫn cổng nộp bài trực tiếp
                   </label>
                   <input
@@ -432,18 +432,18 @@ export function DeliverablesTab({
                     value={submissionUrl}
                     onChange={(e) => setSubmissionUrl(e.target.value)}
                     placeholder="https://lms..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Loại theo dõi
                   </label>
                   <select
                     value={direction}
                     onChange={(e) => setDirection(e.target.value as 'mine' | 'waiting_for')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md"
                   >
                     <option value="mine">Đầu việc cá nhân cần nộp</option>
                     <option value="waiting_for">Chờ phản hồi bên thứ ba (Waiting-For)</option>
@@ -451,11 +451,11 @@ export function DeliverablesTab({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2DFD7]">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="px-3 py-1.5 text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -471,12 +471,12 @@ export function DeliverablesTab({
 
           {/* Deliverables List */}
           {sortedDeliverables.length === 0 ? (
-            <div className="bg-white border border-[#E2DFD7] rounded-md p-9 text-center space-y-3">
-              <p className="text-sm font-medium text-[#18181B]">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md p-9 text-center space-y-3">
+              <p className="text-sm font-medium text-[#FFFFFF]">
                 Chưa có đầu việc nộp bài nào cho {space.code}
               </p>
-              <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
-                Dán đề cương qua <span className="font-mono text-[#18181B]">Ctrl + K</span> để tự động tạo lộ trình nộp bài và quy tắc kiểm duyệt cho không gian này.
+              <p className="text-xs text-[#A1A1AA] max-w-md mx-auto leading-relaxed">
+                Dán đề cương qua <span className="font-mono text-[#FFFFFF]">Ctrl + K</span> để tự động tạo lộ trình nộp bài và quy tắc kiểm duyệt cho không gian này.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                 {onOpenCapture && (
@@ -491,7 +491,7 @@ export function DeliverablesTab({
                 <button
                   type="button"
                   onClick={() => setShowAddForm(true)}
-                  className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#161616] hover:bg-white/[0.06] border border-white/[0.08] rounded-md cursor-pointer"
                 >
                   + Thêm đầu việc thủ công
                 </button>
@@ -515,44 +515,44 @@ export function DeliverablesTab({
 
                 const urgencyClass =
                   urgency.tone === 'error'
-                    ? 'text-[#B42318] font-medium'
+                    ? 'text-red-400 font-medium'
                     : urgency.tone === 'warning'
-                      ? 'text-[#B54708] font-medium'
+                      ? 'text-amber-400 font-medium'
                       : urgency.tone === 'pass'
-                        ? 'text-[#166534] font-medium'
-                        : 'text-[#5C5A54]';
+                        ? 'text-emerald-400 font-medium'
+                        : 'text-[#A1A1AA]';
 
                 const reminderClass =
                   reminder.tone === 'error'
-                    ? 'text-[#B42318]'
+                    ? 'text-red-400'
                     : reminder.tone === 'warning'
-                      ? 'text-[#B54708]'
+                      ? 'text-amber-400'
                       : reminder.tone === 'pass'
-                        ? 'text-[#166534]'
-                        : 'text-[#5C5A54]';
+                        ? 'text-emerald-400'
+                        : 'text-[#A1A1AA]';
 
                 const isSelectedForSidecar = selectedAuditDeliverableId === del.id;
                 return (
                   <div
                     key={del.id}
                     onClick={() => onSelectDeliverableForSidecar?.(del.id)}
-                    className={`bg-white border rounded-md p-5 space-y-4 transition-colors ${
+                    className={`bg-[#111111] border rounded-md p-5 space-y-4 transition-colors ${
                       isSelectedForSidecar
                         ? isWork
-                          ? 'border-[#1B4332]'
-                          : 'border-[#1E3A5F]'
-                        : 'border-[#E2DFD7] hover:border-[#B8B3A8]'
+                          ? 'border-[#0099FF]/50'
+                          : 'border-[#0099FF]/50'
+                        : 'border-white/[0.08] hover:border-white/[0.22]'
                     }`}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
                           <span>
                             {del.direction === 'waiting_for' ? 'Chờ phản hồi' : del.channel}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#18181B]">
-                            <Clock className="w-3.5 h-3.5 text-[#8A857C]" strokeWidth={1.5} />
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#FFFFFF]">
+                            <Clock className="w-3.5 h-3.5 text-[#888888]" strokeWidth={1.5} />
                             {formatVnDateTime(del.due_at)}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -566,7 +566,7 @@ export function DeliverablesTab({
                                   e.stopPropagation();
                                   onSelectDeliverableForSidecar?.(del.id);
                                 }}
-                                className="font-mono tabular-nums font-medium text-[#18181B] underline underline-offset-2 cursor-pointer"
+                                className="font-mono tabular-nums font-medium text-[#FFFFFF] underline underline-offset-2 cursor-pointer"
                               >
                                 AI Audit v{latestAudit.version_number}: {latestAudit.readiness_score}%
                               </button>
@@ -574,17 +574,17 @@ export function DeliverablesTab({
                           )}
                         </div>
 
-                        <h3 className="text-base font-semibold text-[#18181B]">{del.title}</h3>
+                        <h3 className="text-base font-semibold text-[#FFFFFF]">{del.title}</h3>
 
                         <div className={`text-[11px] font-mono ${reminderClass}`}>
                           Nhắc việc đa chặng: {reminder.label}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5C5A54]">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#A1A1AA]">
                           {del.required_format && (
                             <span>
                               Định dạng:{' '}
-                              <span className="font-mono text-[#1A1A1A]">
+                              <span className="font-mono text-[#FFFFFF]">
                                 {del.required_format}
                               </span>
                             </span>
@@ -593,7 +593,7 @@ export function DeliverablesTab({
                             <span className="inline-flex flex-wrap items-center gap-2">
                               <span>
                                 Regex tên tệp:{' '}
-                                <span className="font-mono text-[#1A1A1A]">
+                                <span className="font-mono text-[#FFFFFF]">
                                   {del.naming_pattern}
                                 </span>
                               </span>
@@ -642,7 +642,7 @@ export function DeliverablesTab({
                                       void vault.copySecretWithAutoClear(result);
                                       onShowToast?.(`Đã tạo & sao chép tên file: ${result}`);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#111111] bg-[#F9F9F9] hover:bg-[#111111] hover:text-white border border-[#111111]/30 rounded transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#FFFFFF] bg-[#161616] hover:bg-white/[0.12] hover:text-white border border-white/[0.16] rounded transition-colors cursor-pointer"
                                   >
                                     <KeyRound className="w-3 h-3" strokeWidth={1.5} />
                                     Tạo tên file từ Vault
@@ -654,7 +654,7 @@ export function DeliverablesTab({
                                       e.stopPropagation();
                                       onOpenVault?.();
                                     }}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#71717A] hover:text-[#111111] bg-[#F9F9F9] border border-[#E4E4E7] hover:border-[#111111] rounded transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#888888] hover:text-white bg-[#161616] border border-white/[0.08] hover:border-white/[0.24] rounded transition-colors cursor-pointer"
                                   >
                                     <Lock className="w-3 h-3" strokeWidth={1.5} />
                                     Mở khóa Vault để tạo tên file
@@ -668,7 +668,7 @@ export function DeliverablesTab({
                               href={del.submission_url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[#1E3A5F] hover:underline"
+                              className="inline-flex items-center gap-1 text-[#38BDF8] hover:underline"
                             >
                               Mở cổng nộp bài
                               <ExternalLink className="w-3 h-3" strokeWidth={1.5} />
@@ -678,11 +678,11 @@ export function DeliverablesTab({
 
                         {/* Deadline extension audit log */}
                         {historyEntries.length > 0 && (
-                          <div className="pt-1.5 text-[11px] text-[#5C5A54] space-y-0.5">
+                          <div className="pt-1.5 text-[11px] text-[#A1A1AA] space-y-0.5">
                             {historyEntries.map((h, hIdx) => (
                               <div key={hIdx} className="flex items-start gap-1.5">
                                 <History
-                                  className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#5C5A54]"
+                                  className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#A1A1AA]"
                                   strokeWidth={1.5}
                                 />
                                 <span>
@@ -691,7 +691,7 @@ export function DeliverablesTab({
                                     {formatVnDateTime(h.old_due_at)}
                                   </span>{' '}
                                   →{' '}
-                                  <span className="font-mono text-[#1A1A1A]">
+                                  <span className="font-mono text-[#FFFFFF]">
                                     {formatVnDateTime(h.new_due_at)}
                                   </span>
                                   {h.reason ? ` · ${h.reason}` : ''}
@@ -707,9 +707,9 @@ export function DeliverablesTab({
                           type="button"
                           onClick={() => handleDownloadIcs(del)}
                           title="Tải tệp lịch (.ics) kèm 3 mốc nhắc: 3 ngày, 24h và 2h"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1A1A1A] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#FFFFFF] bg-[#161616] hover:bg-white/[0.06] border border-white/[0.08] rounded-md transition-colors whitespace-nowrap cursor-pointer"
                         >
-                          <Calendar className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                          <Calendar className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                           Tải tệp lịch (.ics)
                         </button>
                         <button
@@ -724,7 +724,7 @@ export function DeliverablesTab({
                           type="button"
                           onClick={() => onDeleteDeliverable(del.id)}
                           aria-label="Xóa đầu việc"
-                          className="p-2 text-[#5C5A54] hover:text-[#B42318] rounded-md cursor-pointer"
+                          className="p-2 text-[#A1A1AA] hover:text-red-400 rounded-md cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                         </button>
@@ -732,7 +732,7 @@ export function DeliverablesTab({
                     </div>
 
                     {/* Pipeline Stage Progression */}
-                    <div className="pt-3 border-t border-[#E2DFD7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="pt-3 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {stages.map((stage, idx) => {
                           const isCurrent = del.pipeline_stage === stage;
@@ -748,11 +748,11 @@ export function DeliverablesTab({
                               className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap cursor-pointer ${
                                 isCurrent
                                   ? isWork
-                                    ? 'bg-[#1B4332] text-white font-medium'
-                                    : 'bg-[#1E3A5F] text-white font-medium'
+                                    ? 'bg-[#0099FF] text-white font-medium'
+                                    : 'bg-[#0099FF] text-white font-medium'
                                   : isPassed
-                                    ? 'bg-[#EFECE6] text-[#1A1A1A]'
-                                    : 'bg-[#F7F6F2] text-[#5C5A54] hover:bg-[#EFECE6]'
+                                    ? 'bg-[#1C1C1C] text-[#FFFFFF]'
+                                    : 'bg-[#161616] text-[#A1A1AA] hover:bg-white/[0.06]'
                               }`}
                             >
                               {idx + 1}. {stage}
@@ -766,7 +766,7 @@ export function DeliverablesTab({
                         onClick={() =>
                           isEditingProof ? setEditingProofId(null) : openProofEditor(del)
                         }
-                        className="text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap cursor-pointer self-start sm:self-center"
+                        className="text-xs font-medium text-[#38BDF8] hover:underline whitespace-nowrap cursor-pointer self-start sm:self-center"
                       >
                         {del.proof_url || del.proof_note
                           ? 'Cập nhật biên nhận nộp bài'
@@ -776,25 +776,25 @@ export function DeliverablesTab({
 
                     {/* Proof of submission display */}
                     {(del.proof_url || del.proof_note) && !isEditingProof && (
-                      <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="bg-[#161616] border border-white/[0.08] rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5 min-w-0">
                           <CheckCircle2
-                            className="w-4 h-4 text-[#166534] shrink-0 mt-0.5"
+                            className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
                             strokeWidth={1.5}
                           />
                           <div className="text-xs space-y-1 min-w-0">
-                            <div className="font-medium text-[#1A1A1A]">
+                            <div className="font-medium text-[#FFFFFF]">
                               Minh chứng / Biên nhận đã lưu
                             </div>
                             {del.proof_note && (
-                              <p className="text-[#5C5A54]">{del.proof_note}</p>
+                              <p className="text-[#A1A1AA]">{del.proof_note}</p>
                             )}
                             {del.proof_url && !isDataImage && (
                               <a
                                 href={del.proof_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[#1E3A5F] hover:underline break-all"
+                                className="inline-flex items-center gap-1 text-[#38BDF8] hover:underline break-all"
                               >
                                 {del.proof_url}
                                 <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.5} />
@@ -806,7 +806,7 @@ export function DeliverablesTab({
                           <img
                             src={del.proof_url}
                             alt="Ảnh biên nhận nộp bài"
-                            className="w-28 h-18 object-cover rounded border border-[#E2DFD7] shrink-0"
+                            className="w-28 h-18 object-cover rounded border border-white/[0.08] shrink-0"
                           />
                         )}
                       </div>
@@ -814,8 +814,8 @@ export function DeliverablesTab({
 
                     {/* Proof Editor */}
                     {isEditingProof && (
-                      <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-3">
-                        <div className="text-xs font-semibold text-[#1A1A1A]">
+                      <div className="bg-[#161616] border border-white/[0.08] rounded-md p-4 space-y-3">
+                        <div className="text-xs font-semibold text-[#FFFFFF]">
                           Lưu link hoặc ảnh chụp biên nhận nộp bài
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -828,18 +828,18 @@ export function DeliverablesTab({
                             }
                             onChange={(e) => setProofUrlInput(e.target.value)}
                             placeholder="Link biên nhận LMS / Drive / Email..."
-                            className="px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded"
+                            className="px-3 py-1.5 text-xs bg-[#111111] border border-white/[0.08] rounded"
                           />
                           <input
                             type="text"
                             value={proofNoteInput}
                             onChange={(e) => setProofNoteInput(e.target.value)}
                             placeholder="Ghi chú biên nhận (VD: Nộp lúc 21:10, mã #88412)"
-                            className="px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded"
+                            className="px-3 py-1.5 text-xs bg-[#111111] border border-white/[0.08] rounded"
                           />
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer">
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer">
                             <ImageIcon className="w-3.5 h-3.5" strokeWidth={1.5} />
                             Tải ảnh chụp biên nhận
                             <input
@@ -853,7 +853,7 @@ export function DeliverablesTab({
                             <button
                               type="button"
                               onClick={() => setEditingProofId(null)}
-                              className="px-3 py-1.5 text-xs text-[#5C5A54] cursor-pointer"
+                              className="px-3 py-1.5 text-xs text-[#A1A1AA] cursor-pointer"
                             >
                               Đóng
                             </button>

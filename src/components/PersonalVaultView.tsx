@@ -438,18 +438,18 @@ export function PersonalVaultView({
   if (!supabaseConfigured || !authUserId) {
     return (
       <div className="max-w-xl mx-auto px-6 py-16">
-        <div className="bg-white border border-[#111111] rounded-xl p-8 space-y-5 text-center">
-          <div className="w-11 h-11 mx-auto rounded-full border border-[#E4E4E7] bg-[#F9F9F9] flex items-center justify-center">
-            <KeyRound className="w-5 h-5 text-[#111111]" strokeWidth={1.5} />
+        <div className="bg-[#111111] border border-white/[0.18] rounded-xl p-8 space-y-5 text-center">
+          <div className="w-11 h-11 mx-auto rounded-full border border-white/[0.08] bg-[#161616] flex items-center justify-center">
+            <KeyRound className="w-5 h-5 text-[#FFFFFF]" strokeWidth={1.5} />
           </div>
           <div className="space-y-2">
-            <div className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
               PERSONAL VAULT · AES-256-GCM ZERO-KNOWLEDGE
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#111111]">
+            <h1 className="text-2xl font-bold tracking-tight text-[#FFFFFF]">
               Đăng nhập Google để kích hoạt Kho bảo mật
             </h1>
-            <p className="text-xs leading-relaxed text-[#52525B]">
+            <p className="text-xs leading-relaxed text-[#A1A1AA]">
               Các bảng <span className="font-mono">vault_config</span>,{' '}
               <span className="font-mono">vault_domains</span> và{' '}
               <span className="font-mono">vault_entries</span> trên Supabase được khóa cứng quyền truy cập theo tài khoản Google của riêng bạn. Dữ liệu được mã hóa đầu cuối trên trình duyệt trước khi rời thiết bị.
@@ -459,7 +459,7 @@ export function PersonalVaultView({
             <button
               type="button"
               onClick={onRequestGoogleSignIn}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" strokeWidth={1.75} />
               Đăng nhập Google ngay
@@ -473,7 +473,7 @@ export function PersonalVaultView({
   // Loading encrypted config from Supabase
   if (loading && !config && !isUnlocked) {
     return (
-      <div className="max-w-xl mx-auto px-6 py-16 text-center text-xs font-mono text-[#71717A]">
+      <div className="max-w-xl mx-auto px-6 py-16 text-center text-xs font-mono text-[#888888]">
         Đang kiểm tra trạng thái Kho bảo mật...
       </div>
     );
@@ -487,21 +487,21 @@ export function PersonalVaultView({
       <div className="max-w-lg mx-auto px-6 py-12">
         <form
           onSubmit={handleSetupSubmit}
-          className="bg-white border border-[#111111] rounded-xl p-7 space-y-5"
+          className="bg-[#111111] border border-white/[0.18] rounded-xl p-7 space-y-5"
         >
           <div className="space-y-2">
-            <div className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
               THIẾT LẬP LẦN ĐẦU · PBKDF2-SHA256 + AES-256-GCM
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#111111]">
+            <h1 className="text-2xl font-bold tracking-tight text-[#FFFFFF]">
               Tạo Mã khóa chính (Master Passphrase)
             </h1>
-            <p className="text-xs text-[#52525B]">
-              Tài khoản: <span className="font-mono text-[#111111]">{authUserEmail}</span>
+            <p className="text-xs text-[#A1A1AA]">
+              Tài khoản: <span className="font-mono text-[#FFFFFF]">{authUserEmail}</span>
             </p>
           </div>
 
-          <div className="p-3.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#991B1B] flex items-start gap-2.5">
+          <div className="p-3.5 rounded-lg border border-red-500/35 bg-red-500/10 text-xs text-red-400 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
             <span>
               <strong>Mã khóa chính không lưu trên máy chủ.</strong> Nếu quên mã khóa, dữ liệu đã mã hóa sẽ không thể khôi phục.
@@ -510,7 +510,7 @@ export function PersonalVaultView({
 
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-[#111111] mb-1">
+              <label className="block text-xs font-medium text-[#FFFFFF] mb-1">
                 Mã khóa chính (tối thiểu 8 ký tự) *
               </label>
               <input
@@ -521,7 +521,7 @@ export function PersonalVaultView({
                 value={setupPass}
                 onChange={(e) => setSetupPass(e.target.value)}
                 placeholder="Nhập mã khóa mạnh, dễ nhớ với riêng bạn..."
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-lg focus:outline-none"
               />
               {/* Monochrome Passphrase Strength Meter */}
               <div className="mt-2 space-y-1">
@@ -530,12 +530,12 @@ export function PersonalVaultView({
                     <div
                       key={seg}
                       className={`h-1.5 rounded-[1px] transition-colors ${
-                        strength.score >= seg ? 'bg-[#111111]' : 'bg-[#E4E4E7]'
+                        strength.score >= seg ? 'bg-[#0099FF]' : 'bg-white/[0.10]'
                       }`}
                     />
                   ))}
                 </div>
-                <div className="flex items-center justify-between text-[11px] font-mono text-[#71717A]">
+                <div className="flex items-center justify-between text-[11px] font-mono text-[#888888]">
                   <span>Độ mạnh: {strength.label}</span>
                   <span>250.000 vòng PBKDF2</span>
                 </div>
@@ -543,7 +543,7 @@ export function PersonalVaultView({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#111111] mb-1">
+              <label className="block text-xs font-medium text-[#FFFFFF] mb-1">
                 Xác nhận Mã khóa chính *
               </label>
               <input
@@ -553,12 +553,12 @@ export function PersonalVaultView({
                 value={setupConfirm}
                 onChange={(e) => setSetupConfirm(e.target.value)}
                 placeholder="Nhập lại chính xác mã khóa..."
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-lg focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#111111] mb-1">
+              <label className="block text-xs font-medium text-[#FFFFFF] mb-1">
                 Tự động khóa khi không tương tác
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -569,8 +569,8 @@ export function PersonalVaultView({
                     onClick={() => setSetupAutoLock(min)}
                     className={`py-2 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
                       setupAutoLock === min
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-white text-[#111111] border-[#E4E4E7] hover:border-[#111111]'
+                        ? 'bg-[#0099FF] text-white border-white/[0.18]'
+                        : 'bg-[#111111] text-[#FFFFFF] border-white/[0.08] hover:border-white/[0.24]'
                     }`}
                   >
                     {min} phút
@@ -581,13 +581,13 @@ export function PersonalVaultView({
           </div>
 
           {authError && (
-            <div className="text-xs text-[#B91C1C] font-medium">{authError}</div>
+            <div className="text-xs text-red-400 font-medium">{authError}</div>
           )}
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg cursor-pointer disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg cursor-pointer disabled:opacity-50"
           >
             <Lock className="w-4 h-4" strokeWidth={1.75} />
             {submitting
@@ -604,28 +604,42 @@ export function PersonalVaultView({
   // ============================================================================
   if (!isUnlocked) {
     return (
-      <div className="max-w-md mx-auto px-6 py-16">
+      <div className="relative min-h-[75vh] flex items-center justify-center px-6 py-16 overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full blur-[110px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(0,153,255,0.22) 0%, rgba(79,70,229,0.08) 50%, rgba(0,0,0,0) 75%)',
+          }}
+        />
         <form
           onSubmit={handleUnlockSubmit}
-          className="bg-white border border-[#111111] rounded-xl p-7 space-y-5"
+          className="relative z-10 w-full max-w-md bg-[#0E0E0E]/95 backdrop-blur-xl border border-white/[0.12] rounded-2xl p-8 space-y-6 shadow-2xl shadow-black"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#111111] text-white flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" strokeWidth={1.75} />
-            </div>
-            <div className="min-w-0">
-              <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                PERSONAL VAULT ĐANG KHÓA
+          <div className="flex flex-col items-center text-center space-y-3">
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full bg-[#0099FF]/35 blur-md scale-125"
+              />
+              <div className="relative w-12 h-12 rounded-full bg-[#111111] border border-[#0099FF]/50 text-[#0099FF] flex items-center justify-center">
+                <Lock className="w-5 h-5" strokeWidth={1.75} />
               </div>
-              <h1 className="text-lg font-bold tracking-tight text-[#111111] truncate">
+            </div>
+            <div className="space-y-1">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#0099FF]">
+                PERSONAL VAULT · ZERO-KNOWLEDGE
+              </div>
+              <h1 className="text-xl font-semibold tracking-[-0.03em] text-white">
                 Nhập Mã khóa chính để mở khóa
               </h1>
             </div>
           </div>
 
-          <p className="text-xs text-[#52525B] leading-relaxed">
+          <p className="text-xs text-[#A1A1AA] leading-relaxed text-center">
             Mọi thông tin và 6 tiện ích khai thác đều bị khóa khi chưa có khóa giải mã trên RAM. Tự khóa sau{' '}
-            <span className="font-mono font-semibold text-[#111111]">
+            <span className="font-mono font-semibold text-white">
               {config.auto_lock_minutes} phút
             </span>{' '}
             không tương tác.
@@ -639,17 +653,17 @@ export function PersonalVaultView({
               value={unlockPass}
               onChange={(e) => setUnlockPass(e.target.value)}
               placeholder="Nhập Master Passphrase rồi bấm Enter..."
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none"
+              className="w-full px-4 py-3 text-sm bg-[#161616] text-white border border-white/[0.10] focus:border-[#0099FF]/70 focus:bg-[#1A1A1A] rounded-xl placeholder:text-[#666666] focus:outline-none"
             />
             {authError && (
-              <div className="text-xs text-[#B91C1C] font-medium">{authError}</div>
+              <div className="text-xs text-red-400 font-medium">{authError}</div>
             )}
           </div>
 
           <button
             type="submit"
             disabled={submitting || !unlockPass}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg cursor-pointer disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-full transition-colors cursor-pointer disabled:opacity-50"
           >
             <Unlock className="w-4 h-4" strokeWidth={1.75} />
             {submitting ? 'Đang giải mã AES-256...' : 'Mở khóa Kho cá nhân'}
@@ -663,19 +677,19 @@ export function PersonalVaultView({
   // STATE 4: UNLOCKED VAULT + 6 UTILITIES SUITE (100% RAM)
   // ============================================================================
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 text-[#111111]">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 text-[#FFFFFF]">
       {/* Header Vault */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 print:hidden">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
-            <Shield className="w-3.5 h-3.5 text-[#111111]" strokeWidth={1.75} />
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#888888]">
+            <Shield className="w-3.5 h-3.5 text-[#FFFFFF]" strokeWidth={1.75} />
             <span>ZERO-KNOWLEDGE · RAM ONLY</span>
             <span>·</span>
-            <span className="tabular-nums text-[#111111]">
+            <span className="tabular-nums text-[#FFFFFF]">
               Tự khóa: {formatSecondsMmSs(secondsUntilLock)}
             </span>
           </div>
-          <h1 className="text-3xl sm:text-4xl leading-[1.1] tracking-tight text-[#111111]">
+          <h1 className="text-3xl sm:text-4xl leading-[1.1] tracking-tight text-[#FFFFFF]">
             <span className="font-bold">Kho cá nhân</span>{' '}
             <span className="font-light">đã mã hóa AES-256</span>
           </h1>
@@ -685,7 +699,7 @@ export function PersonalVaultView({
           <button
             type="button"
             onClick={() => setDomainManagerOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg text-[#111111] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg text-[#FFFFFF] transition-colors cursor-pointer whitespace-nowrap"
           >
             <FolderLock className="w-3.5 h-3.5" strokeWidth={1.75} />
             Quản trị miền
@@ -694,7 +708,7 @@ export function PersonalVaultView({
           <button
             type="button"
             onClick={() => setKeySettingsOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg text-[#111111] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg text-[#FFFFFF] transition-colors cursor-pointer whitespace-nowrap"
           >
             <Settings2 className="w-3.5 h-3.5" strokeWidth={1.75} />
             Cài đặt khóa
@@ -706,7 +720,7 @@ export function PersonalVaultView({
               lockVault();
               onShowToast('Đã khóa Kho cá nhân và xóa khóa khỏi RAM.');
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
             Khóa ngay
@@ -716,8 +730,8 @@ export function PersonalVaultView({
 
       {/* UTILITY 5: RADAR NHẮC HẠN GIẤY TỜ (Within 60 days or overdue, RAM-only) */}
       {flags.enable_vault_utilities && expiryAlerts.length > 0 && (
-        <div className="bg-white border border-[#FECACA] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs print:hidden">
-          <div className="flex items-center gap-2 text-[#991B1B] font-semibold">
+        <div className="bg-[#111111] border border-red-500/35 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs print:hidden">
+          <div className="flex items-center gap-2 text-red-400 font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span>Radar nhắc hạn giấy tờ / chứng chỉ:</span>
           </div>
@@ -725,7 +739,7 @@ export function PersonalVaultView({
             {expiryAlerts.map(({ entry, daysLeft }) => (
               <span
                 key={entry.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[11px] text-[#991B1B]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/10 border border-red-500/35 text-[11px] text-red-400"
               >
                 <span className="font-medium">{entry.label}</span>
                 <span className="font-mono font-bold tabular-nums">
@@ -742,7 +756,7 @@ export function PersonalVaultView({
       )}
 
       {/* Horizontal Tab Bar for Vault Data + Utilities Suite */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E4E4E7] pb-3 print:hidden">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.08] pb-3 print:hidden">
         {(
           [
             { key: 'domains', label: 'Kho dữ liệu (Các miền)' },
@@ -762,8 +776,8 @@ export function PersonalVaultView({
             onClick={() => setActiveTab(tab.key)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               effectiveTab === tab.key
-                ? 'bg-[#111111] text-white'
-                : 'bg-white border border-[#E4E4E7] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
+                ? 'bg-[#0099FF] text-white'
+                : 'bg-[#111111] border border-white/[0.08] text-[#A1A1AA] hover:border-white/[0.24] hover:text-white'
             }`}
           >
             {tab.label}
@@ -778,7 +792,7 @@ export function PersonalVaultView({
           <div className="lg:col-span-4 space-y-3">
             <div className="relative">
               <Search
-                className="w-3.5 h-3.5 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2"
+                className="w-3.5 h-3.5 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.75}
               />
               <input
@@ -786,20 +800,20 @@ export function PersonalVaultView({
                 value={ramSearch}
                 onChange={(e) => setRamSearch(e.target.value)}
                 placeholder="Lọc nhanh tên trường / mã biến trên RAM..."
-                className="w-full pl-8 pr-8 py-2 text-xs bg-white border border-[#E4E4E7] focus:border-[#111111] rounded-lg focus:outline-none"
+                className="w-full pl-8 pr-8 py-2 text-xs bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded-lg focus:outline-none"
               />
               {ramSearch && (
                 <button
                   type="button"
                   onClick={() => setRamSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#888888] hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </button>
               )}
             </div>
 
-            <div className="bg-white border border-[#E4E4E7] rounded-xl divide-y divide-[#E4E4E7] overflow-hidden">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-xl divide-y divide-white/[0.06] overflow-hidden">
               {domains.map((dom) => {
                 const count = decryptedEntries.filter((e) => e.domain_id === dom.id).length;
                 const isActive = !ramSearch && currentDomain?.id === dom.id;
@@ -813,12 +827,12 @@ export function PersonalVaultView({
                     }}
                     className={`w-full px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#111111] text-white'
-                        : 'bg-white text-[#111111] hover:bg-[#F9F9F9]'
+                        ? 'bg-[#0099FF] text-white'
+                        : 'bg-[#111111] text-[#FFFFFF] hover:bg-white/[0.06]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={isActive ? 'text-white' : 'text-[#71717A]'}>
+                      <span className={isActive ? 'text-white' : 'text-[#888888]'}>
                         {renderDomainIcon(dom.icon, 'w-4 h-4')}
                       </span>
                       <div className="min-w-0">
@@ -826,7 +840,7 @@ export function PersonalVaultView({
                         {dom.description && (
                           <div
                             className={`text-[10px] truncate mt-0.5 ${
-                              isActive ? 'text-white/70' : 'text-[#71717A]'
+                              isActive ? 'text-white/70' : 'text-[#888888]'
                             }`}
                           >
                             {dom.description}
@@ -836,7 +850,7 @@ export function PersonalVaultView({
                     </div>
                     <span
                       className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                        isActive ? 'text-white/80' : 'text-[#71717A]'
+                        isActive ? 'text-white/80' : 'text-[#888888]'
                       }`}
                     >
                       {count}
@@ -848,17 +862,17 @@ export function PersonalVaultView({
           </div>
 
           {/* Right: Active Domain Entries */}
-          <div className="lg:col-span-8 bg-white border border-[#E4E4E7] rounded-xl overflow-hidden flex flex-col">
+          <div className="lg:col-span-8 bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col">
             {/* Domain Header Bar */}
-            <div className="px-5 py-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3 bg-[#F9F9F9]">
+            <div className="px-5 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#161616]">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#111111] truncate">
+                <h2 className="text-sm font-bold text-[#FFFFFF] truncate">
                   {ramSearch
                     ? `Kết quả lọc trên RAM: "${ramSearch}"`
                     : currentDomain?.name || 'Miền thông tin'}
                 </h2>
                 {!ramSearch && currentDomain?.description && (
-                  <p className="text-[11px] text-[#71717A] mt-0.5">{currentDomain.description}</p>
+                  <p className="text-[11px] text-[#888888] mt-0.5">{currentDomain.description}</p>
                 )}
               </div>
 
@@ -868,7 +882,7 @@ export function PersonalVaultView({
                     <button
                       type="button"
                       onClick={() => void handleCopyDomainAll()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md text-[#111111] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md text-[#FFFFFF] cursor-pointer whitespace-nowrap"
                     >
                       <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Sao chép cả miền
@@ -890,7 +904,7 @@ export function PersonalVaultView({
                         is_pinned: false,
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
                     Thêm trường thông tin
@@ -902,14 +916,14 @@ export function PersonalVaultView({
             {/* Flat Field Rows */}
             {filteredEntries.length === 0 ? (
               <div className="p-10 text-center space-y-2">
-                <p className="text-xs text-[#71717A]">
+                <p className="text-xs text-[#888888]">
                   {ramSearch
                     ? 'Không tìm thấy trường nào khớp từ khóa.'
                     : 'Chưa có trường thông tin nào trong miền này.'}
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#E4E4E7]">
+              <div className="divide-y divide-white/[0.06]">
                 {filteredEntries.map((entry) => {
                   const isRevealed = !entry.is_sensitive || Boolean(revealedIds[entry.id]);
                   const safeLink =
@@ -917,27 +931,27 @@ export function PersonalVaultView({
                   return (
                     <div
                       key={entry.id}
-                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAFAFA] transition-colors"
+                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.06] transition-colors"
                     >
                       <div className="min-w-0 space-y-1 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-medium text-[#71717A]">
+                          <span className="text-[11px] font-medium text-[#888888]">
                             {entry.label}
                           </span>
                           {entry.field_key && (
-                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F4F4F5] text-[#52525B]">
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1C1C1C] text-[#A1A1AA]">
                               {`{{${entry.field_key}}}`}
                             </span>
                           )}
                           {entry.expiry_date && (
-                            <span className="font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded border border-[#E4E4E7] text-[#71717A]">
+                            <span className="font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded border border-white/[0.08] text-[#888888]">
                               Hạn: {entry.expiry_date}
                             </span>
                           )}
                         </div>
 
                         {entry.decryption_failed ? (
-                          <div className="text-xs text-[#B91C1C]">
+                          <div className="text-xs text-red-400">
                             Không thể giải mã bản ghi này.
                           </div>
                         ) : isRevealed ? (
@@ -946,24 +960,24 @@ export function PersonalVaultView({
                               href={entry.value}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-sm font-medium text-[#111111] underline break-all"
+                              className="inline-flex items-center gap-1 text-sm font-medium text-[#FFFFFF] underline break-all"
                             >
                               <span>{entry.value}</span>
                               <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                             </a>
                           ) : (
-                            <div className="text-sm font-medium text-[#111111] whitespace-pre-wrap break-words font-mono">
+                            <div className="text-sm font-medium text-[#FFFFFF] whitespace-pre-wrap break-words font-mono">
                               {entry.value}
                             </div>
                           )
                         ) : (
-                          <div className="font-mono text-sm tracking-widest text-[#111111]">
+                          <div className="font-mono text-sm tracking-widest text-[#FFFFFF]">
                             ••••••••••••
                           </div>
                         )}
 
                         {entry.note && isRevealed && (
-                          <div className="text-[11px] text-[#71717A]">{entry.note}</div>
+                          <div className="text-[11px] text-[#888888]">{entry.note}</div>
                         )}
                       </div>
 
@@ -978,7 +992,7 @@ export function PersonalVaultView({
                                 : 'Hiện trong 10 giây rồi tự ẩn lại'
                             }
                             aria-label={isRevealed ? 'Ẩn giá trị' : 'Hiện giá trị'}
-                            className="p-1.5 text-[#71717A] hover:text-[#111111] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                            className="p-1.5 text-[#888888] hover:text-white border border-white/[0.08] hover:border-white/[0.24] rounded-md transition-colors cursor-pointer"
                           >
                             {isRevealed ? (
                               <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -992,7 +1006,7 @@ export function PersonalVaultView({
                           type="button"
                           onClick={() => void handleCopyEntry(entry)}
                           title="Sao chép 1 chạm (tự xóa clipboard sau 30 giây)"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] hover:bg-[#111111] hover:text-white rounded-md transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] hover:bg-white/[0.12] hover:text-white rounded-md transition-colors cursor-pointer"
                         >
                           <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
                           Chép
@@ -1005,8 +1019,8 @@ export function PersonalVaultView({
                             title={entry.is_pinned ? 'Bỏ ghim Quick Kit' : 'Ghim vào Quick Kit'}
                             className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
                               entry.is_pinned
-                                ? 'bg-[#111111] text-white border-[#111111]'
-                                : 'text-[#71717A] border-[#E4E4E7] hover:border-[#111111] hover:text-[#111111]'
+                                ? 'bg-[#0099FF] text-white border-white/[0.18]'
+                                : 'text-[#888888] border-white/[0.08] hover:border-white/[0.24] hover:text-white'
                             }`}
                           >
                             <Pin className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1031,7 +1045,7 @@ export function PersonalVaultView({
                             })
                           }
                           aria-label={`Sửa ${entry.label}`}
-                          className="p-1.5 text-[#71717A] hover:text-[#111111] rounded-md hover:bg-[#F4F4F5] cursor-pointer"
+                          className="p-1.5 text-[#888888] hover:text-white rounded-md hover:bg-white/[0.06] cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                         </button>
@@ -1043,7 +1057,7 @@ export function PersonalVaultView({
                             onShowToast(`Đã xóa trường "${entry.label}".`);
                           }}
                           aria-label={`Xóa ${entry.label}`}
-                          className="p-1.5 text-[#71717A] hover:text-[#B91C1C] rounded-md hover:bg-[#FEF2F2] cursor-pointer"
+                          className="p-1.5 text-[#888888] hover:text-red-400 rounded-md hover:bg-red-500/15 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                         </button>
@@ -1066,23 +1080,23 @@ export function PersonalVaultView({
       {/* MODAL: ADD / EDIT VAULT ENTRY */}
       {entryModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/30 print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm print:hidden"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setEntryModal(null);
           }}
         >
           <form
             onSubmit={handleSaveEntrySubmit}
-            className="w-full max-w-lg bg-white border border-[#111111] rounded-xl p-6 space-y-4"
+            className="w-full max-w-lg bg-[#111111] border border-white/[0.18] rounded-xl p-6 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-              <h3 className="text-sm font-bold text-[#111111]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-bold text-[#FFFFFF]">
                 {entryModal.id ? 'Chỉnh sửa trường bảo mật' : 'Thêm trường thông tin bảo mật'}
               </h3>
               <button
                 type="button"
                 onClick={() => setEntryModal(null)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1090,7 +1104,7 @@ export function PersonalVaultView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Miền thông tin
                 </label>
                 <select
@@ -1098,7 +1112,7 @@ export function PersonalVaultView({
                   onChange={(e) =>
                     setEntryModal({ ...entryModal, domain_id: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded-md"
                 >
                   {domains.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -1109,7 +1123,7 @@ export function PersonalVaultView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Loại trường
                 </label>
                 <select
@@ -1120,7 +1134,7 @@ export function PersonalVaultView({
                       field_type: e.target.value as VaultFieldType,
                     })
                   }
-                  className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded-md"
                 >
                   <option value="text">Văn bản ngắn (text)</option>
                   <option value="number">Mã số / Tài khoản (number)</option>
@@ -1131,7 +1145,7 @@ export function PersonalVaultView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Tên trường *
                 </label>
                 <input
@@ -1149,15 +1163,15 @@ export function PersonalVaultView({
                     });
                   }}
                   placeholder="VD: Họ và tên, MSSV, Số tài khoản..."
-                  className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="flex items-center justify-between text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="flex items-center justify-between text-[11px] font-medium text-[#888888] mb-1">
                   <span>Mã biến (field_key)</span>
                   {entryModal.field_key && (
-                    <span className="font-mono text-[10px] text-[#111111]">
+                    <span className="font-mono text-[10px] text-[#FFFFFF]">
                       {`{{${entryModal.field_key}}}`}
                     </span>
                   )}
@@ -1173,13 +1187,13 @@ export function PersonalVaultView({
                     })
                   }
                   placeholder="ho_ten, mssv, so_tai_khoan..."
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+              <label className="block text-[11px] font-medium text-[#888888] mb-1">
                 Giá trị (mã hóa AES-256-GCM trước khi lưu) *
               </label>
               {entryModal.field_type === 'multiline' ? (
@@ -1188,7 +1202,7 @@ export function PersonalVaultView({
                   required
                   value={entryModal.value}
                   onChange={(e) => setEntryModal({ ...entryModal, value: e.target.value })}
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               ) : (
                 <input
@@ -1196,14 +1210,14 @@ export function PersonalVaultView({
                   required
                   value={entryModal.value}
                   onChange={(e) => setEntryModal({ ...entryModal, value: e.target.value })}
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Ghi chú phụ (được mã hóa)
                 </label>
                 <input
@@ -1211,12 +1225,12 @@ export function PersonalVaultView({
                   value={entryModal.note}
                   onChange={(e) => setEntryModal({ ...entryModal, note: e.target.value })}
                   placeholder="VD: Nơi cấp, chi nhánh..."
-                  className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Ngày hết hạn (tùy chọn — được mã hóa)
                 </label>
                 <input
@@ -1225,7 +1239,7 @@ export function PersonalVaultView({
                   onChange={(e) =>
                     setEntryModal({ ...entryModal, expiry_date: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
             </div>
@@ -1238,7 +1252,7 @@ export function PersonalVaultView({
                   onChange={(e) =>
                     setEntryModal({ ...entryModal, is_sensitive: e.target.checked })
                   }
-                  className="accent-[#111111]"
+                  className="accent-[#0099FF]"
                 />
                 <span>Che mờ mặc định (••••••••••••)</span>
               </label>
@@ -1250,24 +1264,24 @@ export function PersonalVaultView({
                   onChange={(e) =>
                     setEntryModal({ ...entryModal, is_pinned: e.target.checked })
                   }
-                  className="accent-[#111111]"
+                  className="accent-[#0099FF]"
                 />
                 <span>Ghim vào Quick Kit</span>
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E4E7]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setEntryModal(null)}
-                className="px-3.5 py-2 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="px-3.5 py-2 text-xs text-[#888888] hover:text-white cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={savingEntry}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" strokeWidth={2} />
                 {savingEntry ? 'Đang mã hóa...' : 'Mã hóa & Lưu'}
@@ -1280,20 +1294,20 @@ export function PersonalVaultView({
       {/* MODAL: DOMAIN MANAGER (QUẢN TRỊ MIỀN TÙY CHỈNH) */}
       {domainManagerOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/30 print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm print:hidden"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setDomainManagerOpen(false);
           }}
         >
-          <div className="w-full max-w-xl bg-white border border-[#111111] rounded-xl p-6 space-y-5 max-h-[88vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-              <h3 className="text-sm font-bold text-[#111111]">
+          <div className="w-full max-w-xl bg-[#111111] border border-white/[0.18] rounded-xl p-6 space-y-5 max-h-[88vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-bold text-[#FFFFFF]">
                 Quản trị Miền thông tin tùy chỉnh
               </h3>
               <button
                 type="button"
                 onClick={() => setDomainManagerOpen(false)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1301,9 +1315,9 @@ export function PersonalVaultView({
 
             <form
               onSubmit={handleSaveDomainSubmit}
-              className="p-4 rounded-lg bg-[#F9F9F9] border border-[#E4E4E7] space-y-3"
+              className="p-4 rounded-lg bg-[#161616] border border-white/[0.08] space-y-3"
             >
-              <div className="text-xs font-semibold text-[#111111]">
+              <div className="text-xs font-semibold text-[#FFFFFF]">
                 {domainForm.id ? 'Đổi tên / Chỉnh sửa miền' : 'Thêm miền thông tin mới'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1313,7 +1327,7 @@ export function PersonalVaultView({
                   value={domainForm.name}
                   onChange={(e) => setDomainForm({ ...domainForm, name: e.target.value })}
                   placeholder="Tên miền (VD: Bảo hiểm & Y tế)"
-                  className="px-3 py-2 text-xs bg-white border border-[#E4E4E7] focus:border-[#111111] rounded-md focus:outline-none"
+                  className="px-3 py-2 text-xs bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded-md focus:outline-none"
                 />
                 <input
                   type="text"
@@ -1322,7 +1336,7 @@ export function PersonalVaultView({
                     setDomainForm({ ...domainForm, description: e.target.value })
                   }
                   placeholder="Mô tả ngắn..."
-                  className="px-3 py-2 text-xs bg-white border border-[#E4E4E7] focus:border-[#111111] rounded-md focus:outline-none"
+                  className="px-3 py-2 text-xs bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded-md focus:outline-none"
                 />
               </div>
 
@@ -1334,8 +1348,8 @@ export function PersonalVaultView({
                     onClick={() => setDomainForm({ ...domainForm, icon: ic })}
                     className={`p-2 rounded-md border transition-colors cursor-pointer ${
                       domainForm.icon === ic
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-white text-[#111111] border-[#E4E4E7] hover:border-[#111111]'
+                        ? 'bg-[#0099FF] text-white border-white/[0.18]'
+                        : 'bg-[#111111] text-[#FFFFFF] border-white/[0.08] hover:border-white/[0.24]'
                     }`}
                     title={ic}
                   >
@@ -1351,33 +1365,33 @@ export function PersonalVaultView({
                     onClick={() =>
                       setDomainForm({ name: '', description: '', icon: 'FolderLock' })
                     }
-                    className="px-3 py-1.5 text-xs text-[#71717A] cursor-pointer"
+                    className="px-3 py-1.5 text-xs text-[#888888] cursor-pointer"
                   >
                     Hủy sửa
                   </button>
                 )}
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 text-xs font-semibold bg-[#111111] text-white rounded-md cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-[#0099FF] text-white rounded-md cursor-pointer"
                 >
                   {domainForm.id ? 'Cập nhật miền' : 'Thêm miền'}
                 </button>
               </div>
             </form>
 
-            <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] rounded-lg overflow-hidden">
+            <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-lg overflow-hidden">
               {domains.map((dom, idx) => (
                 <div
                   key={dom.id}
-                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white"
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[#111111]"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {renderDomainIcon(dom.icon, 'w-4 h-4 text-[#71717A] shrink-0')}
+                    {renderDomainIcon(dom.icon, 'w-4 h-4 text-[#888888] shrink-0')}
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#111111] truncate">
+                      <div className="text-xs font-semibold text-[#FFFFFF] truncate">
                         {dom.name}
                       </div>
-                      <div className="text-[11px] text-[#71717A] truncate">
+                      <div className="text-[11px] text-[#888888] truncate">
                         {dom.description || '—'}
                       </div>
                     </div>
@@ -1387,7 +1401,7 @@ export function PersonalVaultView({
                       type="button"
                       disabled={idx === 0}
                       onClick={() => handleMoveDomain(idx, -1)}
-                      className="p-1 text-[#71717A] hover:text-[#111111] disabled:opacity-30 cursor-pointer"
+                      className="p-1 text-[#888888] hover:text-white disabled:opacity-30 cursor-pointer"
                       aria-label="Đưa lên"
                     >
                       <ArrowUp className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1396,7 +1410,7 @@ export function PersonalVaultView({
                       type="button"
                       disabled={idx === domains.length - 1}
                       onClick={() => handleMoveDomain(idx, 1)}
-                      className="p-1 text-[#71717A] hover:text-[#111111] disabled:opacity-30 cursor-pointer"
+                      className="p-1 text-[#888888] hover:text-white disabled:opacity-30 cursor-pointer"
                       aria-label="Đưa xuống"
                     >
                       <ArrowDown className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1411,7 +1425,7 @@ export function PersonalVaultView({
                           icon: dom.icon,
                         })
                       }
-                      className="p-1 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                      className="p-1 text-[#888888] hover:text-white cursor-pointer"
                       aria-label={`Sửa ${dom.name}`}
                     >
                       <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1422,7 +1436,7 @@ export function PersonalVaultView({
                         void deleteDomain(dom.id);
                         onShowToast(`Đã xóa miền "${dom.name}".`);
                       }}
-                      className="p-1 text-[#71717A] hover:text-[#B91C1C] cursor-pointer"
+                      className="p-1 text-[#888888] hover:text-red-400 cursor-pointer"
                       aria-label={`Xóa ${dom.name}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1438,20 +1452,20 @@ export function PersonalVaultView({
       {/* MODAL: KEY SETTINGS, AUTO-LOCK, RE-ENCRYPT & ENCRYPTED BACKUP */}
       {keySettingsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/30 print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm print:hidden"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setKeySettingsOpen(false);
           }}
         >
-          <div className="w-full max-w-lg bg-white border border-[#111111] rounded-xl p-6 space-y-5 max-h-[88vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-              <h3 className="text-sm font-bold text-[#111111]">
+          <div className="w-full max-w-lg bg-[#111111] border border-white/[0.18] rounded-xl p-6 space-y-5 max-h-[88vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-bold text-[#FFFFFF]">
                 Cài đặt khóa &amp; Sao lưu mã hóa
               </h3>
               <button
                 type="button"
                 onClick={() => setKeySettingsOpen(false)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1459,7 +1473,7 @@ export function PersonalVaultView({
 
             {/* Auto-lock duration */}
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#111111]">
+              <div className="text-xs font-semibold text-[#FFFFFF]">
                 Thời gian tự động khóa khi không tương tác
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -1473,8 +1487,8 @@ export function PersonalVaultView({
                     }}
                     className={`py-2 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
                       config.auto_lock_minutes === min
-                        ? 'bg-[#111111] text-white border-[#111111]'
-                        : 'bg-white text-[#111111] border-[#E4E4E7] hover:border-[#111111]'
+                        ? 'bg-[#0099FF] text-white border-white/[0.18]'
+                        : 'bg-[#111111] text-[#FFFFFF] border-white/[0.08] hover:border-white/[0.24]'
                     }`}
                   >
                     {min} phút
@@ -1486,13 +1500,13 @@ export function PersonalVaultView({
             {/* Re-encrypt Master Passphrase */}
             <form
               onSubmit={handleReencryptSubmit}
-              className="border-t border-[#E4E4E7] pt-4 space-y-3"
+              className="border-t border-white/[0.08] pt-4 space-y-3"
             >
               <div>
-                <div className="text-xs font-semibold text-[#111111]">
+                <div className="text-xs font-semibold text-[#FFFFFF]">
                   Đổi Mã khóa chính (Re-encrypt toàn bộ dữ liệu)
                 </div>
-                <p className="text-[11px] text-[#71717A] mt-0.5">
+                <p className="text-[11px] text-[#888888] mt-0.5">
                   Giải mã toàn bộ trường trên RAM, sinh salt mới và mã hóa lại bằng AES-256-GCM trước khi cập nhật Supabase.
                 </p>
               </div>
@@ -1503,7 +1517,7 @@ export function PersonalVaultView({
                 value={oldPassInput}
                 onChange={(e) => setOldPassInput(e.target.value)}
                 placeholder="Mã khóa chính hiện tại..."
-                className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
               />
               <input
                 type="password"
@@ -1512,10 +1526,10 @@ export function PersonalVaultView({
                 value={newPassInput}
                 onChange={(e) => setNewPassInput(e.target.value)}
                 placeholder="Mã khóa chính mới (≥ 8 ký tự)..."
-                className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
               />
               {newPassInput && (
-                <div className="text-[11px] font-mono text-[#71717A]">
+                <div className="text-[11px] font-mono text-[#888888]">
                   Độ mạnh khóa mới: {newPassStrength.label}
                 </div>
               )}
@@ -1526,29 +1540,29 @@ export function PersonalVaultView({
                 value={confirmNewPassInput}
                 onChange={(e) => setConfirmNewPassInput(e.target.value)}
                 placeholder="Xác nhận mã khóa mới..."
-                className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
               />
 
               {reencryptError && (
-                <div className="text-xs text-[#B91C1C]">{reencryptError}</div>
+                <div className="text-xs text-red-400">{reencryptError}</div>
               )}
 
               <button
                 type="submit"
                 disabled={reencrypting}
-                className="w-full py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer disabled:opacity-50"
+                className="w-full py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer disabled:opacity-50"
               >
                 {reencrypting ? 'Đang mã hóa lại toàn bộ Vault...' : 'Đổi Mã khóa & Mã hóa lại'}
               </button>
             </form>
 
             {/* Encrypted-only JSON Backup */}
-            <div className="border-t border-[#E4E4E7] pt-4 flex items-center justify-between gap-3">
+            <div className="border-t border-white/[0.08] pt-4 flex items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="text-xs font-semibold text-[#111111]">
+                <div className="text-xs font-semibold text-[#FFFFFF]">
                   Sao lưu định dạng đã mã hóa (.JSON)
                 </div>
-                <p className="text-[11px] text-[#71717A]">
+                <p className="text-[11px] text-[#888888]">
                   Chỉ xuất ciphertext, IV và salt — an toàn lưu trữ ngoại tuyến.
                 </p>
               </div>
@@ -1558,7 +1572,7 @@ export function PersonalVaultView({
                   exportEncryptedBackup();
                   onShowToast('Đã xuất tệp sao lưu Vault đã mã hóa (.json).');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white rounded-md transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#111111] border border-white/[0.18] text-[#FFFFFF] hover:bg-white/[0.12] hover:text-white rounded-md transition-colors cursor-pointer shrink-0"
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
                 Xuất .JSON

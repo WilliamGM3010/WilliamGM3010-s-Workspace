@@ -22,7 +22,7 @@ export interface EditorialCalendarColorSpec {
 }
 
 /**
- * 5 Editorial Pastel Palettes — soft, high-contrast, scannable, matching Supabase `color_tag`.
+ * 5 Framer Dark Studio Translucent Palettes — high-contrast on #0E0E0E dark canvas, matching Supabase `color_tag`.
  */
 export const EDITORIAL_CALENDAR_COLORS: Record<
   DeliverableColorTag,
@@ -32,46 +32,46 @@ export const EDITORIAL_CALENDAR_COLORS: Record<
     tag: 'crimson',
     name: 'Đỏ trầm',
     legendLabel: 'Gấp / Thi cử',
-    bgHex: '#FEF2F2',
-    borderHex: '#FECACA',
-    accentHex: '#DC2626',
-    textHex: '#991B1B',
+    bgHex: 'rgba(239, 68, 68, 0.15)',
+    borderHex: 'rgba(239, 68, 68, 0.35)',
+    accentHex: '#EF4444',
+    textHex: '#FECACA',
   },
   amber: {
     tag: 'amber',
     name: 'Vàng hổ phách',
     legendLabel: 'Deadline / Biên bài',
-    bgHex: '#FFFBEB',
-    borderHex: '#FDE68A',
-    accentHex: '#D97706',
-    textHex: '#92400E',
+    bgHex: 'rgba(245, 158, 11, 0.15)',
+    borderHex: 'rgba(245, 158, 11, 0.35)',
+    accentHex: '#FBBF24',
+    textHex: '#FDE68A',
   },
   forest: {
     tag: 'forest',
     name: 'Xanh lá rừng',
     legendLabel: 'Dự án / Sự kiện',
-    bgHex: '#ECFDF5',
-    borderHex: '#A7F3D0',
-    accentHex: '#059669',
-    textHex: '#065F46',
+    bgHex: 'rgba(16, 185, 129, 0.15)',
+    borderHex: 'rgba(16, 185, 129, 0.35)',
+    accentHex: '#34D399',
+    textHex: '#A7F3D0',
   },
   slate: {
     tag: 'slate',
-    name: 'Xanh lam dịu',
+    name: 'Xanh Framer',
     legendLabel: 'Họp / Học tập',
-    bgHex: '#EFF6FF',
-    borderHex: '#BFDBFE',
-    accentHex: '#2563EB',
-    textHex: '#1E40AF',
+    bgHex: 'rgba(0, 153, 255, 0.15)',
+    borderHex: 'rgba(0, 153, 255, 0.4)',
+    accentHex: '#0099FF',
+    textHex: '#BAE6FD',
   },
   ink: {
     tag: 'ink',
-    name: 'Xám mực',
+    name: 'Xám studio',
     legendLabel: 'Cá nhân / Giải trí',
-    bgHex: '#F4F4F5',
-    borderHex: '#E4E4E7',
-    accentHex: '#18181B',
-    textHex: '#18181B',
+    bgHex: 'rgba(255, 255, 255, 0.07)',
+    borderHex: 'rgba(255, 255, 255, 0.15)',
+    accentHex: 'rgba(255, 255, 255, 0.65)',
+    textHex: '#E5E5E5',
   },
 };
 

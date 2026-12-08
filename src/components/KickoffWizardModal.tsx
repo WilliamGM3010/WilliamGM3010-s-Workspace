@@ -217,19 +217,19 @@ export function KickoffWizardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/30 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm backdrop-blur-[1px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !generating) onClose();
       }}
     >
-      <div className="w-full max-w-3xl max-h-[90vh] bg-white border-[1.5px] border-[#111111] rounded-xl flex flex-col overflow-hidden text-[#111111]">
+      <div className="w-full max-w-3xl max-h-[90vh] bg-[#111111] border-[1.5px] border-white/[0.18] rounded-xl flex flex-col overflow-hidden text-[#FFFFFF]">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-[#888888]">
               SMART KICKOFF PLAYBOOK · {space.code}
             </div>
-            <h2 className="text-base font-bold tracking-tight text-[#111111] truncate mt-0.5">
+            <h2 className="text-base font-bold tracking-tight text-[#FFFFFF] truncate mt-0.5">
               {editingPlaybook
                 ? 'Tái tạo & Điều chỉnh Lộ trình (AI)'
                 : 'Khởi tạo Lộ trình Triển khai (AI)'}
@@ -241,14 +241,14 @@ export function KickoffWizardModal({
             disabled={generating}
             onClick={onClose}
             aria-label="Đóng trình khởi tạo lộ trình"
-            className="p-1.5 rounded-md text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] cursor-pointer disabled:opacity-40"
+            className="p-1.5 rounded-md text-[#888888] hover:text-white hover:bg-white/[0.06] cursor-pointer disabled:opacity-40"
           >
             <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
 
         {/* 3-Step Indicator Bar */}
-        <div className="px-6 py-2.5 bg-[#F9F9F9] border-b border-[#E4E4E7] flex items-center gap-2 overflow-x-auto shrink-0">
+        <div className="px-6 py-2.5 bg-[#161616] border-b border-white/[0.08] flex items-center gap-2 overflow-x-auto shrink-0">
           {stepLabels.map((item) => {
             const active = step === item.num;
             const passed = step > item.num;
@@ -260,10 +260,10 @@ export function KickoffWizardModal({
                 onClick={() => setStep(item.num)}
                 className={`px-3 py-1 rounded-md font-mono text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#111111] text-white font-medium'
+                    ? 'bg-[#0099FF] text-white font-medium'
                     : passed
-                      ? 'bg-white border border-[#111111] text-[#111111]'
-                      : 'text-[#71717A] hover:text-[#111111]'
+                      ? 'bg-[#111111] border border-white/[0.18] text-[#FFFFFF]'
+                      : 'text-[#888888] hover:text-white'
                 }`}
               >
                 {item.label}
@@ -279,10 +279,10 @@ export function KickoffWizardModal({
             {step === 1 && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-sm font-bold text-[#111111]">
+                  <h3 className="text-sm font-bold text-[#FFFFFF]">
                     Bước 1: Chọn Loại hình triển khai
                   </h3>
-                  <p className="text-xs text-[#71717A] mt-0.5">
+                  <p className="text-xs text-[#888888] mt-0.5">
                     Chọn khung quy trình chuẩn — AI sẽ bám đúng thứ tự chặng và cá nhân hóa chi tiết theo tài liệu của bạn.
                   </p>
                 </div>
@@ -300,23 +300,23 @@ export function KickoffWizardModal({
                         onClick={() => setPlaybookType(opt.type)}
                         className={`text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                           isSelected
-                            ? 'bg-[#F9F9F9] border-[1.5px] border-[#111111]'
-                            : 'bg-white border-[#E4E4E7] hover:border-[#111111]/50'
+                            ? 'bg-[#161616] border-[1.5px] border-white/[0.18]'
+                            : 'bg-[#111111] border-white/[0.08] hover:border-white/[0.24]'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="text-xs font-bold text-[#111111] leading-snug">
+                          <div className="text-xs font-bold text-[#FFFFFF] leading-snug">
                             {opt.label}
                           </div>
-                          <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-[#E4E4E7] bg-white text-[#71717A] shrink-0">
+                          <span className="font-mono text-[10px] px-2 py-0.5 rounded border border-white/[0.08] bg-[#111111] text-[#888888] shrink-0">
                             {opt.stageCountLabel}
                           </span>
                         </div>
-                        <p className="text-[11px] leading-relaxed text-[#71717A]">
+                        <p className="text-[11px] leading-relaxed text-[#888888]">
                           {opt.description}
                         </p>
                         {isRecommended && (
-                          <div className="font-mono text-[10px] uppercase tracking-wider text-[#111111]">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-[#FFFFFF]">
                             Mặc định cho {workspaceType === 'work' ? 'Work Mode' : 'Study Mode'}
                           </div>
                         )}
@@ -327,7 +327,7 @@ export function KickoffWizardModal({
 
                 {playbookType === 'custom' && (
                   <div className="space-y-1.5 pt-1">
-                    <label className="block text-xs font-medium text-[#111111]">
+                    <label className="block text-xs font-medium text-[#FFFFFF]">
                       Tên loại hình triển khai tùy chỉnh
                     </label>
                     <input
@@ -335,20 +335,20 @@ export function KickoffWizardModal({
                       value={customTypeLabel}
                       onChange={(e) => setCustomTypeLabel(e.target.value)}
                       placeholder="VD: Ra mắt chiến dịch truyền thông, Xây dựng sản phẩm MVP..."
-                      className="w-full px-3.5 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none"
+                      className="w-full px-3.5 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-lg focus:outline-none"
                     />
                   </div>
                 )}
 
                 {selectedOption.stageTitles.length > 0 && (
-                  <div className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-xl p-4 space-y-2">
-                    <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                  <div className="bg-[#161616] border border-white/[0.08] rounded-xl p-4 space-y-2">
+                    <div className="font-mono text-[10px] uppercase tracking-widest text-[#888888]">
                       CẤU TRÚC CHẶNG SẼ ĐƯỢC TẠO ({selectedOption.stageTitles.length} BƯỚC)
                     </div>
                     <ol className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
                       {selectedOption.stageTitles.map((st, idx) => (
-                        <li key={st} className="flex items-start gap-2 text-[#111111]">
-                          <span className="font-mono text-[11px] tabular-nums text-[#71717A] shrink-0">
+                        <li key={st} className="flex items-start gap-2 text-[#FFFFFF]">
+                          <span className="font-mono text-[11px] tabular-nums text-[#888888] shrink-0">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
                           <span className="leading-snug">{st}</span>
@@ -365,36 +365,36 @@ export function KickoffWizardModal({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-[#111111]">
+                    <h3 className="text-sm font-bold text-[#FFFFFF]">
                       Bước 2: Chọn Ngữ cảnh tham chiếu từ dữ liệu đã có trên web
                     </h3>
-                    <p className="text-xs text-[#71717A] mt-0.5">
+                    <p className="text-xs text-[#888888] mt-0.5">
                       AI đọc tài liệu, ghi chú và quy tắc bạn tích chọn để cá nhân hóa từng bước, soạn Agenda hoặc chia Outline &amp; Mini-Quiz.
                     </p>
                   </div>
-                  <span className="font-mono text-xs tabular-nums px-2.5 py-1 bg-[#F9F9F9] border border-[#E4E4E7] rounded-md text-[#111111]">
+                  <span className="font-mono text-xs tabular-nums px-2.5 py-1 bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF]">
                     Đã chọn {totalSelectedContext} nguồn
                   </span>
                 </div>
 
                 {/* Current Space Documents */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFFFFF]">
                     <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
                     Tài liệu trong {space.code} ({spaceDocuments.length})
                   </div>
                   {spaceDocuments.length === 0 ? (
-                    <div className="px-3.5 py-2.5 text-xs text-[#71717A] bg-[#F9F9F9] border border-[#E4E4E7] rounded-lg">
+                    <div className="px-3.5 py-2.5 text-xs text-[#888888] bg-[#161616] border border-white/[0.08] rounded-lg">
                       Chưa có tài liệu trong không gian này. Bạn vẫn có thể tạo lộ trình ngay hoặc nạp tài liệu sau rồi tái tạo.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] rounded-lg bg-white max-h-40 overflow-y-auto">
+                    <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-lg bg-[#111111] max-h-40 overflow-y-auto">
                       {spaceDocuments.map((doc) => {
                         const checked = selectedDocIds.includes(doc.id);
                         return (
                           <label
                             key={doc.id}
-                            className="flex items-start gap-2.5 px-3.5 py-2.5 hover:bg-[#F9F9F9] cursor-pointer text-xs"
+                            className="flex items-start gap-2.5 px-3.5 py-2.5 hover:bg-white/[0.06] cursor-pointer text-xs"
                           >
                             <input
                               type="checkbox"
@@ -402,17 +402,17 @@ export function KickoffWizardModal({
                               onChange={() =>
                                 toggleId(doc.id, selectedDocIds, setSelectedDocIds)
                               }
-                              className="mt-0.5 accent-[#111111]"
+                              className="mt-0.5 accent-[#0099FF]"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="font-medium text-[#111111] truncate">{doc.title}</div>
+                              <div className="font-medium text-[#FFFFFF] truncate">{doc.title}</div>
                               {doc.summary_text && (
-                                <div className="text-[11px] text-[#71717A] truncate">
+                                <div className="text-[11px] text-[#888888] truncate">
                                   {doc.summary_text}
                                 </div>
                               )}
                             </div>
-                            <span className="font-mono text-[10px] uppercase text-[#71717A] shrink-0">
+                            <span className="font-mono text-[10px] uppercase text-[#888888] shrink-0">
                               {doc.file_type}
                             </span>
                           </label>
@@ -424,22 +424,22 @@ export function KickoffWizardModal({
 
                 {/* Current Space Notes */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFFFFF]">
                     <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
                     Ghi chú trong {space.code} ({spaceNotes.length})
                   </div>
                   {spaceNotes.length === 0 ? (
-                    <div className="px-3.5 py-2 text-xs text-[#71717A] bg-[#F9F9F9] border border-[#E4E4E7] rounded-lg">
+                    <div className="px-3.5 py-2 text-xs text-[#888888] bg-[#161616] border border-white/[0.08] rounded-lg">
                       Chưa có ghi chú trong không gian này.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] rounded-lg bg-white max-h-36 overflow-y-auto">
+                    <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-lg bg-[#111111] max-h-36 overflow-y-auto">
                       {spaceNotes.map((note) => {
                         const checked = selectedNoteIds.includes(note.id);
                         return (
                           <label
                             key={note.id}
-                            className="flex items-start gap-2.5 px-3.5 py-2 hover:bg-[#F9F9F9] cursor-pointer text-xs"
+                            className="flex items-start gap-2.5 px-3.5 py-2 hover:bg-white/[0.06] cursor-pointer text-xs"
                           >
                             <input
                               type="checkbox"
@@ -447,11 +447,11 @@ export function KickoffWizardModal({
                               onChange={() =>
                                 toggleId(note.id, selectedNoteIds, setSelectedNoteIds)
                               }
-                              className="mt-0.5 accent-[#111111]"
+                              className="mt-0.5 accent-[#0099FF]"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="font-medium text-[#111111] truncate">{note.title}</div>
-                              <div className="text-[11px] text-[#71717A] truncate">
+                              <div className="font-medium text-[#FFFFFF] truncate">{note.title}</div>
+                              <div className="text-[11px] text-[#888888] truncate">
                                 {note.content_json.body.slice(0, 120)}
                               </div>
                             </div>
@@ -464,22 +464,22 @@ export function KickoffWizardModal({
 
                 {/* Current Space Rules */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFFFFF]">
                     <ShieldAlert className="w-3.5 h-3.5" strokeWidth={1.5} />
                     Lưu ý &amp; Quy tắc kiểm duyệt trong {space.code} ({spaceRules.length})
                   </div>
                   {spaceRules.length === 0 ? (
-                    <div className="px-3.5 py-2 text-xs text-[#71717A] bg-[#F9F9F9] border border-[#E4E4E7] rounded-lg">
+                    <div className="px-3.5 py-2 text-xs text-[#888888] bg-[#161616] border border-white/[0.08] rounded-lg">
                       Chưa có quy tắc nào trong không gian này.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] rounded-lg bg-white max-h-36 overflow-y-auto">
+                    <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-lg bg-[#111111] max-h-36 overflow-y-auto">
                       {spaceRules.map((rule) => {
                         const checked = selectedRuleIds.includes(rule.id);
                         return (
                           <label
                             key={rule.id}
-                            className="flex items-start gap-2.5 px-3.5 py-2 hover:bg-[#F9F9F9] cursor-pointer text-xs"
+                            className="flex items-start gap-2.5 px-3.5 py-2 hover:bg-white/[0.06] cursor-pointer text-xs"
                           >
                             <input
                               type="checkbox"
@@ -487,10 +487,10 @@ export function KickoffWizardModal({
                               onChange={() =>
                                 toggleId(rule.id, selectedRuleIds, setSelectedRuleIds)
                               }
-                              className="mt-0.5 accent-[#111111]"
+                              className="mt-0.5 accent-[#0099FF]"
                             />
-                            <span className="flex-1 text-[#111111] leading-snug">{rule.content}</span>
-                            <span className="font-mono text-[10px] uppercase text-[#71717A] shrink-0">
+                            <span className="flex-1 text-[#FFFFFF] leading-snug">{rule.content}</span>
+                            <span className="font-mono text-[10px] uppercase text-[#888888] shrink-0">
                               {rule.severity}
                             </span>
                           </label>
@@ -504,11 +504,11 @@ export function KickoffWizardModal({
                 {(otherSpaceDocs.length > 0 ||
                   otherSpaceNotes.length > 0 ||
                   otherSpaceRules.length > 0) && (
-                  <div className="pt-2 border-t border-[#E4E4E7] space-y-2.5">
+                  <div className="pt-2 border-t border-white/[0.08] space-y-2.5">
                     <button
                       type="button"
                       onClick={() => setShowOtherSpaces((v) => !v)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FFFFFF] hover:underline cursor-pointer"
                     >
                       <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
                       {showOtherSpaces
@@ -517,10 +517,10 @@ export function KickoffWizardModal({
                     </button>
 
                     {showOtherSpaces && (
-                      <div className="space-y-3 bg-[#F9F9F9] border border-[#E4E4E7] rounded-xl p-3.5">
+                      <div className="space-y-3 bg-[#161616] border border-white/[0.08] rounded-xl p-3.5">
                         {otherSpaceDocs.length > 0 && (
                           <div className="space-y-1.5">
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                            <div className="font-mono text-[10px] uppercase tracking-wider text-[#888888]">
                               Tài liệu từ không gian khác
                             </div>
                             <div className="space-y-1 max-h-32 overflow-y-auto">
@@ -529,7 +529,7 @@ export function KickoffWizardModal({
                                 return (
                                   <label
                                     key={doc.id}
-                                    className="flex items-center gap-2 text-xs px-2 py-1 rounded hover:bg-white cursor-pointer"
+                                    className="flex items-center gap-2 text-xs px-2 py-1 rounded hover:bg-white/[0.08] cursor-pointer"
                                   >
                                     <input
                                       type="checkbox"
@@ -537,12 +537,12 @@ export function KickoffWizardModal({
                                       onChange={() =>
                                         toggleId(doc.id, selectedDocIds, setSelectedDocIds)
                                       }
-                                      className="accent-[#111111]"
+                                      className="accent-[#0099FF]"
                                     />
-                                    <span className="font-mono text-[10px] text-[#71717A] shrink-0">
+                                    <span className="font-mono text-[10px] text-[#888888] shrink-0">
                                       {sp?.code || 'KHÁC'}
                                     </span>
-                                    <span className="truncate text-[#111111]">{doc.title}</span>
+                                    <span className="truncate text-[#FFFFFF]">{doc.title}</span>
                                   </label>
                                 );
                               })}
@@ -552,7 +552,7 @@ export function KickoffWizardModal({
 
                         {otherSpaceRules.length > 0 && (
                           <div className="space-y-1.5">
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                            <div className="font-mono text-[10px] uppercase tracking-wider text-[#888888]">
                               Quy tắc rút kinh nghiệm từ dự án / môn học trước
                             </div>
                             <div className="space-y-1 max-h-32 overflow-y-auto">
@@ -561,7 +561,7 @@ export function KickoffWizardModal({
                                 return (
                                   <label
                                     key={rule.id}
-                                    className="flex items-start gap-2 text-xs px-2 py-1 rounded hover:bg-white cursor-pointer"
+                                    className="flex items-start gap-2 text-xs px-2 py-1 rounded hover:bg-white/[0.08] cursor-pointer"
                                   >
                                     <input
                                       type="checkbox"
@@ -569,12 +569,12 @@ export function KickoffWizardModal({
                                       onChange={() =>
                                         toggleId(rule.id, selectedRuleIds, setSelectedRuleIds)
                                       }
-                                      className="mt-0.5 accent-[#111111]"
+                                      className="mt-0.5 accent-[#0099FF]"
                                     />
-                                    <span className="font-mono text-[10px] text-[#71717A] shrink-0 mt-0.5">
+                                    <span className="font-mono text-[10px] text-[#888888] shrink-0 mt-0.5">
                                       {sp?.code || 'KHÁC'}
                                     </span>
-                                    <span className="text-[#111111] leading-snug">{rule.content}</span>
+                                    <span className="text-[#FFFFFF] leading-snug">{rule.content}</span>
                                   </label>
                                 );
                               })}
@@ -592,22 +592,22 @@ export function KickoffWizardModal({
             {step === 3 && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-sm font-bold text-[#111111]">
+                  <h3 className="text-sm font-bold text-[#FFFFFF]">
                     Bước 3: Mục tiêu &amp; Ngày đích (Target Deadline)
                   </h3>
-                  <p className="text-xs text-[#71717A] mt-0.5">
+                  <p className="text-xs text-[#888888] mt-0.5">
                     AI sẽ tính ngược mốc ngày gợi ý cho từng bước và tự chuẩn bị sẵn checklist, Agenda họp hoặc bộ Outline &amp; câu hỏi kiểm tra.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-[#111111]">
+                    <label className="block text-xs font-medium text-[#FFFFFF]">
                       Ngày đích hoàn thành (Target Deadline) *
                     </label>
                     <div className="relative">
                       <Calendar
-                        className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        className="w-4 h-4 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                         strokeWidth={1.5}
                       />
                       <input
@@ -615,28 +615,28 @@ export function KickoffWizardModal({
                         required
                         value={targetDeadline}
                         onChange={(e) => setTargetDeadline(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none"
+                        className="w-full pl-9 pr-3 py-2 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-lg focus:outline-none"
                       />
                     </div>
                   </div>
 
-                  <div className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-lg px-3.5 py-2.5 flex flex-col justify-center">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                  <div className="bg-[#161616] border border-white/[0.08] rounded-lg px-3.5 py-2.5 flex flex-col justify-center">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#888888]">
                       Cấu hình đã chọn
                     </div>
-                    <div className="text-xs font-semibold text-[#111111] mt-0.5">
+                    <div className="text-xs font-semibold text-[#FFFFFF] mt-0.5">
                       {playbookType === 'custom' && customTypeLabel.trim()
                         ? customTypeLabel.trim()
                         : selectedOption.label}
                     </div>
-                    <div className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                    <div className="font-mono text-[11px] text-[#888888] tabular-nums">
                       {totalSelectedContext} nguồn ngữ cảnh tham chiếu
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-[#111111]">
+                  <label className="block text-xs font-medium text-[#FFFFFF]">
                     Mục tiêu / Mô tả ngắn &amp; Yêu cầu đặc biệt
                   </label>
                   <textarea
@@ -648,12 +648,12 @@ export function KickoffWizardModal({
                         ? 'VD: Đạt tối thiểu 8.5 điểm cuối kỳ, tập trung sâu phần phân tích hồi quy và làm chắc các dạng bài tập case study...'
                         : 'VD: Tổ chức thành công workshop quy mô 200 sinh viên, chốt kịch bản & ấn phẩm trước T-3 và không phát sinh lỗi kỹ thuật...'
                     }
-                    className="w-full px-3.5 py-2.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none leading-relaxed"
+                    className="w-full px-3.5 py-2.5 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-lg focus:outline-none leading-relaxed"
                   />
                 </div>
 
                 {workspaceType === 'work' && applyPiiMasking && (
-                  <div className="flex items-start gap-2 px-3.5 py-2.5 bg-[#F9F9F9] border border-[#E4E4E7] rounded-lg text-xs text-[#111111]">
+                  <div className="flex items-start gap-2 px-3.5 py-2.5 bg-[#161616] border border-white/[0.08] rounded-lg text-xs text-[#FFFFFF]">
                     <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" strokeWidth={1.5} />
                     <span>
                       <strong className="font-semibold">PII Masking đang bật cho Work Mode:</strong>{' '}
@@ -663,7 +663,7 @@ export function KickoffWizardModal({
                 )}
 
                 {errorMsg && (
-                  <div className="px-3.5 py-2.5 text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg">
+                  <div className="px-3.5 py-2.5 text-xs text-red-400 bg-red-500/10 border border-red-500/35 rounded-lg">
                     {errorMsg}
                   </div>
                 )}
@@ -672,14 +672,14 @@ export function KickoffWizardModal({
           </div>
 
           {/* Footer Navigation */}
-          <div className="px-6 py-4 bg-[#F9F9F9] border-t border-[#E4E4E7] flex items-center justify-between gap-3 shrink-0">
+          <div className="px-6 py-4 bg-[#161616] border-t border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
             <div>
               {step > 1 ? (
                 <button
                   type="button"
                   disabled={generating}
                   onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Quay lại
@@ -689,7 +689,7 @@ export function KickoffWizardModal({
                   type="button"
                   disabled={generating}
                   onClick={onClose}
-                  className="px-3.5 py-2 text-xs font-medium text-[#71717A] hover:text-[#111111] cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-medium text-[#888888] hover:text-white cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -701,7 +701,7 @@ export function KickoffWizardModal({
                 <button
                   type="button"
                   onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer"
                 >
                   Tiếp tục
                   <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -710,7 +710,7 @@ export function KickoffWizardModal({
                 <button
                   type="submit"
                   disabled={generating}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {generating ? (
                     <>

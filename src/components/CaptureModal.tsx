@@ -147,7 +147,7 @@ function HighlightText({ text, query }: { text: string; query: string }) {
         seg.matched ? (
           <mark
             key={i}
-            className="bg-[#E8E2D2] text-[#1A1A1A] font-semibold px-0.5 rounded-[2px]"
+            className="bg-[#222222] text-[#FFFFFF] font-semibold px-0.5 rounded-[2px]"
           >
             {seg.text}
           </mark>
@@ -577,8 +577,8 @@ export function CaptureModal({
 
   const isWork = workspaceType === 'work';
   const accentBtn = isWork
-    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+    ? 'bg-[#0099FF] hover:bg-[#0088EE] text-white'
+    : 'bg-[#0099FF] hover:bg-[#0088EE] text-white';
 
   const modeTabs: Array<{ key: ModalTab; label: string; icon: typeof Inbox }> = [
     { key: 'quick', label: 'Bóc tách & Gia hạn', icon: Inbox },
@@ -592,15 +592,15 @@ export function CaptureModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-14 px-4 bg-[#18181B]/25 backdrop-blur-sm overflow-y-auto pb-12"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-14 px-4 bg-black/75 backdrop-blur-sm backdrop-blur-sm overflow-y-auto pb-12"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl bg-white/95 backdrop-blur-sm border border-[#E2DFD7] rounded-lg overflow-hidden">
+      <div className="w-full max-w-3xl bg-white/95 backdrop-blur-sm border border-white/[0.08] rounded-lg overflow-hidden">
         {/* Top Modal Header with Tab-switchable Search & AI Inbox Modes */}
-        <div className="px-4 py-2.5 border-b border-[#E2DFD7] bg-[#F0EEE8] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#E2DFD7]/60 rounded-md overflow-x-auto">
+        <div className="px-4 py-2.5 border-b border-white/[0.08] bg-[#1C1C1C] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-0.5 p-0.5 bg-white/[0.08] rounded-md overflow-x-auto">
             {modeTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.key;
@@ -611,8 +611,8 @@ export function CaptureModal({
                   onClick={() => switchTab(tab.key)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-white text-[#18181B]'
-                      : 'text-[#57534E] hover:text-[#18181B]'
+                      ? 'bg-[#111111] text-[#FFFFFF]'
+                      : 'text-[#A1A1AA] hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -625,9 +625,9 @@ export function CaptureModal({
           <div className="flex items-center gap-2 shrink-0">
             <span
               title="Nhấn phím Tab để chuyển nhanh giữa Tìm kiếm và Bóc tách AI"
-              className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#8A857C] whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#888888] whitespace-nowrap"
             >
-              <kbd className="px-1.5 py-0.5 font-mono text-[10px] text-[#18181B] bg-white border border-[#E2DFD7] rounded">
+              <kbd className="px-1.5 py-0.5 font-mono text-[10px] text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded">
                 Tab
               </kbd>
               <span>đổi chế độ</span>
@@ -636,7 +636,7 @@ export function CaptureModal({
               type="button"
               onClick={onClose}
               aria-label="Đóng hộp thoại Ctrl+K"
-              className="p-1 text-[#57534E] hover:text-[#18181B] rounded cursor-pointer shrink-0"
+              className="p-1 text-[#A1A1AA] hover:text-white rounded cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
@@ -648,7 +648,7 @@ export function CaptureModal({
           <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[#1A1A1A]">
+                <label className="text-xs font-semibold text-[#FFFFFF]">
                   {activeTab === 'quick' &&
                     'Dán tin nhắn Zalo / Slack / Email (tự bóc quy tắc, đầu việc & phát hiện dời hạn)'}
                   {activeTab === 'bulk_import' &&
@@ -656,17 +656,17 @@ export function CaptureModal({
                   {activeTab === 'feedback_to_rule' &&
                     'Dán nhận xét sửa bài từ Quản lý / Khách hàng / Giảng viên để chuẩn hóa thành Quy tắc lâu dài'}
                 </label>
-                <span className="text-xs font-mono text-[#5C5A54]">Asia/Ho_Chi_Minh</span>
+                <span className="text-xs font-mono text-[#A1A1AA]">Asia/Ho_Chi_Minh</span>
               </div>
 
               {/* Bulk Import File Upload Strip */}
               {activeTab === 'bulk_import' && (
-                <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F7F6F2] border border-dashed border-[#D5D1C7] rounded-md px-4 py-2.5">
-                  <div className="text-xs text-[#5C5A54]">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-[#161616] border border-dashed border-white/[0.10] rounded-md px-4 py-2.5">
+                  <div className="text-xs text-[#A1A1AA]">
                     {uploadedFileName ? (
                       <span>
                         Đã nạp tệp:{' '}
-                        <span className="font-mono text-[#1A1A1A] font-medium">
+                        <span className="font-mono text-[#FFFFFF] font-medium">
                           {uploadedFileName}
                         </span>
                       </span>
@@ -676,7 +676,7 @@ export function CaptureModal({
                       </span>
                     )}
                   </div>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer whitespace-nowrap">
                     <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
                     {extractingFile ? 'Đang bóc tệp...' : 'Chọn tệp từ máy'}
                     <input
@@ -693,13 +693,13 @@ export function CaptureModal({
               {(activeTab === 'bulk_import' || activeTab === 'feedback_to_rule') && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-[#5C5A54] mb-1">
+                    <label className="block text-[11px] font-medium text-[#A1A1AA] mb-1">
                       Gắn vào Không gian ({isWork ? 'Dự án / Khách hàng' : 'Môn học'})
                     </label>
                     <select
                       value={preferredSpaceId}
                       onChange={(e) => setPreferredSpaceId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                      className="w-full px-2.5 py-1.5 text-xs bg-[#111111] border border-white/[0.08] rounded text-[#FFFFFF]"
                     >
                       <option value="">Tự nhận diện theo nội dung</option>
                       {spaces.map((sp) => (
@@ -712,13 +712,13 @@ export function CaptureModal({
 
                   {activeTab === 'feedback_to_rule' && (
                     <div>
-                      <label className="block text-[11px] font-medium text-[#5C5A54] mb-1">
+                      <label className="block text-[11px] font-medium text-[#A1A1AA] mb-1">
                         Bên liên quan đưa ra nhận xét (Stakeholder)
                       </label>
                       <select
                         value={preferredStakeholderId}
                         onChange={(e) => setPreferredStakeholderId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                        className="w-full px-2.5 py-1.5 text-xs bg-[#111111] border border-white/[0.08] rounded text-[#FFFFFF]"
                       >
                         <option value="">Tự nhận diện theo không gian</option>
                         {workspaceStakeholders.map((st) => (
@@ -744,13 +744,13 @@ export function CaptureModal({
                       ? 'Dán toàn bộ bảng tiến độ đề cương môn học hoặc project brief...'
                       : 'Dán các góp ý sửa bài từ khách hàng, quản lý hoặc giảng viên để lưu thành Atomic Rules kiểm duyệt cho các lần sau...'
                 }
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] placeholder:text-[#5C5A54]/65 focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] placeholder:text-[#5C5A54]/65 focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
               />
 
               {/* One-click Sample Prompts + Analyze Button */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-[#5C5A54]">Thử mẫu:</span>
+                  <span className="text-[#A1A1AA]">Thử mẫu:</span>
                   {activeTab === 'quick' && (
                     <>
                       <button
@@ -761,11 +761,11 @@ export function CaptureModal({
                           );
                           setHasPreview(false);
                         }}
-                        className="text-[#1E3A5F] hover:underline cursor-pointer"
+                        className="text-[#38BDF8] hover:underline cursor-pointer"
                       >
                         {workspaceType === 'work' ? 'Tin giao việc Nova Retail' : 'Tin Zalo NCKH301'}
                       </button>
-                      <span className="text-[#5C5A54]" aria-hidden="true">
+                      <span className="text-[#A1A1AA]" aria-hidden="true">
                         ·
                       </span>
                       <button
@@ -774,7 +774,7 @@ export function CaptureModal({
                           setRawText(SAMPLE_STUDY_EXTENSION);
                           setHasPreview(false);
                         }}
-                        className="text-[#1E3A5F] hover:underline cursor-pointer"
+                        className="text-[#38BDF8] hover:underline cursor-pointer"
                       >
                         Thông báo dời hạn (Gia hạn)
                       </button>
@@ -788,7 +788,7 @@ export function CaptureModal({
                         setUploadedFileName(null);
                         setHasPreview(false);
                       }}
-                      className="text-[#1E3A5F] hover:underline cursor-pointer"
+                      className="text-[#38BDF8] hover:underline cursor-pointer"
                     >
                       {isWork ? 'Brief dự án Nova Retail Q4' : 'Đề cương môn NCKH301 (4 mốc)'}
                     </button>
@@ -800,7 +800,7 @@ export function CaptureModal({
                         setRawText(SAMPLE_WORK_FEEDBACK);
                         setHasPreview(false);
                       }}
-                      className="text-[#1B4332] hover:underline cursor-pointer"
+                      className="text-emerald-400 hover:underline cursor-pointer"
                     >
                       Nhận xét sửa bài từ Chị Minh Hà (Nova Retail)
                     </button>
@@ -833,32 +833,32 @@ export function CaptureModal({
             </div>
 
             {errorMsg && (
-              <div className="px-4 py-3 text-xs text-[#B42318] bg-[#FEF3F2] border border-[#FECDCA] rounded-md">
+              <div className="px-4 py-3 text-xs text-red-400 bg-red-500/10 border border-red-500/35 rounded-md">
                 {errorMsg}
               </div>
             )}
 
             {/* Preview Card for One-Touch Confirmation */}
             {hasPreview && (
-              <div className="border-t border-[#E2DFD7] pt-5 space-y-5">
+              <div className="border-t border-white/[0.08] pt-5 space-y-5">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#1A1A1A]">
+                  <h3 className="text-sm font-semibold text-[#FFFFFF]">
                     Thẻ xem trước kết quả (chỉnh sửa hoặc bỏ chọn trước khi lưu)
                   </h3>
                   {engineNote &&
                     (engineType === 'local_fallback' ? (
-                      <div className="mt-2 px-3 py-2 text-xs text-[#B54708] bg-[#FFFAEB] border border-[#FEDF89] rounded-md">
+                      <div className="mt-2 px-3 py-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/35 rounded-md">
                         {engineNote}
                       </div>
                     ) : (
-                      <p className="text-xs text-[#5C5A54] mt-0.5">{engineNote}</p>
+                      <p className="text-xs text-[#A1A1AA] mt-0.5">{engineNote}</p>
                     ))}
                 </div>
 
                 {/* Deadline Extension Comparison Card */}
                 {updateDrafts.length > 0 && (
                   <div className="space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B54708]">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
                       <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Đề xuất cập nhật hạn chót ({updateDrafts.length})
                     </div>
@@ -868,7 +868,7 @@ export function CaptureModal({
                       return (
                         <div
                           key={upd.id}
-                          className="bg-[#FFFAEB] border border-[#E2DFD7] rounded-md p-4 space-y-2.5"
+                          className="bg-amber-500/10 border border-white/[0.08] rounded-md p-4 space-y-2.5"
                         >
                           <div className="flex items-start gap-2.5">
                             <input
@@ -881,18 +881,18 @@ export function CaptureModal({
                                   )
                                 )
                               }
-                              className="mt-0.5 accent-[#1E3A5F]"
+                              className="mt-0.5 accent-[#0099FF]"
                             />
                             <div className="flex-1 text-xs space-y-2">
-                              <div className="font-semibold text-[#1A1A1A]">
+                              <div className="font-semibold text-[#FFFFFF]">
                                 {existing?.title || upd.deliverable_id}
                               </div>
-                              <div className="flex flex-wrap items-center gap-2 bg-white border border-[#E2DFD7] rounded px-3 py-2">
-                                <span className="font-mono tabular-nums text-[#5C5A54] line-through">
+                              <div className="flex flex-wrap items-center gap-2 bg-[#111111] border border-white/[0.08] rounded px-3 py-2">
+                                <span className="font-mono tabular-nums text-[#A1A1AA] line-through">
                                   Hạn cũ: {formatVnDateTime(oldDate)}
                                 </span>
-                                <ArrowRight className="w-3.5 h-3.5 text-[#B54708]" strokeWidth={1.5} />
-                                <span className="text-[#1A1A1A] font-medium">Hạn mới:</span>
+                                <ArrowRight className="w-3.5 h-3.5 text-amber-400" strokeWidth={1.5} />
+                                <span className="text-[#FFFFFF] font-medium">Hạn mới:</span>
                                 <input
                                   type="datetime-local"
                                   value={toDatetimeLocalValue(upd.new_due_at)}
@@ -908,10 +908,10 @@ export function CaptureModal({
                                       )
                                     )
                                   }
-                                  className="px-2 py-1 text-xs font-mono bg-[#F7F6F2] border border-[#E2DFD7] rounded"
+                                  className="px-2 py-1 text-xs font-mono bg-[#161616] border border-white/[0.08] rounded"
                                 />
                               </div>
-                              <p className="text-[#5C5A54]">
+                              <p className="text-[#A1A1AA]">
                                 {upd.reason || 'Sẽ ghi tự động vào nhật ký gia hạn (deadline_history_json).'}
                               </p>
                             </div>
@@ -926,8 +926,8 @@ export function CaptureModal({
                 {deliverableDrafts.length > 0 && (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A1A1A]">
-                        <Calendar className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFFFFF]">
+                        <Calendar className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                         Đầu việc nộp bài / Lộ trình ({deliverableDrafts.length})
                       </div>
                       {deliverableDrafts.length > 1 && (
@@ -938,7 +938,7 @@ export function CaptureModal({
                               prev.map((x) => ({ ...x, selected: !allDeliverablesSelected }))
                             )
                           }
-                          className="text-xs text-[#1E3A5F] hover:underline cursor-pointer"
+                          className="text-xs text-[#38BDF8] hover:underline cursor-pointer"
                         >
                           {allDeliverablesSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
                         </button>
@@ -946,10 +946,10 @@ export function CaptureModal({
                     </div>
 
                     {activeTab === 'bulk_import' ? (
-                      <div className="border border-[#E2DFD7] rounded-md overflow-x-auto bg-white">
+                      <div className="border border-white/[0.08] rounded-md overflow-x-auto bg-[#111111]">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-[#E2DFD7] bg-[#F7F6F2] text-[#5C5A54]">
+                            <tr className="border-b border-white/[0.08] bg-[#161616] text-[#A1A1AA]">
                               <th className="py-2 px-3 w-8">Chọn</th>
                               <th className="py-2 px-3">Mốc / Đầu việc</th>
                               <th className="py-2 px-3">Không gian</th>
@@ -957,9 +957,9 @@ export function CaptureModal({
                               <th className="py-2 px-3">Kênh / Định dạng</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#E2DFD7]">
+                          <tbody className="divide-y divide-white/[0.06]">
                             {deliverableDrafts.map((del) => (
-                              <tr key={del.id} className="hover:bg-[#F7F6F2]/60">
+                              <tr key={del.id} className="hover:bg-white/[0.05]">
                                 <td className="py-2 px-3 align-top">
                                   <input
                                     type="checkbox"
@@ -973,7 +973,7 @@ export function CaptureModal({
                                         )
                                       )
                                     }
-                                    className="mt-1 accent-[#1E3A5F]"
+                                    className="mt-1 accent-[#0099FF]"
                                   />
                                 </td>
                                 <td className="py-2 px-3 min-w-[200px] space-y-1.5">
@@ -987,9 +987,9 @@ export function CaptureModal({
                                         )
                                       )
                                     }
-                                    className="w-full px-2 py-1 text-xs font-medium bg-white border border-[#E4E4E7] rounded"
+                                    className="w-full px-2 py-1 text-xs font-medium bg-[#111111] border border-white/[0.08] rounded"
                                   />
-                                  <div className="inline-flex items-center rounded border border-[#E4E4E7] bg-[#F9F9F9] p-0.5">
+                                  <div className="inline-flex items-center rounded border border-white/[0.08] bg-[#161616] p-0.5">
                                     {(
                                       [
                                         { key: 'deadline', label: 'Deadline' },
@@ -1008,8 +1008,8 @@ export function CaptureModal({
                                         }
                                         className={`px-2 py-0.5 text-[10px] font-medium rounded-[3px] transition-colors cursor-pointer ${
                                           (del.item_type || 'deadline') === opt.key
-                                            ? 'bg-[#111111] text-[#FFFFFF]'
-                                            : 'text-[#71717A] hover:text-[#111111]'
+                                            ? 'bg-[#0099FF] text-[#FFFFFF]'
+                                            : 'text-[#888888] hover:text-white'
                                         }`}
                                       >
                                         {opt.label}
@@ -1027,7 +1027,7 @@ export function CaptureModal({
                                         )
                                       )
                                     }
-                                    className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                                    className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                                   >
                                     {spaces.map((s) => (
                                       <option key={s.id} value={s.id}>
@@ -1052,10 +1052,10 @@ export function CaptureModal({
                                         )
                                       )
                                     }
-                                    className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded"
+                                    className="px-2 py-1 text-xs font-mono bg-[#111111] border border-white/[0.08] rounded"
                                   />
                                 </td>
-                                <td className="py-2 px-3 whitespace-nowrap font-mono text-[#5C5A54]">
+                                <td className="py-2 px-3 whitespace-nowrap font-mono text-[#A1A1AA]">
                                   {del.channel} · {del.required_format || '.pdf'}
                                 </td>
                               </tr>
@@ -1067,7 +1067,7 @@ export function CaptureModal({
                       deliverableDrafts.map((del) => (
                         <div
                           key={del.id}
-                          className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-3.5 space-y-2.5"
+                          className="bg-[#161616] border border-white/[0.08] rounded-md p-3.5 space-y-2.5"
                         >
                           <div className="flex items-start gap-2.5">
                             <input
@@ -1080,7 +1080,7 @@ export function CaptureModal({
                                   )
                                 )
                               }
-                              className="mt-1 accent-[#1E3A5F]"
+                              className="mt-1 accent-[#0099FF]"
                             />
                             <div className="flex-1 space-y-2">
                               <div className="flex flex-wrap items-center gap-2">
@@ -1094,9 +1094,9 @@ export function CaptureModal({
                                       )
                                     )
                                   }
-                                  className="flex-1 min-w-[180px] px-2.5 py-1.5 text-sm font-medium bg-white border border-[#E4E4E7] rounded"
+                                  className="flex-1 min-w-[180px] px-2.5 py-1.5 text-sm font-medium bg-[#111111] border border-white/[0.08] rounded"
                                 />
-                                <div className="inline-flex items-center rounded-md border border-[#E4E4E7] bg-[#F9F9F9] p-0.5 shrink-0">
+                                <div className="inline-flex items-center rounded-md border border-white/[0.08] bg-[#161616] p-0.5 shrink-0">
                                   {(
                                     [
                                       { key: 'deadline', label: 'Deadline' },
@@ -1115,8 +1115,8 @@ export function CaptureModal({
                                       }
                                       className={`px-2.5 py-1 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer ${
                                         (del.item_type || 'deadline') === opt.key
-                                          ? 'bg-[#111111] text-[#FFFFFF]'
-                                          : 'text-[#71717A] hover:text-[#111111]'
+                                          ? 'bg-[#0099FF] text-[#FFFFFF]'
+                                          : 'text-[#888888] hover:text-white'
                                       }`}
                                     >
                                       {opt.label}
@@ -1134,7 +1134,7 @@ export function CaptureModal({
                                       )
                                     )
                                   }
-                                  className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                                  className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                                 >
                                   {spaces.map((s) => (
                                     <option key={s.id} value={s.id}>
@@ -1157,7 +1157,7 @@ export function CaptureModal({
                                       )
                                     )
                                   }
-                                  className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded"
+                                  className="px-2 py-1 text-xs font-mono bg-[#111111] border border-white/[0.08] rounded"
                                 />
                                 <input
                                   type="text"
@@ -1170,7 +1170,7 @@ export function CaptureModal({
                                     )
                                   }
                                   placeholder="Kênh nộp"
-                                  className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                                  className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                                 />
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1187,7 +1187,7 @@ export function CaptureModal({
                                     )
                                   }
                                   placeholder="Định dạng (VD: .pdf)"
-                                  className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded"
+                                  className="px-2 py-1 text-xs font-mono bg-[#111111] border border-white/[0.08] rounded"
                                 />
                                 <input
                                   type="text"
@@ -1202,7 +1202,7 @@ export function CaptureModal({
                                     )
                                   }
                                   placeholder="Regex tên tệp (nếu có)"
-                                  className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded"
+                                  className="px-2 py-1 text-xs font-mono bg-[#111111] border border-white/[0.08] rounded"
                                 />
                               </div>
                             </div>
@@ -1216,14 +1216,14 @@ export function CaptureModal({
                 {/* Extracted Atomic Rules (with Stakeholder linking) */}
                 {ruleDrafts.length > 0 && (
                   <div className="space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A1A1A]">
-                      <ShieldAlert className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFFFFF]">
+                      <ShieldAlert className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                       Quy tắc kiểm duyệt nguyên tử ({ruleDrafts.length})
                     </div>
                     {ruleDrafts.map((rule) => (
                       <div
                         key={rule.id}
-                        className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-3.5 space-y-2"
+                        className="bg-[#161616] border border-white/[0.08] rounded-md p-3.5 space-y-2"
                       >
                         <div className="flex items-start gap-2.5">
                           <input
@@ -1236,7 +1236,7 @@ export function CaptureModal({
                                 )
                               )
                             }
-                            className="mt-1 accent-[#1E3A5F]"
+                            className="mt-1 accent-[#0099FF]"
                           />
                           <div className="flex-1 space-y-2">
                             <input
@@ -1249,7 +1249,7 @@ export function CaptureModal({
                                   )
                                 )
                               }
-                              className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#E2DFD7] rounded"
+                              className="w-full px-2.5 py-1.5 text-sm bg-[#111111] border border-white/[0.08] rounded"
                             />
                             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                               <select
@@ -1261,7 +1261,7 @@ export function CaptureModal({
                                     )
                                   )
                                 }
-                                className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                                className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                               >
                                 {spaces.map((s) => (
                                   <option key={s.id} value={s.id}>
@@ -1280,7 +1280,7 @@ export function CaptureModal({
                                     )
                                   )
                                 }
-                                className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                                className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                               >
                                 <option value="">Không gắn liên hệ</option>
                                 {workspaceStakeholders.map((st) => (
@@ -1300,7 +1300,7 @@ export function CaptureModal({
                                     )
                                   )
                                 }
-                                className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                                className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                               >
                                 <option value="forbidden">Cấm kỵ</option>
                                 <option value="warning">Cảnh báo</option>
@@ -1317,7 +1317,7 @@ export function CaptureModal({
                                     )
                                   )
                                 }
-                                className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded"
+                                className="px-2 py-1 text-xs font-mono bg-[#111111] border border-white/[0.08] rounded"
                               >
                                 <option value="auto">auto</option>
                                 <option value="manual">manual</option>
@@ -1333,14 +1333,14 @@ export function CaptureModal({
                 {ruleDrafts.length === 0 &&
                   deliverableDrafts.length === 0 &&
                   updateDrafts.length === 0 && (
-                    <p className="text-xs text-[#5C5A54]">
+                    <p className="text-xs text-[#A1A1AA]">
                       Không trích xuất được mục nào từ nội dung này. Hãy bổ sung thêm ngữ cảnh về mốc thời gian hoặc yêu cầu quy cách.
                     </p>
                   )}
 
                 {/* Commit Footer */}
-                <div className="pt-3 border-t border-[#E2DFD7] flex items-center justify-between gap-3">
-                  <span className="text-xs text-[#5C5A54] tabular-nums">
+                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-3">
+                  <span className="text-xs text-[#A1A1AA] tabular-nums">
                     Đã chọn {totalSelectedCount} mục để lưu vào cơ sở dữ liệu
                   </span>
                   <button
@@ -1364,7 +1364,7 @@ export function CaptureModal({
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
               <div className="relative flex-1">
                 <Search
-                  className="w-4 h-4 text-[#5C5A54] absolute left-3 top-1/2 -translate-y-1/2"
+                  className="w-4 h-4 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2"
                   strokeWidth={1.5}
                 />
                 <input
@@ -1373,24 +1373,24 @@ export function CaptureModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder='Tìm theo ý định (VD: "tài liệu thi cuối kì", "trích dẫn APA")...'
-                  className="w-full pl-9 pr-8 py-2.5 text-sm bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+                  className="w-full pl-9 pr-8 py-2.5 text-sm bg-[#161616] border border-white/[0.08] rounded-md focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
                 />
                 {searching && (
                   <Loader2
-                    className="w-3.5 h-3.5 text-[#5C5A54] animate-spin absolute right-3 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#A1A1AA] animate-spin absolute right-3 top-1/2 -translate-y-1/2"
                     strokeWidth={1.5}
                   />
                 )}
               </div>
 
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] cursor-pointer whitespace-nowrap select-none">
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF] cursor-pointer whitespace-nowrap select-none">
                 <input
                   type="checkbox"
                   checked={scopeAllWorkspaces}
                   onChange={(e) => setScopeAllWorkspaces(e.target.checked)}
-                  className="accent-[#1E3A5F]"
+                  className="accent-[#0099FF]"
                 />
-                <Globe className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                <Globe className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                 Tìm toàn hệ thống
               </label>
             </div>
@@ -1398,10 +1398,10 @@ export function CaptureModal({
             <div className="space-y-4">
               {matchingSpaces.length > 0 && (
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[#5C5A54] px-1">
+                  <div className="text-xs font-semibold text-[#A1A1AA] px-1">
                     Không gian ({scopeAllWorkspaces ? 'Toàn hệ thống' : isWork ? 'My Work' : 'Study'})
                   </div>
-                  <div className="divide-y divide-[#E2DFD7] border border-[#E2DFD7] rounded-md bg-white">
+                  <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-md bg-[#111111]">
                     {matchingSpaces.map((sp) => (
                       <button
                         key={sp.id}
@@ -1415,14 +1415,14 @@ export function CaptureModal({
                           });
                           onClose();
                         }}
-                        className="w-full text-left px-3.5 py-2.5 hover:bg-[#F7F6F2] flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 text-sm text-[#1A1A1A] min-w-0">
-                          <FolderOpen className="w-4 h-4 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
-                          <span className="font-mono text-xs text-[#5C5A54]">{sp.code}</span>
+                        <span className="flex items-center gap-2 text-sm text-[#FFFFFF] min-w-0">
+                          <FolderOpen className="w-4 h-4 text-[#A1A1AA] shrink-0" strokeWidth={1.5} />
+                          <span className="font-mono text-xs text-[#A1A1AA]">{sp.code}</span>
                           <span className="truncate">{sp.name}</span>
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" strokeWidth={1.5} />
                       </button>
                     ))}
                   </div>
@@ -1431,10 +1431,10 @@ export function CaptureModal({
 
               {hybridDocHits.length > 0 && (
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[#5C5A54] px-1">
+                  <div className="text-xs font-semibold text-[#A1A1AA] px-1">
                     Tài liệu &amp; Trích đoạn khớp nội dung ({hybridDocHits.length})
                   </div>
-                  <div className="divide-y divide-[#E2DFD7] border border-[#E2DFD7] rounded-md bg-white">
+                  <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-md bg-[#111111]">
                     {hybridDocHits.map((hit) => {
                       const doc = hit.document;
                       const sp = spaceMap.get(doc.space_id);
@@ -1454,11 +1454,11 @@ export function CaptureModal({
                             });
                             onClose();
                           }}
-                          className="w-full text-left px-3.5 py-3 hover:bg-[#F7F6F2] space-y-1.5 cursor-pointer"
+                          className="w-full text-left px-3.5 py-3 hover:bg-white/[0.06] space-y-1.5 cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 text-sm font-medium text-[#1A1A1A] min-w-0">
-                              <FileText className="w-4 h-4 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
+                            <span className="flex items-center gap-2 text-sm font-medium text-[#FFFFFF] min-w-0">
+                              <FileText className="w-4 h-4 text-[#A1A1AA] shrink-0" strokeWidth={1.5} />
                               <span className="truncate">
                                 {searchQuery.trim() ? (
                                   <HighlightText text={doc.title} query={searchQuery} />
@@ -1467,23 +1467,23 @@ export function CaptureModal({
                                 )}
                               </span>
                             </span>
-                            <span className="text-xs font-mono text-[#5C5A54] whitespace-nowrap shrink-0">
+                            <span className="text-xs font-mono text-[#A1A1AA] whitespace-nowrap shrink-0">
                               {hit.pageNumber !== null ? `Trang ${hit.pageNumber}` : doc.exam_or_phase_tag}
                             </span>
                           </div>
-                          <div className="pl-6 text-[11px] text-[#5C5A54] flex items-center gap-1.5">
+                          <div className="pl-6 text-[11px] text-[#A1A1AA] flex items-center gap-1.5">
                             {scopeAllWorkspaces && ws && (
                               <>
                                 <span>{ws.type === 'work' ? 'My Work' : 'Study'}</span>
                                 <span aria-hidden="true">·</span>
                               </>
                             )}
-                            <span className="font-mono text-[#1A1A1A]">{sp?.code || 'DOC'}</span>
+                            <span className="font-mono text-[#FFFFFF]">{sp?.code || 'DOC'}</span>
                             <span aria-hidden="true">·</span>
                             <span>{doc.exam_or_phase_tag}</span>
                           </div>
                           {searchQuery.trim() && hit.matchedSnippet && (
-                            <p className="ml-6 text-xs text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded px-2.5 py-1.5 leading-relaxed">
+                            <p className="ml-6 text-xs text-[#FFFFFF] bg-[#161616] border border-white/[0.08] rounded px-2.5 py-1.5 leading-relaxed">
                               <HighlightText text={hit.matchedSnippet} query={searchQuery} />
                             </p>
                           )}
@@ -1496,10 +1496,10 @@ export function CaptureModal({
 
               {hybridNoteHits.length > 0 && (
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[#5C5A54] px-1">
+                  <div className="text-xs font-semibold text-[#A1A1AA] px-1">
                     Ghi chép ({hybridNoteHits.length})
                   </div>
-                  <div className="divide-y divide-[#E2DFD7] border border-[#E2DFD7] rounded-md bg-white">
+                  <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-md bg-[#111111]">
                     {hybridNoteHits.map((nh) => {
                       const sp = spaceMap.get(nh.note.space_id);
                       return (
@@ -1515,22 +1515,22 @@ export function CaptureModal({
                             });
                             onClose();
                           }}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#F7F6F2] space-y-1 cursor-pointer"
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-white/[0.06] space-y-1 cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                            <span className="text-sm font-medium text-[#FFFFFF] truncate">
                               {searchQuery.trim() ? (
                                 <HighlightText text={nh.note.title} query={searchQuery} />
                               ) : (
                                 nh.note.title
                               )}
                             </span>
-                            <span className="font-mono text-xs text-[#5C5A54] shrink-0">
+                            <span className="font-mono text-xs text-[#A1A1AA] shrink-0">
                               {sp?.code || 'NOTE'}
                             </span>
                           </div>
                           {searchQuery.trim() && nh.matchedSnippet && (
-                            <p className="text-xs text-[#5C5A54] line-clamp-2">
+                            <p className="text-xs text-[#A1A1AA] line-clamp-2">
                               <HighlightText text={nh.matchedSnippet} query={searchQuery} />
                             </p>
                           )}

@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import {
   ArrowRight,
   Award,
+  BookMarked,
   BookOpen,
   Briefcase,
+  Calendar,
+  CalendarDays,
   Eye,
   EyeOff,
   FileBarChart2,
@@ -34,12 +37,18 @@ import type {
   CalendarSyncDiagnosticLog,
   CalendarSyncScope,
   CalendarSyncSettings,
+  CaseLibraryEntry,
   DatabaseState,
   Deliverable,
   DocumentChunk,
   DocumentItem,
+  DrlActivity,
   ManualChecklistEntry,
   NoteItem,
+  OmniAttachmentMeta,
+  OmniProposedItem,
+  OmniSavedTarget,
+  RuleSeverity,
   SopTemplate,
   Space,
   Stakeholder,
@@ -49,6 +58,7 @@ import type {
 } from './types/schema';
 import {
   bootstrapDatabaseFromSupabase,
+  buildIndexedChunksForDocument,
   clearSampleDataAll,
   factoryResetWorkingData,
   generateId,
@@ -84,6 +94,23 @@ import {
   syncUpdateStakeholder,
   syncUpdateStudyPack,
 } from './services/storage';
+import {
+  bootstrapCasesFromSupabase,
+  generateUuid,
+  loadCasesLocal,
+  saveCasesLocal,
+  syncDeleteCaseEntry,
+  syncSaveCaseEntry,
+} from './services/caseLibraryStorage';
+import {
+  createDefaultDrlSemester,
+  generateDrlUuid,
+  loadDrlLocal,
+  saveDrlLocal,
+  syncUpsertDrlActivity,
+  syncUpsertDrlSemester,
+} from './services/drlStorage';
+import { mapAttachmentKindToDocFileType } from './services/omniRouterService';
 import { runWeeklyReview } from './services/ai';
 import {
   captureProviderTokensFromSession,
@@ -111,6 +138,8 @@ import {
   resolveDeliverableQuadrant,
 } from './utils/format';
 import { TodayView } from './components/TodayView';
+import { OmniCommandHome } from './components/OmniCommandHome';
+import { CaseLibraryView } from './components/CaseLibraryView';
 import { DocumentRepository } from './components/DocumentRepository';
 import { SpaceWorkspace, type SpaceTabKey } from './components/SpaceWorkspace';
 import { CaptureModal, type CaptureModalLaunchRequest } from './components/CaptureModal';
@@ -152,6 +181,10 @@ export default function App() {
   const { isUnlocked: vaultIsUnlocked, lockVault } = useVault();
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   const [dataResetVersion, setDataResetVersion] = useState(0);
+
+  // Case Library (Thư viện Tình huống & Bài học kinh nghiệm)
+  const [cases, setCases] = useState<CaseLibraryEntry[]>(() => loadCasesLocal());
+  const [highlightedCaseId, setHighlightedCaseId] = useState<string | null>(null);
 
   // Two-Way Google / Apple Calendar Sync state
   const [calendarSyncModalOpen, setCalendarSyncModalOpen] = useState(false);
@@ -225,6 +258,22 @@ export default function App() {
     dbRef.current = db;
     saveDatabase(db);
   }, [db]);
+
+  useEffect(() => {
+    saveCasesLocal(cases);
+  }, [cases]);
+
+  useEffect(() => {
+    let active = true;
+    void bootstrapCasesFromSupabase().then((remoteCases) => {
+      if (active && remoteCases && remoteCases.length > 0) {
+        setCases(remoteCases);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     calendarSyncSettingsRef.current = calendarSyncSettings;
@@ -371,6 +420,9 @@ export default function App() {
   const handleFactoryReset = useCallback(async () => {
     const cleanState = await factoryResetWorkingData(db);
     setDb(cleanState);
+    setCases([]);
+    saveCasesLocal([]);
+    setHighlightedCaseId(null);
     setActiveSpaceId('');
     setActiveView('today');
     setSelectedCalendarDate(null);
@@ -381,7 +433,7 @@ export default function App() {
     setSidecarAuditDeliverableId(null);
     setPreviewDocId(null);
     setDataResetVersion((v) => v + 1);
-    showToast('Đã xóa trắng toàn bộ dữ liệu làm việc & ĐRL (Kho cá nhân Vault được giữ nguyên).');
+    showToast('Đã xóa trắng toàn bộ dữ liệu làm việc, Case & ĐRL (Kho cá nhân Vault được giữ nguyên).');
   }, [db, showToast]);
 
   // Global keyboard shortcuts: Ctrl+K / Cmd+K, Ctrl+\, Escape
@@ -911,6 +963,8 @@ export default function App() {
       setActiveView('today');
     } else if (activeView === 'sop' && !flags.toolSopTemplates) {
       setActiveView('today');
+    } else if (activeView === 'cases' && !flags.enable_case_library) {
+      setActiveView('today');
     } else if (activeView === 'drl' && !flags.enable_drl_tracker) {
       setActiveView('today');
     } else if (activeView === 'vault' && !flags.enable_personal_vault) {
@@ -920,6 +974,7 @@ export default function App() {
     activeView,
     flags.aiPreflightAuditor,
     flags.toolSopTemplates,
+    flags.enable_case_library,
     flags.enable_drl_tracker,
     flags.enable_personal_vault,
   ]);
@@ -1094,7 +1149,7 @@ export default function App() {
   }, []);
 
   const handleTriggerWeeklyReview = useCallback(async () => {
-    setActiveView('today');
+    setActiveView('schedule');
     setWeeklyReviewOpen(true);
     setSelectedCalendarDate(null);
     setSelectedDeliverableId(null);
@@ -1480,10 +1535,465 @@ export default function App() {
     showToast(`Đã cập nhật trạng thái đầu việc sang "${nextStage}".`);
   };
 
-  // Primary Navigation Icons (Top-Nav Desktop + Bottom Bar Mobile)
+  const workspaceCases = useMemo(
+    () =>
+      cases.filter((c) => !c.workspace_id || c.workspace_id === activeWorkspace.id),
+    [cases, activeWorkspace.id]
+  );
+
+  const handleSaveCase = useCallback(
+    (entry: CaseLibraryEntry) => {
+      const normalized: CaseLibraryEntry = {
+        ...entry,
+        owner_id: entry.owner_id || activeWorkspace.owner_id,
+        workspace_id: entry.workspace_id || activeWorkspace.id,
+      };
+      setCases((prev) => {
+        const exists = prev.some((c) => c.id === normalized.id);
+        return exists
+          ? prev.map((c) => (c.id === normalized.id ? normalized : c))
+          : [normalized, ...prev];
+      });
+      void syncSaveCaseEntry(normalized);
+      showToast(`Đã lưu tình huống "${normalized.title}" vào Thư viện Case.`);
+    },
+    [activeWorkspace.id, activeWorkspace.owner_id, showToast]
+  );
+
+  const handleDeleteCase = useCallback(
+    (caseId: string) => {
+      setCases((prev) => prev.filter((c) => c.id !== caseId));
+      void syncDeleteCaseEntry(caseId);
+      showToast('Đã xóa tình huống khỏi Thư viện Case.');
+    },
+    [showToast]
+  );
+
+  const handleConvertCaseToRule = useCallback(
+    (payload: { space_id: string; content: string; severity: RuleSeverity }) => {
+      const targetSp = dbRef.current.spaces.find((s) => s.id === payload.space_id);
+      const newRule: AtomicRule = {
+        id: generateId('rule'),
+        space_id: payload.space_id,
+        stakeholder_id: targetSp?.stakeholder_id ?? null,
+        content: payload.content,
+        activity_type: 'Case Library',
+        note_type: 'Bài học phòng ngừa',
+        severity: payload.severity,
+        check_mode: 'manual',
+        scope: 'space',
+        visibility: 'private',
+        created_at: new Date().toISOString(),
+      };
+      setDb((prev) => ({ ...prev, rules: [newRule, ...prev.rules] }));
+      void syncCreateRule(newRule);
+      showToast('Đã chuyển bài học thành Quy tắc bắt buộc trong không gian.');
+    },
+    [showToast]
+  );
+
+  const handleCommitOmniProposal = useCallback(
+    async (
+      items: OmniProposedItem[],
+      attachmentsByName: Map<string, OmniAttachmentMeta>
+    ): Promise<OmniSavedTarget[]> => {
+      const selected = items.filter((item) => item.selected);
+      if (selected.length === 0) return [];
+
+      const nowIso = new Date().toISOString();
+      const targets: OmniSavedTarget[] = [];
+      const createdSpacesByKey = new Map<string, Space>();
+      const newlyCreatedSpaces: Space[] = [];
+      const newlyCreatedDocs: DocumentItem[] = [];
+      const newlyCreatedChunks: DocumentChunk[] = [];
+      const newlyCreatedDeliverables: Deliverable[] = [];
+      const newlyCreatedNotes: NoteItem[] = [];
+      const newlyCreatedRules: AtomicRule[] = [];
+      const newlyCreatedCases: CaseLibraryEntry[] = [];
+      let drlModified = false;
+
+      const normalizeDueIso = (raw?: string): string => {
+        if (!raw || !raw.trim()) {
+          const d = new Date(Date.now() + 2 * 86_400_000);
+          return `${d.toISOString().slice(0, 10)}T23:59:00+07:00`;
+        }
+        const trimmed = raw.trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return `${trimmed}T23:59:00+07:00`;
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) return `${trimmed}:00+07:00`;
+        return trimmed;
+      };
+
+      const ensureTargetSpaceId = (item: OmniProposedItem): string => {
+        const snapshotSpaces = [...newlyCreatedSpaces, ...dbRef.current.spaces].filter(
+          (s) => s.workspace_id === activeWorkspace.id
+        );
+        if (
+          item.space_id &&
+          item.space_id !== '__new__' &&
+          snapshotSpaces.some((s) => s.id === item.space_id)
+        ) {
+          return item.space_id;
+        }
+        if (item.space_id === '__new__' || snapshotSpaces.length === 0) {
+          const spaceName =
+            item.new_space_name?.trim() ||
+            (isWork ? 'Dự án tổng hợp' : 'Học phần tổng hợp');
+          const key = spaceName.toLowerCase();
+          const reused = createdSpacesByKey.get(key);
+          if (reused) return reused.id;
+          const code =
+            item.new_space_code?.trim().toUpperCase() ||
+            (isWork
+              ? `PRJ-${snapshotSpaces.length + 1}`
+              : `MH${100 + snapshotSpaces.length + 1}`);
+          const created: Space = {
+            id: generateId('sp'),
+            workspace_id: activeWorkspace.id,
+            code,
+            name: spaceName,
+            stakeholder_id: null,
+            pinned_links_json: [],
+            calendar_keyword: code,
+            semester_or_client: isWork ? 'Dự án · Omni-Command' : 'HK1 2026–2027',
+            is_sensitive: isWork,
+          };
+          createdSpacesByKey.set(key, created);
+          newlyCreatedSpaces.push(created);
+          void syncCreateSpace(created);
+          return created.id;
+        }
+        return snapshotSpaces[0].id;
+      };
+
+      for (const item of selected) {
+        if (item.destination === 'drl_activity') {
+          const drlState = loadDrlLocal();
+          let semesters = drlState.semesters;
+          if (semesters.length === 0) {
+            const defSem = createDefaultDrlSemester(activeWorkspace.owner_id);
+            semesters = [defSem];
+            void syncUpsertDrlSemester(defSem);
+          }
+          const activeSem = semesters[0];
+          const rawPoints = Number.isFinite(Number(item.drl_points))
+            ? Number(item.drl_points)
+            : 2;
+          const act: DrlActivity = {
+            id: generateDrlUuid(),
+            semester_id: activeSem.id,
+            owner_id: activeWorkspace.owner_id,
+            title: item.title.trim() || 'Hoạt động rèn luyện mới',
+            activity_date: (item.due_at || nowIso).slice(0, 10),
+            category_code: item.drl_category_code || '3.1',
+            is_media_share: false,
+            is_violation: rawPoints < 0,
+            raw_points: rawPoints,
+            organizer: item.drl_organizer?.trim() || 'Trường / Khoa / CLB',
+            proof_url: '',
+            ai_reasoning: item.summary_or_body || 'Nạp từ Trang chủ Omni-Command.',
+            created_at: nowIso,
+          };
+          saveDrlLocal({
+            semesters,
+            activities: [act, ...drlState.activities],
+          });
+          void syncUpsertDrlActivity(act);
+          drlModified = true;
+          targets.push({
+            label: `ĐRL · ${act.title}`,
+            destination: 'drl_activity',
+            entity_id: act.id,
+            space_id: null,
+          });
+          continue;
+        }
+
+        if (item.destination === 'case_library') {
+          const spaceId =
+            item.space_id && item.space_id !== '__new__' ? item.space_id : null;
+          const entry: CaseLibraryEntry = {
+            id: generateUuid(),
+            owner_id: activeWorkspace.owner_id,
+            workspace_id: activeWorkspace.id,
+            space_id: spaceId,
+            title: item.title.trim() || 'Bài học kinh nghiệm mới',
+            category: item.case_category || (isWork ? 'client_project' : 'academic'),
+            severity: item.case_severity || 'warning',
+            situation: item.case_situation?.trim() || item.summary_or_body || '',
+            root_cause: item.case_root_cause?.trim() || '',
+            action_taken: '',
+            lesson_learned: item.case_lesson?.trim() || item.summary_or_body || '',
+            prevention_rule: item.case_prevention?.trim() || '',
+            tags: item.case_tags && item.case_tags.length > 0 ? item.case_tags : [],
+            source_ref: item.source_file_name || 'Omni-Command Home',
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          newlyCreatedCases.push(entry);
+          void syncSaveCaseEntry(entry);
+          targets.push({
+            label: `Case · ${entry.title}`,
+            destination: 'case_library',
+            entity_id: entry.id,
+            space_id: spaceId,
+          });
+          continue;
+        }
+
+        const targetSpaceId = ensureTargetSpaceId(item);
+
+        if (item.destination === 'document') {
+          const att = item.source_file_name
+            ? attachmentsByName.get(item.source_file_name)
+            : undefined;
+          const contentText =
+            att?.extractedText?.trim() || item.summary_or_body?.trim() || item.title;
+          const fileType =
+            item.source_file_type ||
+            (att ? mapAttachmentKindToDocFileType(att.kind) : 'txt');
+          const docId = generateId('doc');
+          const doc: DocumentItem = {
+            id: docId,
+            workspace_id: activeWorkspace.id,
+            space_id: targetSpaceId,
+            uploader_id: activeWorkspace.owner_id,
+            title: item.title.trim() || att?.name || 'Tài liệu mới',
+            file_url: '',
+            file_type: fileType,
+            tags_array: [isWork ? 'work' : 'study', 'omni-command'],
+            exam_or_phase_tag: isWork ? 'Tài liệu dự án' : 'Tài liệu môn học',
+            content_text: contentText,
+            summary_text: item.summary_or_body?.trim() || contentText.slice(0, 260),
+            is_sensitive: isWork,
+            created_at: nowIso,
+          };
+          const chunks = await buildIndexedChunksForDocument(docId, contentText);
+          newlyCreatedDocs.push(doc);
+          newlyCreatedChunks.push(...chunks);
+          void syncCreateDocument(doc, chunks);
+          targets.push({
+            label: `Tài liệu · ${doc.title}`,
+            destination: 'document',
+            entity_id: doc.id,
+            space_id: targetSpaceId,
+          });
+        } else if (item.destination === 'deadline' || item.destination === 'event') {
+          const dueIso = normalizeDueIso(item.due_at);
+          const del: Deliverable = {
+            id: generateId('del'),
+            space_id: targetSpaceId,
+            title: item.title.trim() || 'Đầu việc mới',
+            item_type: item.destination === 'event' ? 'event' : 'deadline',
+            start_at: item.start_at ? normalizeDueIso(item.start_at) : null,
+            due_at: dueIso,
+            channel: item.channel?.trim() || (isWork ? 'Email / Slack' : 'LMS'),
+            submission_url: '',
+            required_format: item.destination === 'event' ? 'Tham dự trực tiếp' : '.pdf',
+            naming_pattern: '',
+            pipeline_stage: isWork ? 'Dự thảo (Draft)' : 'Chưa bắt đầu',
+            direction: 'mine',
+            eisenhower_quadrant:
+              item.eisenhower_quadrant ||
+              (item.destination === 'event' ? 'important' : 'urgent_important'),
+            color_tag:
+              item.color_tag || (item.destination === 'event' ? 'forest' : 'amber'),
+            proof_url: '',
+            proof_note: item.summary_or_body?.trim() || '',
+            is_sensitive: isWork,
+            created_at: nowIso,
+          };
+          newlyCreatedDeliverables.push(del);
+          void syncCreateDeliverable(del);
+          scheduleDeliverableCalendarPush(del);
+          targets.push({
+            label: `${item.destination === 'event' ? 'Sự kiện' : 'Deadline'} · ${del.title}`,
+            destination: item.destination,
+            entity_id: del.id,
+            space_id: targetSpaceId,
+          });
+        } else if (item.destination === 'masterplan_batch') {
+          const drafts =
+            item.batch_items && item.batch_items.length > 0
+              ? item.batch_items
+              : [{ title: item.title || 'Mốc kế hoạch 1', due_at: normalizeDueIso(item.due_at) }];
+          const createdBatch: Deliverable[] = drafts.map((draft, idx) => ({
+            id: generateId('del'),
+            space_id: targetSpaceId,
+            title: draft.title.trim() || `Mốc ${idx + 1}`,
+            item_type: draft.item_type || 'deadline',
+            start_at: null,
+            due_at: normalizeDueIso(draft.due_at),
+            channel: item.channel?.trim() || (isWork ? 'Email / Slack' : 'LMS'),
+            submission_url: '',
+            required_format: '.pdf',
+            naming_pattern: '',
+            pipeline_stage: isWork ? 'Dự thảo (Draft)' : 'Chưa bắt đầu',
+            direction: 'mine',
+            eisenhower_quadrant: 'important',
+            color_tag: draft.color_tag || 'slate',
+            proof_url: '',
+            proof_note: draft.phase ? `Giai đoạn: ${draft.phase}` : '',
+            is_sensitive: isWork,
+            created_at: nowIso,
+          }));
+          newlyCreatedDeliverables.push(...createdBatch);
+          void syncCreateDeliverablesBatch(createdBatch);
+          createdBatch.forEach((d) => scheduleDeliverableCalendarPush(d));
+          targets.push({
+            label: `Masterplan (${createdBatch.length} mốc) · ${item.title}`,
+            destination: 'masterplan_batch',
+            entity_id: createdBatch[0]?.id || targetSpaceId,
+            space_id: targetSpaceId,
+          });
+        } else if (item.destination === 'note') {
+          const note: NoteItem = {
+            id: generateId('note'),
+            space_id: targetSpaceId,
+            title: item.title.trim() || 'Ghi chú mới',
+            content_json: {
+              body: item.summary_or_body?.trim() || '',
+            },
+            note_kind: isWork ? 'meeting' : 'lecture',
+            attached_document_id: null,
+            updated_at: nowIso,
+            created_at: nowIso,
+          };
+          newlyCreatedNotes.push(note);
+          void syncCreateNote(note);
+          targets.push({
+            label: `Ghi chú · ${note.title}`,
+            destination: 'note',
+            entity_id: note.id,
+            space_id: targetSpaceId,
+          });
+        } else if (item.destination === 'rule') {
+          const targetSp = [...newlyCreatedSpaces, ...dbRef.current.spaces].find(
+            (s) => s.id === targetSpaceId
+          );
+          const rule: AtomicRule = {
+            id: generateId('rule'),
+            space_id: targetSpaceId,
+            stakeholder_id: targetSp?.stakeholder_id ?? null,
+            content: item.summary_or_body?.trim() || item.title.trim(),
+            activity_type: 'Omni-Command',
+            note_type: item.source_file_name || 'Quy tắc bắt buộc',
+            severity: item.rule_severity || 'forbidden',
+            check_mode: 'manual',
+            scope: 'space',
+            visibility: 'private',
+            created_at: nowIso,
+          };
+          newlyCreatedRules.push(rule);
+          void syncCreateRule(rule);
+          targets.push({
+            label: `Quy tắc · ${item.title}`,
+            destination: 'rule',
+            entity_id: rule.id,
+            space_id: targetSpaceId,
+          });
+        }
+      }
+
+      if (
+        newlyCreatedSpaces.length > 0 ||
+        newlyCreatedDocs.length > 0 ||
+        newlyCreatedDeliverables.length > 0 ||
+        newlyCreatedNotes.length > 0 ||
+        newlyCreatedRules.length > 0
+      ) {
+        setDb((prev) => ({
+          ...prev,
+          spaces: [...newlyCreatedSpaces, ...prev.spaces],
+          documents: [...newlyCreatedDocs, ...prev.documents],
+          document_chunks: [...newlyCreatedChunks, ...prev.document_chunks],
+          deliverables: [...newlyCreatedDeliverables, ...prev.deliverables],
+          notes: [...newlyCreatedNotes, ...prev.notes],
+          rules: [...newlyCreatedRules, ...prev.rules],
+        }));
+      }
+
+      if (newlyCreatedCases.length > 0) {
+        setCases((prev) => [...newlyCreatedCases, ...prev]);
+      }
+
+      if (drlModified) {
+        setDataResetVersion((v) => v + 1);
+      }
+
+      showToast(`Đã lưu thành công ${targets.length} mục từ Trợ lý Omni-Command.`);
+      return targets;
+    },
+    [activeWorkspace.id, activeWorkspace.owner_id, isWork, scheduleDeliverableCalendarPush, showToast]
+  );
+
+  const handleNavigateFromOmni = useCallback(
+    (target: {
+      entity_type: 'document' | 'note' | 'deliverable' | 'rule' | 'drl' | 'case_library' | 'space';
+      entity_id: string;
+      space_id?: string | null;
+    }) => {
+      if (target.entity_type === 'drl') {
+        setActiveView('drl');
+        return;
+      }
+      if (target.entity_type === 'case_library') {
+        setHighlightedCaseId(target.entity_id);
+        setActiveView('cases');
+        return;
+      }
+      if (target.entity_type === 'deliverable') {
+        setActiveView('schedule');
+        setSelectedDeliverableId(target.entity_id);
+        setWeeklyReviewOpen(false);
+        setDrawerOpen(true);
+        return;
+      }
+      if (target.entity_type === 'space') {
+        handleSelectSpace(target.entity_id, 'notes');
+        return;
+      }
+      if (target.entity_type === 'document') {
+        if (target.space_id) {
+          handleSelectSpace(target.space_id, 'documents');
+        } else {
+          setActiveView('repository');
+        }
+        handleSelectPreviewDoc(target.entity_id, null, '');
+        return;
+      }
+      if (target.entity_type === 'note') {
+        if (target.space_id) {
+          handleSelectSpace(target.space_id, 'notes');
+        } else {
+          setActiveView('spaces');
+        }
+        return;
+      }
+      if (target.entity_type === 'rule') {
+        if (target.space_id) {
+          handleSelectSpace(target.space_id, 'rules');
+        } else {
+          setActiveView('spaces');
+        }
+      }
+    },
+    [handleSelectPreviewDoc]
+  );
+
+  // Primary Navigation Links (Framer Minimal Top Bar + Mobile Bottom Bar)
   type NavItemEntry = {
-    key: 'today' | 'spaces' | 'repository' | 'auditor' | 'sop' | 'drl' | 'vault';
+    key:
+      | 'today'
+      | 'schedule'
+      | 'spaces'
+      | 'repository'
+      | 'auditor'
+      | 'sop'
+      | 'cases'
+      | 'drl'
+      | 'vault';
     label: string;
+    shortLabel: string;
     icon: typeof Home;
     isActive: boolean;
     onClick: () => void;
@@ -1492,14 +2002,24 @@ export default function App() {
   const allNavItems: NavItemEntry[] = [
     {
       key: 'today',
-      label: 'Hôm nay',
+      label: 'Trang chủ Omni-Command',
+      shortLabel: 'Trang chủ',
       icon: Home,
-      isActive: activeView === 'today' || activeView === 'contacts',
+      isActive: activeView === 'today',
       onClick: () => setActiveView('today'),
+    },
+    {
+      key: 'schedule',
+      label: 'Lịch & Việc (Eisenhower)',
+      shortLabel: 'Lịch & Việc',
+      icon: CalendarDays,
+      isActive: activeView === 'schedule' || activeView === 'contacts',
+      onClick: () => setActiveView('schedule'),
     },
     {
       key: 'spaces',
       label: isWork ? 'Dự án & Khách hàng' : 'Môn học & Dự án',
+      shortLabel: 'Không gian',
       icon: FolderKanban,
       isActive: activeView === 'spaces' || activeView === 'space',
       onClick: () => setActiveView('spaces'),
@@ -1507,6 +2027,7 @@ export default function App() {
     {
       key: 'repository',
       label: 'Kho tài liệu',
+      shortLabel: 'Tài liệu',
       icon: BookOpen,
       isActive: activeView === 'repository',
       onClick: () => setActiveView('repository'),
@@ -1514,6 +2035,7 @@ export default function App() {
     {
       key: 'auditor',
       label: 'AI Kiểm duyệt',
+      shortLabel: 'Kiểm duyệt',
       icon: ShieldCheck,
       isActive: activeView === 'auditor',
       onClick: () => handleOpenAuditor(workspaceDeliverables[0]?.id),
@@ -1521,13 +2043,23 @@ export default function App() {
     {
       key: 'sop',
       label: 'Mẫu quy trình (SOP)',
+      shortLabel: 'SOP',
       icon: Layers,
       isActive: activeView === 'sop',
       onClick: () => setActiveView('sop'),
     },
     {
+      key: 'cases',
+      label: 'Thư viện Tình huống (Case)',
+      shortLabel: 'Case',
+      icon: BookMarked,
+      isActive: activeView === 'cases',
+      onClick: () => setActiveView('cases'),
+    },
+    {
       key: 'drl',
       label: 'Điểm rèn luyện (ĐRL)',
+      shortLabel: 'ĐRL',
       icon: Award,
       isActive: activeView === 'drl',
       onClick: () => setActiveView('drl'),
@@ -1535,6 +2067,7 @@ export default function App() {
     {
       key: 'vault',
       label: 'Kho cá nhân (Vault)',
+      shortLabel: 'Vault',
       icon: KeyRound,
       isActive: activeView === 'vault',
       onClick: () => setActiveView('vault'),
@@ -1544,6 +2077,7 @@ export default function App() {
   const navItems = allNavItems.filter((item) => {
     if (item.key === 'auditor') return flags.aiPreflightAuditor;
     if (item.key === 'sop') return flags.toolSopTemplates;
+    if (item.key === 'cases') return flags.enable_case_library;
     if (item.key === 'drl') return flags.enable_drl_tracker;
     if (item.key === 'vault') return flags.enable_personal_vault;
     return true;
@@ -1552,51 +2086,51 @@ export default function App() {
   const shouldShowAiLaunchpad =
     !focusMode &&
     flags.show_ai_launchpad &&
-    (aiLaunchpadAlwaysVisible || activeView === 'today' || activeView === 'contacts');
+    (aiLaunchpadAlwaysVisible || activeView === 'schedule' || activeView === 'contacts');
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9F9F9] text-[#111111]">
-      {/* Ultra-Minimalist Floating Top-Nav (Hidden in Focus Mode except subtle restore button) */}
+    <div className="min-h-screen flex flex-col bg-[#000000] text-[#FFFFFF]">
+      {/* Framer Minimal Top Bar (h-14 sticky dark glass) */}
       {!focusMode ? (
-        <header className="sticky top-0 z-30 bg-[#F9F9F9]/95 backdrop-blur-sm border-b border-[#E4E4E7]">
-          <div className="h-16 max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
-            {/* Left: Geometric Mark + Academic OS + Study/Work quick pill */}
+        <header className="sticky top-0 z-50 h-14 bg-black/80 backdrop-blur-xl border-b border-white/[0.06]">
+          <div className="h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+            {/* Left: Crisp white mark + Academic OS + Study/Work segmented pill */}
             <div className="flex items-center gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveView('today')}
-                className="inline-flex items-center gap-2 text-[#111111] hover:opacity-80 transition-opacity cursor-pointer"
+                className="inline-flex items-center gap-2 text-white hover:opacity-85 transition-opacity cursor-pointer"
               >
                 <svg
-                  width="20"
-                  height="20"
+                  width="18"
+                  height="18"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.75"
+                  strokeWidth="2"
                   strokeLinecap="square"
                   strokeLinejoin="miter"
                   aria-hidden="true"
                 >
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
                   <line x1="9" y1="3" x2="9" y2="21" />
                   <line x1="13" y1="9" x2="17" y2="9" />
                   <line x1="13" y1="14" x2="17" y2="14" />
                 </svg>
-                <span className="text-sm font-bold tracking-tight whitespace-nowrap">
+                <span className="text-[14px] font-semibold tracking-[-0.03em] whitespace-nowrap">
                   Academic OS
                 </span>
               </button>
 
-              {/* Compact Study / Work Quick Pill */}
-              <div className="inline-flex items-center p-0.5 bg-white border border-[#E4E4E7] rounded-full">
+              {/* Compact Study / Work Segmented Pill */}
+              <div className="inline-flex items-center p-0.5 bg-[#161616] border border-white/[0.08] rounded-full">
                 <button
                   type="button"
                   onClick={() => handleSwitchWorkspace('study')}
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                     !isWork
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#71717A] hover:text-[#111111]'
+                      ? 'bg-[#262626] text-white'
+                      : 'text-[#888888] hover:text-white'
                   }`}
                 >
                   Study
@@ -1606,92 +2140,99 @@ export default function App() {
                   onClick={() => handleSwitchWorkspace('work')}
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                     isWork
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#71717A] hover:text-[#111111]'
+                      ? 'bg-[#262626] text-white'
+                      : 'text-[#888888] hover:text-white'
                   }`}
                 >
-                  {isWork && <Lock className="w-2.5 h-2.5" strokeWidth={2} />}
+                  {isWork && <Lock className="w-2.5 h-2.5 text-[#0099FF]" strokeWidth={2} />}
                   Work
                 </button>
               </div>
             </div>
 
-            {/* Center: 5 Minimal Thin-Black Icons with Active Dot */}
+            {/* Center: Framer Clean Text Nav Links */}
             <nav
               aria-label="Điều hướng chính"
-              className="hidden md:flex items-center gap-7"
+              className="hidden lg:flex items-center gap-5 xl:gap-6 overflow-x-auto no-scrollbar"
             >
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={item.onClick}
-                    title={item.label}
-                    aria-label={item.label}
-                    className={`relative p-2 transition-colors cursor-pointer group ${
-                      item.isActive
-                        ? 'text-[#111111]'
-                        : 'text-[#71717A] hover:text-[#111111]'
-                    }`}
-                  >
-                    <Icon className="w-5 h-5" strokeWidth={item.isActive ? 1.85 : 1.5} />
-                    {item.isActive && (
-                      <span
-                        className="absolute left-1/2 -translate-x-1/2 -bottom-0.5 w-1 h-1 bg-[#111111] rounded-full"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-1/2 -translate-x-1/2 top-full mt-2 px-2 py-1 text-[10px] font-medium text-white bg-[#111111] rounded whitespace-nowrap z-40">
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
+              {navItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  title={item.label}
+                  className={`relative py-1.5 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    item.isActive
+                      ? 'text-white'
+                      : 'text-[#999999] hover:text-white'
+                  }`}
+                >
+                  {item.shortLabel}
+                  {item.isActive && (
+                    <span
+                      className="absolute left-1/2 -translate-x-1/2 -bottom-0.5 w-1 h-1 bg-[#0099FF] rounded-full"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              ))}
             </nav>
 
-            {/* Right: Crisp Black-Bordered Search Trigger (hidden on Today view to avoid duplication with Hero Omni-Bar) + Account Menu */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            {/* Right: Compact Sync Pill + Quick Search (non-Home) + Circular Account Button */}
+            <div className="flex items-center gap-2 shrink-0">
+              {flags.enable_calendar_sync && (
+                <button
+                  type="button"
+                  onClick={() => setCalendarSyncModalOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.10] text-[12px] font-medium text-[#E4E4E7] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      calendarSyncConnected ? 'bg-emerald-400' : 'bg-[#71717A]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <Calendar className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.6} />
+                  <span>{calendarSyncBusy ? 'Đang đồng bộ...' : 'Đồng bộ Lịch'}</span>
+                </button>
+              )}
+
               {flags.aiCaptureModal && activeView !== 'today' && (
                 <button
                   type="button"
                   onClick={() => setCaptureOpen(true)}
-                  className="border-[1.5px] border-[#111111] rounded-lg px-3 py-1.5 bg-transparent hover:bg-white transition-colors flex items-center justify-between gap-2 w-36 sm:w-56 md:w-64 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                  title="Tìm kiếm & Bóc tách AI (Ctrl+K)"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#161616] hover:bg-[#1E1E1E] border border-white/[0.10] text-[12px] text-[#A1A1AA] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span className="inline-flex items-center gap-2 min-w-0">
-                    <Search className="w-3.5 h-3.5 text-[#111111] shrink-0" strokeWidth={1.75} />
-                    <span className="truncate">Tìm kiếm hoặc dán...</span>
-                  </span>
-                  <kbd className="hidden sm:inline-block font-mono text-[10px] text-[#111111] shrink-0">
-                    ⌘K
-                  </kbd>
+                  <Search className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.75} />
+                  <span className="hidden xl:inline">Tìm nhanh</span>
+                  <kbd className="font-mono text-[10px] text-[#71717A]">⌘K</kbd>
                 </button>
               )}
 
-              {/* Account Popover Trigger */}
+              {/* Account Popover Trigger (Framer Minimal Circular Avatar Button) */}
               <div className="relative" ref={accountMenuRef}>
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((v) => !v)}
-                  aria-label="Tài khoản và tùy chọn"
-                  className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                  aria-label="Tài khoản và cài đặt"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
                     accountMenuOpen
-                      ? 'bg-[#111111] text-white border-[#111111]'
-                      : 'text-[#111111] border-transparent hover:border-[#E4E4E7] hover:bg-white'
+                      ? 'bg-white text-black border-white'
+                      : 'bg-[#161616] text-white border-white/[0.12] hover:border-white/[0.28]'
                   }`}
                 >
-                  <User className="w-5 h-5" strokeWidth={1.75} />
+                  <User className="w-4 h-4" strokeWidth={1.8} />
                 </button>
 
                 {accountMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-[#111111] rounded-xl p-2 z-50 space-y-1 text-xs">
+                  <div className="absolute right-0 top-full mt-2 w-64 bg-[#111111] border border-white/[0.12] rounded-2xl p-2 z-50 space-y-1 text-xs shadow-2xl shadow-black/70">
                     {/* Auth Section */}
-                    <div className="px-2.5 py-2 border-b border-[#E4E4E7] space-y-1">
-                      <div className="font-semibold text-[#111111] truncate">
+                    <div className="px-2.5 py-2 border-b border-white/[0.08] space-y-1">
+                      <div className="font-semibold text-white truncate">
                         {authUserName || 'Không gian cá nhân'}
                       </div>
-                      <div className="text-[11px] font-mono text-[#71717A] truncate">
+                      <div className="text-[11px] font-mono text-[#888888] truncate">
                         {authUserEmail ||
                           (isSupabaseEnabled()
                             ? 'Chưa đăng nhập Google'
@@ -1701,9 +2242,9 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleGoogleSignIn}
-                          className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-[#111111] text-white rounded-md hover:bg-[#27272A] cursor-pointer"
+                          className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white text-black rounded-full hover:bg-neutral-200 transition-colors cursor-pointer"
                         >
-                          <LogIn className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <LogIn className="w-3.5 h-3.5" strokeWidth={1.75} />
                           Đăng nhập Google
                         </button>
                       )}
@@ -1713,13 +2254,13 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleSwitchWorkspace(isWork ? 'study' : 'work')}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         {isWork ? (
-                          <GraduationCap className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <GraduationCap className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                         ) : (
-                          <Briefcase className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <Briefcase className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                         )}
                         Chuyển sang {isWork ? 'Study Mode' : 'My Work Mode'}
                       </span>
@@ -1730,10 +2271,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleTriggerWeeklyReview}
-                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <FileBarChart2 className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                           Tổng kết tuần (AI)
                         </span>
                       </button>
@@ -1746,10 +2287,10 @@ export default function App() {
                         setSettingsDrawerOpen(true);
                         setAccountMenuOpen(false);
                       }}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#0099FF]" strokeWidth={1.5} />
                         Cài đặt &amp; Feature Flags
                       </span>
                     </button>
@@ -1761,13 +2302,13 @@ export default function App() {
                         setFocusMode((v) => !v);
                         setAccountMenuOpen(false);
                       }}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <Maximize2 className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                         Focus Mode
                       </span>
-                      <span className="font-mono text-[10px] text-[#71717A]">
+                      <span className="font-mono text-[10px] text-[#0099FF]">
                         {focusMode ? 'BẬT' : 'TẮT'}
                       </span>
                     </button>
@@ -1779,17 +2320,17 @@ export default function App() {
                         setPrivacyMode((v) => !v);
                         setAccountMenuOpen(false);
                       }}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         {privacyMode ? (
-                          <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <EyeOff className="w-3.5 h-3.5 text-[#0099FF]" strokeWidth={1.5} />
                         ) : (
-                          <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <Eye className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                         )}
                         Chống nhìn trộm
                       </span>
-                      <span className="font-mono text-[10px] text-[#71717A]">
+                      <span className="font-mono text-[10px] text-[#888888]">
                         {privacyMode ? 'BẬT' : 'TẮT'}
                       </span>
                     </button>
@@ -1801,11 +2342,11 @@ export default function App() {
                         setDrawerOpen(true);
                         setAccountMenuOpen(false);
                       }}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        Mở ngăn phụ ngữ cảnh
+                        <PanelRightOpen className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
+                        Mở ngăn Inspector
                       </span>
                     </button>
 
@@ -1817,19 +2358,19 @@ export default function App() {
                           setActiveView('contacts');
                           setAccountMenuOpen(false);
                         }}
-                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#E4E4E7] hover:text-white cursor-pointer transition-colors"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <Users className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <Users className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                           Danh bạ &amp; Quy ước
                         </span>
-                        <span className="font-mono text-[10px] text-[#71717A]">
+                        <span className="font-mono text-[10px] text-[#888888]">
                           {workspaceStakeholders.length}
                         </span>
                       </button>
                     )}
 
-                    <div className="pt-1 mt-1 border-t border-[#E4E4E7] space-y-0.5">
+                    <div className="pt-1 mt-1 border-t border-white/[0.08] space-y-0.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -1852,7 +2393,7 @@ export default function App() {
                           setAccountMenuOpen(false);
                           showToast('Đã khôi phục toàn bộ dữ liệu mẫu ban đầu.');
                         }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-white/[0.06] text-[#888888] hover:text-white cursor-pointer transition-colors"
                       >
                         <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Khôi phục dữ liệu mẫu
@@ -1862,7 +2403,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleSignOut}
-                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md hover:bg-[#FEF2F2] text-[#B91C1C] cursor-pointer"
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-red-500/10 text-red-400 cursor-pointer transition-colors"
                         >
                           <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
                           Đăng xuất
@@ -1876,11 +2417,11 @@ export default function App() {
           </div>
         </header>
       ) : (
-        <div className="fixed top-4 right-5 z-40">
+        <div className="fixed top-4 right-5 z-50">
           <button
             type="button"
             onClick={() => setFocusMode(false)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#111111] text-[#111111] rounded-full hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[#161616] border border-white/[0.16] text-white rounded-full hover:bg-white hover:text-black transition-colors cursor-pointer"
           >
             <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
             Thoát Focus Mode
@@ -1890,15 +2431,15 @@ export default function App() {
 
       {/* Quiet Privacy Mode Banner (only when active) */}
       {privacyMode && (
-        <div className="bg-[#111111] text-white text-xs py-2 px-6">
+        <div className="bg-[#0099FF]/15 border-b border-[#0099FF]/30 text-[#E0F2FE] text-xs py-2 px-6">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
             <span>
-              Chế độ Chống nhìn trộm đang bật — dữ liệu nhạy cảm (Work Mode) đã được làm mờ.
+              Chế độ Chống nhìn trộm đang bật — dữ liệu nhạy cảm (Work Mode) đã được làm mờ &amp; Vault đã khóa.
             </span>
             <button
               type="button"
               onClick={() => setPrivacyMode(false)}
-              className="underline whitespace-nowrap cursor-pointer"
+              className="underline text-white whitespace-nowrap cursor-pointer"
             >
               Tắt
             </button>
@@ -1930,8 +2471,29 @@ export default function App() {
       )}
 
       {/* Spacious Centered Main Content Canvas */}
-      <main className="flex-1 w-full pb-20 md:pb-12">
-        {(activeView === 'today' || activeView === 'contacts') && (
+      <main className="flex-1 w-full pb-20 lg:pb-12">
+        {activeView === 'today' && (
+          <OmniCommandHome
+            workspaceId={activeWorkspace.id}
+            workspaceType={activeWorkspace.type}
+            privacyPiiMasking={flags.privacyPiiMasking}
+            calendarSyncConnected={calendarSyncConnected}
+            spaces={workspaceSpaces}
+            deliverables={workspaceDeliverables}
+            documents={workspaceDocuments}
+            notes={workspaceNotes}
+            rules={workspaceRules}
+            cases={workspaceCases}
+            onCommitProposedItems={handleCommitOmniProposal}
+            onNavigateTarget={handleNavigateFromOmni}
+            onOpenScheduleTab={() => setActiveView('schedule')}
+            onOpenSpacesTab={() => setActiveView('spaces')}
+            onOpenDrlTab={() => setActiveView('drl')}
+            onOpenCasesTab={() => setActiveView('cases')}
+          />
+        )}
+
+        {(activeView === 'schedule' || activeView === 'contacts') && (
           <TodayView
             workspace={activeWorkspace}
             spaces={workspaceSpaces}
@@ -1971,35 +2533,32 @@ export default function App() {
           />
         )}
 
-        {/* Ultra-Minimalist Spaces Directory Grid */}
+        {/* Framer Dark Studio Spaces Directory Grid */}
         {activeView === 'spaces' && (
-          <div className="max-w-5xl mx-auto px-6 py-10 space-y-10">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
-              <div className="space-y-2.5">
-                <h1 className="text-4xl md:text-5xl leading-[1.1] tracking-tight text-[#111111]">
-                  <span className="font-bold">
-                    {isWork ? 'Dự án' : 'Môn học'}
-                  </span>{' '}
-                  <span className="font-light">
-                    {isWork ? '& Khách hàng' : '& Không gian học'}
-                  </span>
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111111] border border-white/[0.08] text-[11px] font-mono text-[#A1A1AA]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0099FF]" />
+                  <span>{isWork ? 'WORK SPACES' : 'ACADEMIC SPACES'}</span>
+                </div>
+                <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.04em] text-white">
+                  {isWork ? 'Dự án & Khách hàng' : 'Môn học & Không gian học'}
                 </h1>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E4E4E7] text-xs text-[#111111]">
-                    <span className="font-mono text-[#71717A]">*</span>
-                    <span className="font-mono font-semibold tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#111111] border border-white/[0.08] text-xs text-[#E4E4E7]">
+                    <span className="font-mono font-semibold tabular-nums text-white">
                       {workspaceSpaces.length}
                     </span>
-                    <span className="text-[#71717A]">
+                    <span className="text-[#888888]">
                       {isWork ? 'dự án đang chạy' : 'môn học'}
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E4E4E7] text-xs text-[#111111]">
-                    <span className="font-mono text-[#71717A]">*</span>
-                    <span className="font-mono font-semibold tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#111111] border border-white/[0.08] text-xs text-[#E4E4E7]">
+                    <span className="font-mono font-semibold tabular-nums text-white">
                       {workspaceDeliverables.filter((d) => !isDeliverableDone(d.pipeline_stage)).length}
                     </span>
-                    <span className="text-[#71717A]">đầu việc mở</span>
+                    <span className="text-[#888888]">đầu việc mở</span>
                   </span>
                 </div>
               </div>
@@ -2007,24 +2566,24 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowNewSpaceModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-white hover:bg-neutral-200 text-black rounded-full transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                 {isWork ? 'Tạo dự án mới' : 'Thêm môn học mới'}
               </button>
             </div>
 
             {workspaceSpaces.length === 0 ? (
-              <div className="bg-white border border-[#E4E4E7] rounded-xl p-10 text-center space-y-3">
-                <p className="text-sm font-medium text-[#111111]">
+              <div className="bg-[#111111] border border-white/[0.08] rounded-2xl p-12 text-center space-y-4">
+                <p className="text-sm font-medium text-[#E4E4E7]">
                   Chưa có {isWork ? 'dự án' : 'môn học'} nào trong không gian này.
                 </p>
                 <button
                   type="button"
                   onClick={() => setShowNewSpaceModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#111111] text-white rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-white hover:bg-neutral-200 text-black rounded-full cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                   Tạo ngay
                 </button>
               </div>
@@ -2044,18 +2603,18 @@ export default function App() {
                   return (
                     <div
                       key={sp.id}
-                      className="bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-xl p-6 transition-colors flex flex-col justify-between gap-5"
+                      className="bg-[#111111] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-6 transition-colors flex flex-col justify-between gap-5"
                     >
                       <div className={`space-y-2 ${shouldBlur ? 'privacy-blur' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold text-[#111111]">
+                          <span className="font-mono text-xs font-semibold text-[#0099FF] px-2 py-0.5 rounded bg-[#0099FF]/10 border border-[#0099FF]/20">
                             {sp.code}
                           </span>
                           <div className="flex items-center gap-2">
                             {alert && (
                               <span
                                 className={`w-2 h-2 rounded-full ${
-                                  alert === 'critical' ? 'bg-[#B91C1C]' : 'bg-[#B45309]'
+                                  alert === 'critical' ? 'bg-red-500' : 'bg-amber-400'
                                 }`}
                                 title={
                                   alert === 'critical'
@@ -2064,7 +2623,7 @@ export default function App() {
                                 }
                               />
                             )}
-                            <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
+                            <span className="font-mono text-[11px] tabular-nums text-[#888888]">
                               {openCount} mở · {doneCount} xong
                             </span>
                           </div>
@@ -2072,15 +2631,15 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleSelectSpace(sp.id, 'notes')}
-                          className="text-left text-lg font-bold tracking-tight text-[#111111] hover:underline cursor-pointer block"
+                          className="text-left text-lg font-semibold tracking-[-0.02em] text-white hover:text-[#38BDF8] transition-colors cursor-pointer block"
                         >
                           {sp.name}
                         </button>
-                        <p className="text-xs text-[#71717A]">{sp.semester_or_client}</p>
+                        <p className="text-xs text-[#888888]">{sp.semester_or_client}</p>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[#E4E4E7] text-xs">
-                        <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#71717A]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-white/[0.06] text-xs">
+                        <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#888888]">
                           <span>{spNotesCount} ghi chú</span>
                           <span>·</span>
                           <span>{spRulesCount} quy tắc</span>
@@ -2089,17 +2648,17 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => handleSelectSpace(sp.id, 'deliverables')}
-                            className="px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-[#F9F9F9] border border-[#E4E4E7] hover:border-[#111111] rounded-md cursor-pointer"
+                            className="px-3 py-1 text-[11px] font-medium text-[#E4E4E7] bg-white/[0.06] border border-white/[0.10] hover:bg-white/[0.12] rounded-full transition-colors cursor-pointer"
                           >
                             Task / Masterplan
                           </button>
                           <button
                             type="button"
                             onClick={() => handleSelectSpace(sp.id, 'notes')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-white bg-[#111111] hover:bg-[#27272A] rounded-md cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-medium text-black bg-white hover:bg-neutral-200 rounded-full transition-colors cursor-pointer"
                           >
                             Mở
-                            <ArrowRight className="w-3 h-3" strokeWidth={1.5} />
+                            <ArrowRight className="w-3 h-3" strokeWidth={1.75} />
                           </button>
                         </div>
                       </div>
@@ -2175,6 +2734,18 @@ export default function App() {
             onUpdateTemplate={handleUpdateSopTemplate}
             onDeleteTemplate={handleDeleteSopTemplate}
             onApplyTemplate={handleApplySopTemplate}
+          />
+        )}
+
+        {activeView === 'cases' && flags.enable_case_library && (
+          <CaseLibraryView
+            workspaceId={activeWorkspace.id}
+            spaces={workspaceSpaces}
+            cases={workspaceCases}
+            highlightedCaseId={highlightedCaseId}
+            onSaveCase={handleSaveCase}
+            onDeleteCase={handleDeleteCase}
+            onConvertToRule={handleConvertCaseToRule}
           />
         )}
 
@@ -2289,11 +2860,11 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom 5-Icon Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar */}
       {!focusMode && (
         <nav
           aria-label="Điều hướng di động"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E4E4E7] h-14 px-2 flex items-center justify-around"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B0B0B]/95 backdrop-blur-xl border-t border-white/[0.08] h-14 px-1 flex items-center justify-around overflow-x-auto"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -2303,13 +2874,14 @@ export default function App() {
                 type="button"
                 onClick={item.onClick}
                 aria-label={item.label}
-                className={`relative flex flex-col items-center justify-center p-2 cursor-pointer ${
-                  item.isActive ? 'text-[#111111]' : 'text-[#71717A]'
+                className={`relative flex flex-col items-center justify-center px-2 py-1.5 cursor-pointer shrink-0 ${
+                  item.isActive ? 'text-white' : 'text-[#888888]'
                 }`}
               >
-                <Icon className="w-5 h-5" strokeWidth={item.isActive ? 1.85 : 1.5} />
+                <Icon className="w-4 h-4" strokeWidth={item.isActive ? 2 : 1.5} />
+                <span className="text-[9px] mt-0.5 font-medium">{item.shortLabel}</span>
                 {item.isActive && (
-                  <span className="w-1 h-1 bg-[#111111] rounded-full mt-1" aria-hidden="true" />
+                  <span className="w-1 h-1 bg-[#0099FF] rounded-full mt-0.5" aria-hidden="true" />
                 )}
               </button>
             );
@@ -2399,8 +2971,9 @@ export default function App() {
 
       {/* Transient Action Toast */}
       {toastMessage && (
-        <div className="fixed bottom-16 md:bottom-5 right-5 z-50 bg-[#111111] text-white text-xs px-4 py-2.5 rounded-lg border border-[#111111]">
-          {toastMessage}
+        <div className="fixed bottom-16 lg:bottom-5 right-5 z-50 bg-[#161616] text-white text-xs px-4 py-2.5 rounded-full border border-white/[0.14] shadow-2xl shadow-black/60 flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#0099FF] shrink-0" />
+          <span>{toastMessage}</span>
         </div>
       )}
 
@@ -2483,23 +3056,23 @@ export default function App() {
       {/* New Course / Project Modal */}
       {showNewSpaceModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-[#111111]/25"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/75 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setShowNewSpaceModal(false);
           }}
         >
           <form
             onSubmit={handleCreateSpace}
-            className="w-full max-w-md bg-white border border-[#111111] rounded-xl p-6 space-y-4"
+            className="w-full max-w-md bg-[#111111] border border-white/[0.12] rounded-2xl p-6 space-y-4 shadow-2xl shadow-black/70"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-              <h3 className="text-sm font-bold text-[#111111]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-semibold text-white">
                 {isWork ? 'Tạo Dự án / Khách hàng mới' : 'Thêm Môn học mới'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewSpaceModal(false)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -2507,7 +3080,7 @@ export default function App() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#71717A] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   {isWork ? 'Mã dự án (viết tắt)' : 'Mã môn học'}
                 </label>
                 <input
@@ -2515,12 +3088,12 @@ export default function App() {
                   value={newSpaceCode}
                   onChange={(e) => setNewSpaceCode(e.target.value)}
                   placeholder={isWork ? 'VD: ACME-2026' : 'VD: MKT305'}
-                  className="w-full px-3 py-2 text-sm font-mono bg-[#F9F9F9] border border-[#E4E4E7] rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#161616] text-white border border-white/[0.10] rounded-lg placeholder:text-[#666666] focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#71717A] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   {isWork ? 'Tên dự án / Khách hàng *' : 'Tên môn học *'}
                 </label>
                 <input
@@ -2531,12 +3104,12 @@ export default function App() {
                   placeholder={
                     isWork ? 'VD: Chiến dịch Thương hiệu Q1' : 'VD: Quản trị Marketing Số'
                   }
-                  className="w-full px-3 py-2 text-sm bg-[#F9F9F9] border border-[#E4E4E7] rounded-md"
+                  className="w-full px-3 py-2 text-sm bg-[#161616] text-white border border-white/[0.10] rounded-lg placeholder:text-[#666666] focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#71717A] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   {isWork ? 'Phòng ban / Đối tác' : 'Học kỳ / Số tín chỉ'}
                 </label>
                 <input
@@ -2546,22 +3119,22 @@ export default function App() {
                   placeholder={
                     isWork ? 'VD: Khách hàng Acme · Nội bộ' : 'VD: HK1 2026–2027 · 3 Tín chỉ'
                   }
-                  className="w-full px-3 py-2 text-sm bg-[#F9F9F9] border border-[#E4E4E7] rounded-md"
+                  className="w-full px-3 py-2 text-sm bg-[#161616] text-white border border-white/[0.10] rounded-lg placeholder:text-[#666666] focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E4E4E7]">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setShowNewSpaceModal(false)}
-                className="px-3.5 py-2 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="px-4 py-2 text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer"
+                className="px-4 py-2 text-xs font-medium bg-white hover:bg-neutral-200 text-black rounded-full cursor-pointer transition-colors"
               >
                 Tạo không gian
               </button>

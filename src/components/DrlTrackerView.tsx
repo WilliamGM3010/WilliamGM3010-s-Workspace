@@ -126,21 +126,21 @@ class DrlErrorBoundary extends Component<DrlErrorBoundaryProps, DrlErrorBoundary
     if (this.state.hasError) {
       return (
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-          <div className="bg-white border border-[#111111] rounded-xl p-6 space-y-4">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
-              <AlertTriangle className="w-3.5 h-3.5 text-[#B91C1C]" strokeWidth={1.75} />
+          <div className="bg-[#111111] border border-white/[0.18] rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#888888]">
+              <AlertTriangle className="w-3.5 h-3.5 text-red-400" strokeWidth={1.75} />
               <span>ĐIỂM RÈN LUYỆN · KHÔI PHỤC HIỂN THỊ</span>
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-base font-bold text-[#111111]">
+              <h2 className="text-base font-bold text-[#FFFFFF]">
                 Đã phát hiện sự cố khi tải bảng Điểm rèn luyện
               </h2>
-              <p className="text-xs text-[#52525B] leading-relaxed">
+              <p className="text-xs text-[#A1A1AA] leading-relaxed">
                 Dữ liệu học kỳ và hoạt động của bạn vẫn an toàn. Bấm nút bên dưới để khởi tạo lại giao diện ĐRL.
               </p>
             </div>
             {this.state.errorMessage && (
-              <div className="px-3 py-2 rounded-md bg-[#F9F9F9] border border-[#E4E4E7] font-mono text-[11px] text-[#71717A] break-words">
+              <div className="px-3 py-2 rounded-md bg-[#161616] border border-white/[0.08] font-mono text-[11px] text-[#888888] break-words">
                 Chi tiết: {this.state.errorMessage}
               </div>
             )}
@@ -148,7 +148,7 @@ class DrlErrorBoundary extends Component<DrlErrorBoundaryProps, DrlErrorBoundary
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
                 Tải lại trang ĐRL
@@ -582,18 +582,18 @@ function DrlTrackerContent({
   if (!calc || calcState.error) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white border border-[#111111] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#B91C1C]" strokeWidth={1.75} />
+        <div className="bg-[#111111] border border-white/[0.18] rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#888888]">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-400" strokeWidth={1.75} />
             <span>ĐIỂM RÈN LUYỆN · CẢNH BÁO TÍNH ĐIỂM</span>
           </div>
-          <p className="text-xs text-[#52525B]">
+          <p className="text-xs text-[#A1A1AA]">
             {calcState.error || 'Không thể khởi tạo bảng tính Điểm rèn luyện.'}
           </p>
           <button
             type="button"
             onClick={onRequestReload}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
             Tải lại trang ĐRL
@@ -608,37 +608,37 @@ function DrlTrackerContent({
       const meta = DRL_CATEGORY_META[sub.code];
       const items = activitiesByCode[sub.code] || [];
       return (
-        <div key={sub.code} className="border-t border-[#E4E4E7] first:border-t-0">
+        <div key={sub.code} className="border-t border-white/[0.08] first:border-t-0">
           {/* Subcategory Header */}
-          <div className="px-5 py-3 bg-[#F9F9F9] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-5 py-3 bg-[#161616] flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs font-bold text-[#111111]">
+                <span className="font-mono text-xs font-bold text-[#FFFFFF]">
                   Mục {sub.code}
                 </span>
-                <span className="text-xs font-semibold text-[#111111]">{meta.title}</span>
+                <span className="text-xs font-semibold text-[#FFFFFF]">{meta.title}</span>
                 {sub.code === '3.1' && calc.mediaShareRaw > 0 && (
-                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-[#E4E4E7] bg-white text-[#71717A] tabular-nums">
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-white/[0.08] bg-[#111111] text-[#888888] tabular-nums">
                     Truyền thông 3.1+3.2: {formatDrlScore(calc.mediaShareEffective)}/5đ
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#71717A]">{meta.description}</p>
+              <p className="text-[11px] text-[#888888]">{meta.description}</p>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
               <div className="text-right font-mono tabular-nums text-xs">
-                <span className="text-[#71717A]">
+                <span className="text-[#888888]">
                   Gốc {formatDrlScore(sub.raw)}đ
                   {sub.receivedOverflow > 0 && (
-                    <span className="text-[#111111] font-semibold">
+                    <span className="text-[#FFFFFF] font-semibold">
                       {' '}
                       +{formatDrlScore(sub.receivedOverflow)}đ dư
                     </span>
                   )}
                 </span>
                 <span className="mx-1.5 text-[#D4D4D8]">|</span>
-                <span className="font-bold text-[#111111]">
+                <span className="font-bold text-[#FFFFFF]">
                   {formatDrlScore(sub.final)} / {sub.max}đ
                 </span>
               </div>
@@ -646,7 +646,7 @@ function DrlTrackerContent({
               <button
                 type="button"
                 onClick={() => openManualDraftForCategory(sub.code)}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded transition-colors cursor-pointer whitespace-nowrap print:hidden"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded transition-colors cursor-pointer whitespace-nowrap print:hidden"
               >
                 <Plus className="w-3 h-3" strokeWidth={1.75} />
                 Thêm
@@ -656,35 +656,35 @@ function DrlTrackerContent({
 
           {/* Activities List */}
           {items.length === 0 ? (
-            <div className="px-5 py-3 text-xs text-[#71717A] bg-white">
+            <div className="px-5 py-3 text-xs text-[#888888] bg-[#111111]">
               Chưa có hoạt động nào trong Mục {sub.code}.
             </div>
           ) : (
-            <div className="divide-y divide-[#E4E4E7] bg-white">
+            <div className="divide-y divide-white/[0.06] bg-[#111111]">
               {items.map((act) => {
                 const hasValidProof = isSafeProofUrl(act.proof_url);
                 const isDataImage = act.proof_url.startsWith('data:image/');
                 return (
                   <div
                     key={act.id}
-                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[#FAFAFA] transition-colors"
+                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/[0.06] transition-colors"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium text-[#111111]">{act.title}</span>
+                        <span className="text-xs font-medium text-[#FFFFFF]">{act.title}</span>
                         {act.is_media_share && (
-                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-[#E4E4E7] bg-[#F9F9F9] text-[#52525B]">
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-white/[0.08] bg-[#161616] text-[#A1A1AA]">
                             Truyền thông 0.5đ
                           </span>
                         )}
                         {act.is_violation && (
-                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]">
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-red-500/35 bg-red-500/10 text-red-400">
                             Trừ điểm
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#71717A]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#888888]">
                         {act.activity_date && (
                           <span className="font-mono tabular-nums">{act.activity_date}</span>
                         )}
@@ -700,7 +700,7 @@ function DrlTrackerContent({
                                 setPreviewProofUrl(act.proof_url);
                                 setPreviewProofTitle(act.title);
                               }}
-                              className="inline-flex items-center gap-1 text-[#111111] underline hover:opacity-75 cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[#FFFFFF] underline hover:opacity-75 cursor-pointer"
                             >
                               <ImageIcon className="w-3 h-3" strokeWidth={1.75} />
                               Xem minh chứng
@@ -710,7 +710,7 @@ function DrlTrackerContent({
                               href={act.proof_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[#111111] underline hover:opacity-75"
+                              className="inline-flex items-center gap-1 text-[#FFFFFF] underline hover:opacity-75"
                             >
                               <ExternalLink className="w-3 h-3" strokeWidth={1.75} />
                               Minh chứng
@@ -723,8 +723,8 @@ function DrlTrackerContent({
                       <span
                         className={`font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded border ${
                           act.is_violation
-                            ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
-                            : 'border-[#E4E4E7] bg-[#F9F9F9] text-[#111111]'
+                            ? 'border-red-500/35 bg-red-500/10 text-red-400'
+                            : 'border-white/[0.08] bg-[#161616] text-[#FFFFFF]'
                         }`}
                       >
                         {act.is_violation ? '-' : '+'}
@@ -735,7 +735,7 @@ function DrlTrackerContent({
                         type="button"
                         onClick={() => openEditDraft(act)}
                         aria-label={`Sửa ${act.title}`}
-                        className="p-1 text-[#71717A] hover:text-[#111111] rounded hover:bg-[#F4F4F5] transition-colors cursor-pointer print:hidden"
+                        className="p-1 text-[#888888] hover:text-white rounded hover:bg-white/[0.06] transition-colors cursor-pointer print:hidden"
                       >
                         <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -744,7 +744,7 @@ function DrlTrackerContent({
                         type="button"
                         onClick={() => handleDeleteActivity(act)}
                         aria-label={`Xóa ${act.title}`}
-                        className="p-1 text-[#71717A] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] transition-colors cursor-pointer print:hidden"
+                        className="p-1 text-[#888888] hover:text-red-400 rounded hover:bg-red-500/15 transition-colors cursor-pointer print:hidden"
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -759,16 +759,16 @@ function DrlTrackerContent({
     };
 
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 text-[#111111]">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 text-[#FFFFFF]">
         {/* HEADER HERO (Bold × Light + 2 Minimal Pills) */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-[#71717A]">
-              <Award className="w-3.5 h-3.5 text-[#111111]" strokeWidth={1.5} />
+            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-[#888888]">
+              <Award className="w-3.5 h-3.5 text-[#FFFFFF]" strokeWidth={1.5} />
               <span>HƯỚNG DẪN 1554/HD-CSII · THANG 100</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl md:text-5xl leading-[1.1] tracking-tight text-[#111111]">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl leading-[1.1] tracking-tight text-[#FFFFFF]">
               <span className="font-bold">Điểm rèn luyện</span>{' '}
               <span className="font-light">{activeSemester.semester_name}</span>
             </h1>
@@ -779,7 +779,7 @@ function DrlTrackerContent({
                 aria-label="Chọn học kỳ"
                 value={activeSemester.id}
                 onChange={(e) => setActiveSemesterId(e.target.value)}
-                className="px-3 py-1.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg text-[#111111] cursor-pointer focus:outline-none focus:border-[#111111]"
+                className="px-3 py-1.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg text-[#FFFFFF] cursor-pointer focus:outline-none focus:border-[#0099FF]/60"
               >
                 {store.semesters.map((sem) => (
                   <option key={sem.id} value={sem.id}>
@@ -791,7 +791,7 @@ function DrlTrackerContent({
               <button
                 type="button"
                 onClick={() => setShowNewSemesterForm((v) => !v)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg text-[#111111] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg text-[#FFFFFF] transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
                 Học kỳ mới
@@ -801,7 +801,7 @@ function DrlTrackerContent({
                 <button
                   type="button"
                   onClick={handleDeleteSemester}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#71717A] hover:text-[#B91C1C] bg-white border border-[#E4E4E7] hover:border-[#B91C1C] rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#888888] hover:text-red-400 bg-[#111111] border border-white/[0.08] hover:border-red-500/60 rounded-lg transition-colors cursor-pointer"
                   title="Xóa học kỳ đang chọn"
                 >
                   <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -812,53 +812,86 @@ function DrlTrackerContent({
 
           {/* 2 Minimalist Score & Rank Pills */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#111111] text-xs text-[#111111]">
-              <span className="font-mono text-[#71717A]" aria-hidden="true">
-                *
-              </span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#111111] border border-white/[0.14] text-xs text-[#FFFFFF]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#0099FF]" aria-hidden="true" />
               <span className="font-mono font-bold tabular-nums">
                 {formatDrlScore(calc.finalTotal)} / 100 điểm
               </span>
             </span>
 
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#E4E4E7] text-xs text-[#111111]">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#111111] border border-white/[0.08] text-xs text-[#FFFFFF]">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   calc.isCapped || calc.finalTotal < 65
-                    ? 'bg-[#B91C1C]'
+                    ? 'bg-red-500'
                     : calc.finalTotal >= 90
-                      ? 'bg-[#111111]'
+                      ? 'bg-[#0099FF]'
                       : 'bg-[#71717A]'
                 }`}
                 aria-hidden="true"
               />
-              <span className="text-[#71717A]">Xếp loại:</span>
-              <span className="font-semibold text-[#111111]">{calc.rank}</span>
+              <span className="text-[#888888]">Xếp loại:</span>
+              <span className="font-semibold text-[#FFFFFF]">{calc.rank}</span>
             </span>
           </div>
         </div>
+
+        {/* Framer Dark Studio Score Progress Card toward 90đ (Xuất sắc) */}
+        <section className="bg-[#111111] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-3xl font-semibold font-mono tabular-nums tracking-tight text-white">
+                {formatDrlScore(calc.finalTotal)}
+              </span>
+              <span className="text-xs font-mono text-[#888888]">/ 100 điểm</span>
+            </div>
+            <div className="text-xs font-mono tabular-nums text-[#A1A1AA]">
+              {calc.finalTotal >= 90 ? (
+                <span className="text-[#38BDF8]">Đã đạt chuẩn Xuất sắc (≥ 90đ)</span>
+              ) : (
+                <span>
+                  Còn thiếu{' '}
+                  <strong className="text-white">{formatDrlScore(90 - calc.finalTotal)}đ</strong>{' '}
+                  đạt Xuất sắc (90đ)
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="relative w-full h-2 bg-white/[0.08] rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[#0099FF] rounded-full transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.max(0, calc.finalTotal))}%` }}
+            />
+            <div
+              aria-hidden="true"
+              title="Mốc 90đ (Xuất sắc)"
+              className="absolute top-0 bottom-0 w-0.5 bg-white/50"
+              style={{ left: '90%' }}
+            />
+          </div>
+        </section>
 
         {/* Inline New Semester Form */}
         {showNewSemesterForm && (
           <form
             onSubmit={handleCreateSemester}
-            className="bg-white border border-[#111111] rounded-xl p-5 space-y-4 print:hidden"
+            className="bg-[#111111] border border-white/[0.18] rounded-xl p-5 space-y-4 print:hidden"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[#111111]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#FFFFFF]">
                 Tạo học kỳ ĐRL mới
               </h2>
               <button
                 type="button"
                 onClick={() => setShowNewSemesterForm(false)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Tên học kỳ *
                 </label>
                 <input
@@ -867,11 +900,11 @@ function DrlTrackerContent({
                   value={newSemName}
                   onChange={(e) => setNewSemName(e.target.value)}
                   placeholder="VD: HK2 2026-2027"
-                  className="w-full px-3 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-1.5 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   GPA dự kiến (hệ 4)
                 </label>
                 <input
@@ -881,7 +914,7 @@ function DrlTrackerContent({
                   step="0.01"
                   value={newSemGpa}
                   onChange={(e) => setNewSemGpa(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-1.5 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
             </div>
@@ -889,13 +922,13 @@ function DrlTrackerContent({
               <button
                 type="button"
                 onClick={() => setShowNewSemesterForm(false)}
-                className="px-3 py-1.5 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-[#888888] hover:text-white cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer"
+                className="px-4 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer"
               >
                 Tạo học kỳ
               </button>
@@ -904,16 +937,16 @@ function DrlTrackerContent({
         )}
 
         {/* SMART 1-TAP ACTIVITY INPUT & AI CLASSIFIER */}
-        <section className="bg-white border border-[#111111] rounded-xl p-5 space-y-4 print:hidden">
+        <section className="bg-[#111111] border border-white/[0.18] rounded-xl p-5 space-y-4 print:hidden">
           <form onSubmit={handleClassifyAndOpenDraft} className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="drl-smart-input"
-                className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]"
+                className="font-mono text-[11px] uppercase tracking-widest text-[#888888]"
               >
                 NHẬP HOẠT ĐỘNG 1 CHẠM · TỰ ĐỘNG PHÂN LOẠI 1554/HD-CSII
               </label>
-              <span className="text-[11px] text-[#71717A] hidden sm:inline">
+              <span className="text-[11px] text-[#888888] hidden sm:inline">
                 Phân loại AI + Bộ quy chuẩn cục bộ
               </span>
             </div>
@@ -925,13 +958,13 @@ function DrlTrackerContent({
                 value={quickInput}
                 onChange={(e) => setQuickInput(e.target.value)}
                 placeholder='VD: "Tham gia hội thảo NCKH", "Trưởng ban Nội dung HSV", "Hiến máu nhân đạo", "Share bài truyền thông"...'
-                className="flex-1 px-3.5 py-2.5 text-sm bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-lg focus:outline-none text-[#111111] placeholder:text-[#71717A]"
+                className="flex-1 px-3.5 py-2.5 text-sm bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-lg focus:outline-none text-[#FFFFFF] placeholder:text-[#71717A]"
               />
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="submit"
                   disabled={classifying || !quickInput.trim()}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {classifying ? (
                     <>
@@ -948,7 +981,7 @@ function DrlTrackerContent({
                 <button
                   type="button"
                   onClick={() => openManualDraftForCategory('3.1')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] text-[#111111] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] text-[#FFFFFF] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Thêm thủ công
@@ -959,22 +992,22 @@ function DrlTrackerContent({
 
           {/* Confirmation / Edit Card */}
           {draft && (
-            <form onSubmit={handleSaveDraft} className="border-t border-[#E4E4E7] pt-4 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-2 bg-[#F9F9F9] border border-[#E4E4E7] rounded-lg px-3.5 py-2.5">
+            <form onSubmit={handleSaveDraft} className="border-t border-white/[0.08] pt-4 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 bg-[#161616] border border-white/[0.08] rounded-lg px-3.5 py-2.5">
                 <div className="space-y-0.5 text-xs">
-                  <div className="font-semibold text-[#111111]">
+                  <div className="font-semibold text-[#FFFFFF]">
                     {draft.id ? 'Chỉnh sửa hoạt động' : 'Xác nhận phân loại hoạt động'}
                   </div>
-                  <p className="text-[#52525B]">{draft.ai_reasoning}</p>
+                  <p className="text-[#A1A1AA]">{draft.ai_reasoning}</p>
                 </div>
-                <span className="font-mono text-[10px] text-[#71717A] shrink-0">
+                <span className="font-mono text-[10px] text-[#888888] shrink-0">
                   {draft.engine_note}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                 <div className="md:col-span-6">
-                  <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                  <label className="block text-[11px] font-medium text-[#888888] mb-1">
                     Tên hoạt động *
                   </label>
                   <input
@@ -982,12 +1015,12 @@ function DrlTrackerContent({
                     required
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                    className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
-                  <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                  <label className="block text-[11px] font-medium text-[#888888] mb-1">
                     Tiểu mục ĐRL
                   </label>
                   <select
@@ -998,7 +1031,7 @@ function DrlTrackerContent({
                         category_code: e.target.value as DrlCategoryCode,
                       })
                     }
-                    className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                   >
                     {DRL_CATEGORY_LIST.map((code) => (
                       <option key={code} value={code}>
@@ -1010,7 +1043,7 @@ function DrlTrackerContent({
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                  <label className="block text-[11px] font-medium text-[#888888] mb-1">
                     Điểm số
                   </label>
                   <input
@@ -1021,12 +1054,12 @@ function DrlTrackerContent({
                     required
                     value={draft.raw_points}
                     onChange={(e) => setDraft({ ...draft, raw_points: e.target.value })}
-                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
-                  <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                  <label className="block text-[11px] font-medium text-[#888888] mb-1">
                     Đơn vị tổ chức
                   </label>
                   <input
@@ -1034,24 +1067,24 @@ function DrlTrackerContent({
                     value={draft.organizer}
                     onChange={(e) => setDraft({ ...draft, organizer: e.target.value })}
                     placeholder="VD: Đoàn Thanh niên / CLB"
-                    className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                  <label className="block text-[11px] font-medium text-[#888888] mb-1">
                     Ngày thực hiện
                   </label>
                   <input
                     type="date"
                     value={draft.activity_date}
                     onChange={(e) => setDraft({ ...draft, activity_date: e.target.value })}
-                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-5">
-                  <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                  <label className="block text-[11px] font-medium text-[#888888] mb-1">
                     Link / Ảnh minh chứng (bucket os-proofs)
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -1060,9 +1093,9 @@ function DrlTrackerContent({
                       value={draft.proof_url}
                       onChange={(e) => setDraft({ ...draft, proof_url: e.target.value })}
                       placeholder="https://... hoặc tải ảnh từ máy"
-                      className="flex-1 min-w-0 px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                      className="flex-1 min-w-0 px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                     />
-                    <label className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md cursor-pointer shrink-0">
+                    <label className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md cursor-pointer shrink-0">
                       {uploadingProof ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.75} />
                       ) : (
@@ -1093,7 +1126,7 @@ function DrlTrackerContent({
                           raw_points: e.target.checked ? '0.5' : draft.raw_points,
                         })
                       }
-                      className="accent-[#111111]"
+                      className="accent-[#0099FF]"
                     />
                     <span>Truyền thông / Share bài (0.5đ, trần chung 5đ)</span>
                   </label>
@@ -1103,9 +1136,9 @@ function DrlTrackerContent({
                       type="checkbox"
                       checked={draft.is_violation}
                       onChange={(e) => setDraft({ ...draft, is_violation: e.target.checked })}
-                      className="accent-[#B91C1C]"
+                      className="accent-red-500"
                     />
-                    <span className="text-[#71717A]">Hoạt động trừ điểm vi phạm</span>
+                    <span className="text-[#888888]">Hoạt động trừ điểm vi phạm</span>
                   </label>
                 </div>
 
@@ -1113,13 +1146,13 @@ function DrlTrackerContent({
                   <button
                     type="button"
                     onClick={() => setDraft(null)}
-                    className="px-3.5 py-1.5 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs text-[#888888] hover:text-white cursor-pointer"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" strokeWidth={2} />
                     {draft.id ? 'Cập nhật hoạt động' : 'Lưu vào bảng ĐRL'}
@@ -1131,26 +1164,26 @@ function DrlTrackerContent({
         </section>
 
         {/* KHỐI 1 — TỔNG QUAN & CỐ VẤN LẤP ĐIỂM TRỐNG (GAP ADVISOR) */}
-        <section className="bg-white border border-[#E4E4E7] rounded-xl p-6 space-y-5">
+        <section className="bg-[#111111] border border-white/[0.08] rounded-xl p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1">
-              <div className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+              <div className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
                 TỔNG ĐIỂM RÈN LUYỆN HIỆN TẠI
               </div>
               <div className="flex items-baseline gap-2.5">
-                <span className="font-mono text-4xl sm:text-5xl font-bold tabular-nums tracking-tight text-[#111111]">
+                <span className="font-mono text-4xl sm:text-5xl font-bold tabular-nums tracking-tight text-[#FFFFFF]">
                   {formatDrlScore(calc.finalTotal)}
                 </span>
-                <span className="font-mono text-lg text-[#71717A] tabular-nums">/ 100</span>
+                <span className="font-mono text-lg text-[#888888] tabular-nums">/ 100</span>
                 {calc.isCapped && (
-                  <span className="font-mono text-xs text-[#B91C1C] tabular-nums">
+                  <span className="font-mono text-xs text-red-400 tabular-nums">
                     (Thô: {formatDrlScore(calc.rawTotal)}đ → Trần {calc.capLimit}đ)
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-[#71717A]">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-[#888888]">
               <span>M1: {formatDrlScore(calc.section1)}/20</span>
               <span>·</span>
               <span>M2: {formatDrlScore(calc.section2)}/25</span>
@@ -1165,19 +1198,19 @@ function DrlTrackerContent({
 
           {/* Thin Monochrome Progress Bar toward 90đ (Xuất sắc) */}
           <div className="space-y-1.5">
-            <div className="relative w-full h-2.5 bg-[#EFEFEF] rounded-[2px] overflow-visible">
+            <div className="relative w-full h-2.5 bg-white/[0.08] rounded-[2px] overflow-visible">
               <div
-                className="h-full bg-[#111111] transition-all duration-300 rounded-[2px]"
+                className="h-full bg-[#0099FF] transition-all duration-300 rounded-[2px]"
                 style={{ width: `${Math.min(100, Math.max(0, calc.finalTotal))}%` }}
               />
               {/* 90-point Xuất sắc threshold marker */}
               <div
-                className="absolute top-[-3px] bottom-[-3px] w-[1.5px] bg-[#111111]"
+                className="absolute top-[-3px] bottom-[-3px] w-[1.5px] bg-[#0099FF]"
                 style={{ left: '90%' }}
                 title="Mốc Xuất sắc: 90đ"
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#71717A]">
+            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#888888]">
               <span>0đ</span>
               <span>65đ (Khá) · 80đ (Tốt) · 90đ (Xuất sắc)</span>
               <span>100đ</span>
@@ -1186,16 +1219,16 @@ function DrlTrackerContent({
 
           {/* Ceiling Warning Banner */}
           {calc.capReason && (
-            <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#991B1B]">
+            <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg border border-red-500/35 bg-red-500/10 text-xs text-red-400">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
               <span>{calc.capReason}</span>
             </div>
           )}
 
           {/* Gap Advisor Summary */}
-          <div className="border-t border-[#E4E4E7] pt-4 space-y-2.5">
-            <div className="text-xs leading-relaxed text-[#111111]">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#71717A] mr-2">
+          <div className="border-t border-white/[0.08] pt-4 space-y-2.5">
+            <div className="text-xs leading-relaxed text-[#FFFFFF]">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[#888888] mr-2">
                 CỐ VẤN LẤP ĐIỂM:
               </span>
               <span className="font-medium">{calc.advisorSummary}</span>
@@ -1213,7 +1246,7 @@ function DrlTrackerContent({
                       openManualDraftForCategory(targetCode);
                     }}
                     title={slot.hint}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F9F9F9] border border-[#E4E4E7] hover:border-[#111111] text-[11px] text-[#111111] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#161616] border border-white/[0.08] hover:border-white/[0.24] text-[11px] text-[#FFFFFF] transition-colors cursor-pointer"
                   >
                     <span>{slot.label}</span>
                     <span className="font-mono font-semibold tabular-nums">
@@ -1227,8 +1260,8 @@ function DrlTrackerContent({
 
           {/* Overflow Transfer Logs (Only shown when overflow or media cap triggers) */}
           {calc.overflowLogs.length > 0 && (
-            <div className="border-t border-[#E4E4E7] pt-4 space-y-2">
-              <div className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+            <div className="border-t border-white/[0.08] pt-4 space-y-2">
+              <div className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
                 NHẬT KÝ CHUYỂN ĐIỂM DƯ (TỐI ĐA 1 CHẶNG)
               </div>
               <div className="space-y-1.5">
@@ -1237,8 +1270,8 @@ function DrlTrackerContent({
                     key={log.id}
                     className={`flex items-center gap-2 px-3 py-2 rounded-md border text-xs ${
                       log.tone === 'transfer'
-                        ? 'bg-[#F9F9F9] border-[#E4E4E7] text-[#111111]'
-                        : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                        ? 'bg-[#161616] border-white/[0.08] text-[#FFFFFF]'
+                        : 'bg-amber-500/10 border-amber-500/35 text-amber-400'
                     }`}
                   >
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
@@ -1253,66 +1286,66 @@ function DrlTrackerContent({
         {/* KHỐI 2 — BẢNG 5 MỤC LỚN (ACCORDION) */}
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold tracking-tight text-[#111111]">
+            <h2 className="text-sm font-bold tracking-tight text-[#FFFFFF]">
               Chi tiết 5 Mục đánh giá
             </h2>
             <button
               type="button"
               onClick={handleToggleAllSections}
-              className="text-xs text-[#71717A] hover:text-[#111111] cursor-pointer print:hidden"
+              className="text-xs text-[#888888] hover:text-white cursor-pointer print:hidden"
             >
               {allExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
             </button>
           </div>
 
           {/* MỤC 1 — HỌC TẬP (Tối đa 20đ) */}
-          <div className="bg-white border border-[#E4E4E7] rounded-xl overflow-hidden">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection(1)}
-              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ChevronDown
-                  className={`w-4 h-4 text-[#71717A] transition-transform shrink-0 ${
+                  className={`w-4 h-4 text-[#888888] transition-transform shrink-0 ${
                     openSections[1] ? '' : '-rotate-90'
                   }`}
                   strokeWidth={1.75}
                 />
-                <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                <span className="text-xs sm:text-sm font-bold text-[#FFFFFF] truncate">
                   Mục 1 · Ý thức tham gia học tập &amp; NCKH
                 </span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <div className="hidden sm:block w-24 h-1.5 bg-[#EFEFEF] rounded-[1px] overflow-hidden">
+                <div className="hidden sm:block w-24 h-1.5 bg-white/[0.08] rounded-[1px] overflow-hidden">
                   <div
-                    className="h-full bg-[#111111]"
+                    className="h-full bg-[#0099FF]"
                     style={{ width: `${(calc.section1 / 20) * 100}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[64px] text-right">
+                <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[64px] text-right">
                   {formatDrlScore(calc.section1)} / 20đ
                 </span>
               </div>
             </button>
 
             {openSections[1] && (
-              <div className="border-t border-[#E4E4E7]">
+              <div className="border-t border-white/[0.08]">
                 {/* 1.1 Activities */}
                 {renderSubcategoryBlock(calc.sub11)}
 
                 {/* 1.2 Vượt khó — Inline Toggle */}
-                <div className="px-5 py-3.5 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3 bg-white">
+                <div className="px-5 py-3.5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#111111]">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#111111]">
+                      <span className="font-mono text-xs font-bold text-[#FFFFFF]">
                         Mục 1.2
                       </span>
-                      <span className="text-xs font-semibold text-[#111111]">
+                      <span className="text-xs font-semibold text-[#FFFFFF]">
                         Ý thức vượt khó phấn đấu vươn lên trong học tập
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#71717A]">
+                    <p className="text-[11px] text-[#888888]">
                       Cộng +2đ khi thuộc diện hỗ trợ tài chính/vượt khó và GPA học kỳ ≥ 2.50.
                     </p>
                   </div>
@@ -1329,42 +1362,42 @@ function DrlTrackerContent({
                       }
                       className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors cursor-pointer print:hidden ${
                         activeSemester.is_financial_aid
-                          ? 'bg-[#111111] border-[#111111]'
-                          : 'bg-[#F4F4F5] border-[#D4D4D8]'
+                          ? 'bg-[#0099FF] border-white/[0.18]'
+                          : 'bg-[#1C1C1C] border-white/[0.10]'
                       }`}
                     >
                       <span
                         className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
                           activeSemester.is_financial_aid
-                            ? 'translate-x-4 bg-white'
+                            ? 'translate-x-4 bg-[#111111]'
                             : 'translate-x-0.5 bg-[#71717A]'
                         }`}
                       />
                     </button>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[54px] text-right">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[54px] text-right">
                       {formatDrlScore(calc.score12)} / 2đ
                     </span>
                   </div>
                 </div>
 
                 {/* 1.3 GPA hệ 4 & Kỷ luật — Inline Controls */}
-                <div className="px-5 py-3.5 border-t border-[#E4E4E7] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F9F9F9]">
+                <div className="px-5 py-3.5 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#161616]">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#111111]">
+                      <span className="font-mono text-xs font-bold text-[#FFFFFF]">
                         Mục 1.3
                       </span>
-                      <span className="text-xs font-semibold text-[#111111]">
+                      <span className="text-xs font-semibold text-[#FFFFFF]">
                         Kết quả học tập (GPA học kỳ hệ 4) &amp; Xét trần kỷ luật
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#71717A] font-mono tabular-nums">
+                    <p className="text-[11px] text-[#888888] font-mono tabular-nums">
                       ≥3.60: 10đ · 3.20–3.59: 8đ · 2.50–3.19: 6đ · 2.20–2.49: 4đ · 2.00–2.19: 2đ
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <label className="inline-flex items-center gap-1.5 text-xs text-[#71717A]">
+                    <label className="inline-flex items-center gap-1.5 text-xs text-[#888888]">
                       <span>GPA:</span>
                       <input
                         type="number"
@@ -1376,7 +1409,7 @@ function DrlTrackerContent({
                           const v = Math.min(4, Math.max(0, Number(e.target.value) || 0));
                           updateActiveSemester({ gpa_4: Math.round(v * 100) / 100 });
                         }}
-                        className="w-20 px-2 py-1 text-xs font-mono font-semibold tabular-nums text-[#111111] bg-white border border-[#E4E4E7] focus:border-[#111111] rounded focus:outline-none"
+                        className="w-20 px-2 py-1 text-xs font-mono font-semibold tabular-nums text-[#FFFFFF] bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded focus:outline-none"
                       />
                     </label>
 
@@ -1388,7 +1421,7 @@ function DrlTrackerContent({
                           discipline_level: e.target.value as DrlDisciplineLevel,
                         })
                       }
-                      className="px-2.5 py-1 text-xs bg-white border border-[#E4E4E7] focus:border-[#111111] rounded text-[#111111] focus:outline-none cursor-pointer"
+                      className="px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded text-[#FFFFFF] focus:outline-none cursor-pointer"
                     >
                       {(Object.keys(DISCIPLINE_LABELS) as DrlDisciplineLevel[]).map((lvl) => (
                         <option key={lvl} value={lvl}>
@@ -1397,7 +1430,7 @@ function DrlTrackerContent({
                       ))}
                     </select>
 
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[54px] text-right">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[54px] text-right">
                       {formatDrlScore(calc.score13)} / 10đ
                     </span>
                   </div>
@@ -1407,56 +1440,56 @@ function DrlTrackerContent({
           </div>
 
           {/* MỤC 2 — NỘI QUY, QUY CHẾ (Tối đa 25đ) */}
-          <div className="bg-white border border-[#E4E4E7] rounded-xl overflow-hidden">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection(2)}
-              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ChevronDown
-                  className={`w-4 h-4 text-[#71717A] transition-transform shrink-0 ${
+                  className={`w-4 h-4 text-[#888888] transition-transform shrink-0 ${
                     openSections[2] ? '' : '-rotate-90'
                   }`}
                   strokeWidth={1.75}
                 />
-                <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                <span className="text-xs sm:text-sm font-bold text-[#FFFFFF] truncate">
                   Mục 2 · Chấp hành nội quy, quy chế nhà trường
                 </span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <div className="hidden sm:block w-24 h-1.5 bg-[#EFEFEF] rounded-[1px] overflow-hidden">
+                <div className="hidden sm:block w-24 h-1.5 bg-white/[0.08] rounded-[1px] overflow-hidden">
                   <div
-                    className="h-full bg-[#111111]"
+                    className="h-full bg-[#0099FF]"
                     style={{ width: `${(calc.section2 / 25) * 100}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[64px] text-right">
+                <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[64px] text-right">
                   {formatDrlScore(calc.section2)} / 25đ
                 </span>
               </div>
             </button>
 
             {openSections[2] && (
-              <div className="border-t border-[#E4E4E7] divide-y divide-[#E4E4E7]">
+              <div className="border-t border-white/[0.08] divide-y divide-white/[0.06]">
                 {/* 2.1 */}
                 <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#111111]">
+                      <span className="font-mono text-xs font-bold text-[#FFFFFF]">
                         Mục 2.1
                       </span>
-                      <span className="text-xs font-semibold text-[#111111]">
+                      <span className="text-xs font-semibold text-[#FFFFFF]">
                         Đóng BHYT và học phí đúng thời hạn
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#71717A]">
+                    <p className="text-[11px] text-[#888888]">
                       Mặc định 10đ — trừ 10đ cho mỗi lần vi phạm.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <div className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9] print:hidden">
+                    <div className="inline-flex items-center border border-white/[0.08] rounded-md bg-[#161616] print:hidden">
                       <button
                         type="button"
                         onClick={() =>
@@ -1465,11 +1498,11 @@ function DrlTrackerContent({
                           })
                         }
                         aria-label="Giảm số vi phạm Mục 2.1"
-                        className="p-1.5 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="p-1.5 text-[#888888] hover:text-white cursor-pointer"
                       >
                         <Minus className="w-3 h-3" strokeWidth={1.75} />
                       </button>
-                      <span className="px-2.5 text-xs font-mono tabular-nums text-[#111111]">
+                      <span className="px-2.5 text-xs font-mono tabular-nums text-[#FFFFFF]">
                         {activeSemester.v_2_1_count} lỗi
                       </span>
                       <button
@@ -1480,12 +1513,12 @@ function DrlTrackerContent({
                           })
                         }
                         aria-label="Tăng số vi phạm Mục 2.1"
-                        className="p-1.5 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="p-1.5 text-[#888888] hover:text-white cursor-pointer"
                       >
                         <Plus className="w-3 h-3" strokeWidth={1.75} />
                       </button>
                     </div>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[54px] text-right">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[54px] text-right">
                       {formatDrlScore(calc.score21)} / 10đ
                     </span>
                   </div>
@@ -1495,20 +1528,20 @@ function DrlTrackerContent({
                 <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#111111]">
+                      <span className="font-mono text-xs font-bold text-[#FFFFFF]">
                         Mục 2.2
                       </span>
-                      <span className="text-xs font-semibold text-[#111111]">
+                      <span className="text-xs font-semibold text-[#FFFFFF]">
                         Chấp hành nội quy, quy chế học vụ &amp; thi cử
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#71717A]">
+                    <p className="text-[11px] text-[#888888]">
                       Mặc định 15đ — trừ 5đ cho mỗi lần vi phạm.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <div className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9] print:hidden">
+                    <div className="inline-flex items-center border border-white/[0.08] rounded-md bg-[#161616] print:hidden">
                       <button
                         type="button"
                         onClick={() =>
@@ -1517,11 +1550,11 @@ function DrlTrackerContent({
                           })
                         }
                         aria-label="Giảm số vi phạm Mục 2.2"
-                        className="p-1.5 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="p-1.5 text-[#888888] hover:text-white cursor-pointer"
                       >
                         <Minus className="w-3 h-3" strokeWidth={1.75} />
                       </button>
-                      <span className="px-2.5 text-xs font-mono tabular-nums text-[#111111]">
+                      <span className="px-2.5 text-xs font-mono tabular-nums text-[#FFFFFF]">
                         {activeSemester.v_2_2_count} lỗi
                       </span>
                       <button
@@ -1532,12 +1565,12 @@ function DrlTrackerContent({
                           })
                         }
                         aria-label="Tăng số vi phạm Mục 2.2"
-                        className="p-1.5 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="p-1.5 text-[#888888] hover:text-white cursor-pointer"
                       >
                         <Plus className="w-3 h-3" strokeWidth={1.75} />
                       </button>
                     </div>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[54px] text-right">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[54px] text-right">
                       {formatDrlScore(calc.score22)} / 15đ
                     </span>
                   </div>
@@ -1547,38 +1580,38 @@ function DrlTrackerContent({
           </div>
 
           {/* MỤC 3 — CHÍNH TRỊ, XH, VH-VN-TT, CÔNG ÍCH (Tối đa 20đ) */}
-          <div className="bg-white border border-[#E4E4E7] rounded-xl overflow-hidden">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection(3)}
-              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ChevronDown
-                  className={`w-4 h-4 text-[#71717A] transition-transform shrink-0 ${
+                  className={`w-4 h-4 text-[#888888] transition-transform shrink-0 ${
                     openSections[3] ? '' : '-rotate-90'
                   }`}
                   strokeWidth={1.75}
                 />
-                <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                <span className="text-xs sm:text-sm font-bold text-[#FFFFFF] truncate">
                   Mục 3 · Hoạt động Chính trị, XH, VH-VN-TT &amp; Tuyên truyền
                 </span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <div className="hidden sm:block w-24 h-1.5 bg-[#EFEFEF] rounded-[1px] overflow-hidden">
+                <div className="hidden sm:block w-24 h-1.5 bg-white/[0.08] rounded-[1px] overflow-hidden">
                   <div
-                    className="h-full bg-[#111111]"
+                    className="h-full bg-[#0099FF]"
                     style={{ width: `${(calc.section3 / 20) * 100}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[64px] text-right">
+                <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[64px] text-right">
                   {formatDrlScore(calc.section3)} / 20đ
                 </span>
               </div>
             </button>
 
             {openSections[3] && (
-              <div className="border-t border-[#E4E4E7]">
+              <div className="border-t border-white/[0.08]">
                 {renderSubcategoryBlock(calc.sub31)}
                 {renderSubcategoryBlock(calc.sub32)}
                 {renderSubcategoryBlock(calc.sub33)}
@@ -1587,56 +1620,56 @@ function DrlTrackerContent({
           </div>
 
           {/* MỤC 4 — CÔNG DÂN & CỘNG ĐỒNG (Tối đa 25đ) */}
-          <div className="bg-white border border-[#E4E4E7] rounded-xl overflow-hidden">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection(4)}
-              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ChevronDown
-                  className={`w-4 h-4 text-[#71717A] transition-transform shrink-0 ${
+                  className={`w-4 h-4 text-[#888888] transition-transform shrink-0 ${
                     openSections[4] ? '' : '-rotate-90'
                   }`}
                   strokeWidth={1.75}
                 />
-                <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                <span className="text-xs sm:text-sm font-bold text-[#FFFFFF] truncate">
                   Mục 4 · Phẩm chất công dân &amp; Quan hệ cộng đồng
                 </span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <div className="hidden sm:block w-24 h-1.5 bg-[#EFEFEF] rounded-[1px] overflow-hidden">
+                <div className="hidden sm:block w-24 h-1.5 bg-white/[0.08] rounded-[1px] overflow-hidden">
                   <div
-                    className="h-full bg-[#111111]"
+                    className="h-full bg-[#0099FF]"
                     style={{ width: `${(calc.section4 / 25) * 100}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[64px] text-right">
+                <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[64px] text-right">
                   {formatDrlScore(calc.section4)} / 25đ
                 </span>
               </div>
             </button>
 
             {openSections[4] && (
-              <div className="border-t border-[#E4E4E7]">
+              <div className="border-t border-white/[0.08]">
                 {/* 4.1 Inline Violation Counter */}
-                <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-white">
+                <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#111111]">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#111111]">
+                      <span className="font-mono text-xs font-bold text-[#FFFFFF]">
                         Mục 4.1
                       </span>
-                      <span className="text-xs font-semibold text-[#111111]">
+                      <span className="text-xs font-semibold text-[#FFFFFF]">
                         Tuần SHCD sinh viên, cập nhật cư trú &amp; ký cam kết
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#71717A]">
+                    <p className="text-[11px] text-[#888888]">
                       Mặc định 15đ — trừ 5đ cho mỗi lần vi phạm / không tham gia.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <div className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9] print:hidden">
+                    <div className="inline-flex items-center border border-white/[0.08] rounded-md bg-[#161616] print:hidden">
                       <button
                         type="button"
                         onClick={() =>
@@ -1645,11 +1678,11 @@ function DrlTrackerContent({
                           })
                         }
                         aria-label="Giảm số vi phạm Mục 4.1"
-                        className="p-1.5 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="p-1.5 text-[#888888] hover:text-white cursor-pointer"
                       >
                         <Minus className="w-3 h-3" strokeWidth={1.75} />
                       </button>
-                      <span className="px-2.5 text-xs font-mono tabular-nums text-[#111111]">
+                      <span className="px-2.5 text-xs font-mono tabular-nums text-[#FFFFFF]">
                         {activeSemester.v_4_1_count} lỗi
                       </span>
                       <button
@@ -1660,12 +1693,12 @@ function DrlTrackerContent({
                           })
                         }
                         aria-label="Tăng số vi phạm Mục 4.1"
-                        className="p-1.5 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        className="p-1.5 text-[#888888] hover:text-white cursor-pointer"
                       >
                         <Plus className="w-3 h-3" strokeWidth={1.75} />
                       </button>
                     </div>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[54px] text-right">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[54px] text-right">
                       {formatDrlScore(calc.score41)} / 15đ
                     </span>
                   </div>
@@ -1678,38 +1711,38 @@ function DrlTrackerContent({
           </div>
 
           {/* MỤC 5 — CÁN BỘ LỚP, ĐOÀN–HỘI, THÀNH TÍCH ĐẶC BIỆT (Tối đa 10đ) */}
-          <div className="bg-white border border-[#E4E4E7] rounded-xl overflow-hidden">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection(5)}
-              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ChevronDown
-                  className={`w-4 h-4 text-[#71717A] transition-transform shrink-0 ${
+                  className={`w-4 h-4 text-[#888888] transition-transform shrink-0 ${
                     openSections[5] ? '' : '-rotate-90'
                   }`}
                   strokeWidth={1.75}
                 />
-                <span className="text-xs sm:text-sm font-bold text-[#111111] truncate">
+                <span className="text-xs sm:text-sm font-bold text-[#FFFFFF] truncate">
                   Mục 5 · Công tác Cán bộ lớp, Đoàn–Hội, CLB &amp; Thành tích đặc biệt
                 </span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <div className="hidden sm:block w-24 h-1.5 bg-[#EFEFEF] rounded-[1px] overflow-hidden">
+                <div className="hidden sm:block w-24 h-1.5 bg-white/[0.08] rounded-[1px] overflow-hidden">
                   <div
-                    className="h-full bg-[#111111]"
+                    className="h-full bg-[#0099FF]"
                     style={{ width: `${(calc.section5 / 10) * 100}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-[#111111] min-w-[64px] text-right">
+                <span className="font-mono text-xs font-bold tabular-nums text-[#FFFFFF] min-w-[64px] text-right">
                   {formatDrlScore(calc.section5)} / 10đ
                 </span>
               </div>
             </button>
 
             {openSections[5] && (
-              <div className="border-t border-[#E4E4E7]">
+              <div className="border-t border-white/[0.08]">
                 {renderSubcategoryBlock(calc.sub51)}
                 {renderSubcategoryBlock(calc.sub52)}
               </div>
@@ -1718,12 +1751,12 @@ function DrlTrackerContent({
         </section>
 
         {/* KHỐI 3 — XUẤT BẢNG KÊ KHAI ĐRL (.CSV UTF-8 / IN PDF) */}
-        <section className="bg-white border border-[#E4E4E7] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+        <section className="bg-[#111111] border border-white/[0.08] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
           <div className="space-y-1">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111111]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#FFFFFF]">
               Xuất bảng kê khai ĐRL cuối kỳ
             </h3>
-            <p className="text-xs text-[#71717A]">
+            <p className="text-xs text-[#888888]">
               Xuất tệp CSV (UTF-8 chuẩn Excel) hoặc in PDF để đối chiếu và nhập trực tiếp vào cổng đánh giá của trường.
             </p>
           </div>
@@ -1737,7 +1770,7 @@ function DrlTrackerContent({
                   `Đã tải xuống bảng kê khai ĐRL ${activeSemester.semester_name} (.csv).`
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
               Xuất bảng kê khai ĐRL (.CSV)
@@ -1746,7 +1779,7 @@ function DrlTrackerContent({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-white border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#111111] border border-white/[0.18] text-[#FFFFFF] hover:bg-white/[0.12] hover:text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
               In / Lưu PDF
@@ -1757,29 +1790,29 @@ function DrlTrackerContent({
         {/* Proof Image Lightbox Modal */}
         {previewProofUrl && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/40 print:hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm print:hidden"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setPreviewProofUrl(null);
             }}
           >
-            <div className="max-w-2xl w-full bg-white border border-[#111111] rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#111111] truncate">
+            <div className="max-w-2xl w-full bg-[#111111] border border-white/[0.18] rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#FFFFFF] truncate">
                   Minh chứng · {previewProofTitle}
                 </span>
                 <button
                   type="button"
                   onClick={() => setPreviewProofUrl(null)}
-                  className="p-1 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                  className="p-1 text-[#888888] hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" strokeWidth={1.75} />
                 </button>
               </div>
-              <div className="p-4 bg-[#F9F9F9] flex justify-center">
+              <div className="p-4 bg-[#161616] flex justify-center">
                 <img
                   src={previewProofUrl}
                   alt={previewProofTitle}
-                  className="max-h-[70vh] object-contain border border-[#E4E4E7] rounded"
+                  className="max-h-[70vh] object-contain border border-white/[0.08] rounded"
                 />
               </div>
             </div>
@@ -1794,16 +1827,16 @@ function DrlTrackerContent({
         : 'Lỗi không xác định trong quá trình kết xuất giao diện ĐRL.';
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white border border-[#111111] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#B91C1C]" strokeWidth={1.75} />
+        <div className="bg-[#111111] border border-white/[0.18] rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#888888]">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-400" strokeWidth={1.75} />
             <span>ĐIỂM RÈN LUYỆN · KHÔI PHỤC HIỂN THỊ</span>
           </div>
-          <p className="text-xs text-[#52525B]">{detail}</p>
+          <p className="text-xs text-[#A1A1AA]">{detail}</p>
           <button
             type="button"
             onClick={onRequestReload}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
             Tải lại trang ĐRL

@@ -65,15 +65,15 @@ const STATUS_META: Record<
 > = {
   todo: {
     label: 'Chưa làm',
-    badgeClass: 'bg-[#F9F9F9] text-[#71717A] border-[#E4E4E7]',
+    badgeClass: 'bg-[#161616] text-[#888888] border-white/[0.08]',
   },
   in_progress: {
     label: 'Đang triển khai',
-    badgeClass: 'bg-white text-[#111111] border-[#111111]',
+    badgeClass: 'bg-[#111111] text-[#FFFFFF] border-white/[0.18]',
   },
   done: {
     label: 'Hoàn thành',
-    badgeClass: 'bg-[#111111] text-white border-[#111111]',
+    badgeClass: 'bg-[#0099FF] text-white border-white/[0.18]',
   },
 };
 
@@ -169,15 +169,15 @@ export function KickoffPlaybookTab({
   // Empty State
   if (!activePlaybook) {
     return (
-      <div className="bg-white border border-[#E4E4E7] rounded-xl p-10 text-center space-y-4">
-        <div className="inline-flex items-center justify-center w-11 h-11 rounded-full border border-[#111111] bg-[#F9F9F9] text-[#111111]">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-xl p-10 text-center space-y-4">
+        <div className="inline-flex items-center justify-center w-11 h-11 rounded-full border border-white/[0.18] bg-[#161616] text-[#FFFFFF]">
           <Sparkles className="w-5 h-5" strokeWidth={1.5} />
         </div>
         <div className="space-y-1.5 max-w-lg mx-auto">
-          <h2 className="text-lg font-bold tracking-tight text-[#111111]">
+          <h2 className="text-lg font-bold tracking-tight text-[#FFFFFF]">
             Chưa có Lộ trình triển khai cho {space.code}
           </h2>
-          <p className="text-xs text-[#71717A] leading-relaxed">
+          <p className="text-xs text-[#888888] leading-relaxed">
             Trợ lý Khởi tạo (Smart Kickoff Playbook) sẽ đọc các tài liệu, ghi chú và quy tắc đã có trên web để tự động dựng lộ trình hành động chuẩn hóa — kèm Agenda họp, Outline học sâu + Mini-Quiz và đồng bộ 1 chạm sang Bảng Masterplan.
           </p>
         </div>
@@ -185,7 +185,7 @@ export function KickoffPlaybookTab({
           <button
             type="button"
             onClick={() => onOpenWizard(null)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
             Khởi tạo lộ trình (AI)
@@ -553,24 +553,24 @@ export function KickoffPlaybookTab({
   return (
     <div className="space-y-6">
       {/* Top Progress & Action Card */}
-      <section className="bg-white border border-[#E4E4E7] rounded-xl p-6 space-y-5">
+      <section className="bg-[#111111] border border-white/[0.08] rounded-xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="space-y-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-[#111111] rounded text-[#111111]">
+              <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/[0.18] rounded text-[#FFFFFF]">
                 {typeMeta?.shortLabel || 'LỘ TRÌNH'}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
+              <span className="font-mono text-[11px] tabular-nums text-[#888888]">
                 Hạn đích: {formatVnDayMonth(activePlaybook.target_deadline)}
               </span>
               {activePlaybook.synced_to_masterplan && (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded bg-[#F9F9F9] border border-[#E4E4E7] text-[#111111]">
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded bg-[#161616] border border-white/[0.08] text-[#FFFFFF]">
                   <Check className="w-3 h-3" strokeWidth={2} />
                   Đã đồng bộ Masterplan
                 </span>
               )}
               {activePlaybook.pii_masked_count > 0 && (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded bg-[#F9F9F9] border border-[#E4E4E7] text-[#71717A]">
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded bg-[#161616] border border-white/[0.08] text-[#888888]">
                   <Lock className="w-3 h-3" strokeWidth={1.5} />
                   Đã che {activePlaybook.pii_masked_count} mục PII
                 </span>
@@ -578,7 +578,7 @@ export function KickoffPlaybookTab({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-bold tracking-tight text-[#111111]">
+              <h2 className="text-xl font-bold tracking-tight text-[#FFFFFF]">
                 {activePlaybook.title}
               </h2>
               {playbooks.length > 1 && (
@@ -586,7 +586,7 @@ export function KickoffPlaybookTab({
                   value={activePlaybook.id}
                   onChange={(e) => setSelectedPlaybookId(e.target.value)}
                   aria-label="Chọn lộ trình khác"
-                  className="px-2.5 py-1 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md text-[#111111]"
+                  className="px-2.5 py-1 text-xs bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF]"
                 >
                   {playbooks.map((pb) => (
                     <option key={pb.id} value={pb.id}>
@@ -598,7 +598,7 @@ export function KickoffPlaybookTab({
             </div>
 
             {activePlaybook.goal && (
-              <p className="text-xs text-[#71717A] leading-relaxed max-w-2xl">
+              <p className="text-xs text-[#888888] leading-relaxed max-w-2xl">
                 {activePlaybook.goal}
               </p>
             )}
@@ -612,8 +612,8 @@ export function KickoffPlaybookTab({
               disabled={activePlaybook.synced_to_masterplan}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
                 activePlaybook.synced_to_masterplan
-                  ? 'bg-[#F4F4F5] text-[#71717A] border border-[#E4E4E7] cursor-default'
-                  : 'bg-[#111111] hover:bg-[#27272A] text-white cursor-pointer'
+                  ? 'bg-[#1C1C1C] text-[#888888] border border-white/[0.08] cursor-default'
+                  : 'bg-[#0099FF] hover:bg-[#0088EE] text-white cursor-pointer'
               }`}
             >
               <Table2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -625,7 +625,7 @@ export function KickoffPlaybookTab({
             <button
               type="button"
               onClick={() => onOpenWizard(activePlaybook)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#111111] bg-white border-[1.5px] border-[#111111] hover:bg-[#111111] hover:text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#111111] border-[1.5px] border-white/[0.18] hover:bg-white/[0.12] hover:text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
               Tái tạo / Điều chỉnh bằng AI
@@ -636,7 +636,7 @@ export function KickoffPlaybookTab({
               onClick={() => onDeletePlaybook(activePlaybook.id)}
               title="Xóa lộ trình này"
               aria-label="Xóa lộ trình này"
-              className="p-2 text-[#71717A] hover:text-[#B91C1C] border border-[#E4E4E7] hover:border-[#B91C1C] rounded-lg transition-colors cursor-pointer"
+              className="p-2 text-[#888888] hover:text-red-400 border border-white/[0.08] hover:border-red-500/60 rounded-lg transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
@@ -646,19 +646,19 @@ export function KickoffPlaybookTab({
         {/* Progress Bar */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-            <span className="text-[#71717A]">
+            <span className="text-[#888888]">
               Tiến độ lộ trình: {completionStats.doneSteps}/{completionStats.totalSteps} chặng hoàn thành
             </span>
-            <span className="font-bold text-[#111111]">{completionStats.percent}%</span>
+            <span className="font-bold text-[#FFFFFF]">{completionStats.percent}%</span>
           </div>
-          <div className="w-full h-2 bg-[#EFEFEF] rounded-[2px] overflow-hidden">
+          <div className="w-full h-2 bg-white/[0.08] rounded-[2px] overflow-hidden">
             <div
-              className="h-full bg-[#111111] transition-all duration-300"
+              className="h-full bg-[#0099FF] transition-all duration-300"
               style={{ width: `${completionStats.percent}%` }}
             />
           </div>
           {activePlaybook.engine_note && (
-            <div className="text-[11px] text-[#71717A]">{activePlaybook.engine_note}</div>
+            <div className="text-[11px] text-[#888888]">{activePlaybook.engine_note}</div>
           )}
         </div>
       </section>
@@ -678,7 +678,7 @@ export function KickoffPlaybookTab({
               {/* Vertical Hairline Connector */}
               {!isLast && (
                 <div
-                  className="absolute left-[15px] sm:left-[17px] top-9 bottom-[-20px] w-px bg-[#E4E4E7]"
+                  className="absolute left-[15px] sm:left-[17px] top-9 bottom-[-20px] w-px bg-white/[0.10]"
                   aria-hidden="true"
                 />
               )}
@@ -687,21 +687,21 @@ export function KickoffPlaybookTab({
               <div
                 className={`absolute left-0 top-5 w-8 h-8 sm:w-9 sm:h-9 rounded-full border-[1.5px] flex items-center justify-center font-mono text-xs font-bold tabular-nums transition-colors ${
                   step.status === 'done'
-                    ? 'bg-[#111111] text-white border-[#111111]'
+                    ? 'bg-[#0099FF] text-white border-white/[0.18]'
                     : step.status === 'in_progress'
-                      ? 'bg-white text-[#111111] border-[#111111]'
-                      : 'bg-[#F9F9F9] text-[#71717A] border-[#E4E4E7]'
+                      ? 'bg-[#111111] text-[#FFFFFF] border-white/[0.18]'
+                      : 'bg-[#161616] text-[#888888] border-white/[0.08]'
                 }`}
               >
                 {stepNum}
               </div>
 
               {/* Step Card */}
-              <article className="bg-white border border-[#E4E4E7] hover:border-[#111111]/40 rounded-xl p-5 space-y-4 transition-colors">
+              <article className="bg-[#111111] border border-white/[0.08] hover:border-white/[0.22] rounded-xl p-5 space-y-4 transition-colors">
                 {/* Step Header */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#71717A]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#888888]">
                       <span className="uppercase tracking-wider">{step.phase}</span>
                       <span aria-hidden="true">·</span>
                       <label className="inline-flex items-center gap-1 cursor-pointer">
@@ -713,24 +713,24 @@ export function KickoffPlaybookTab({
                             handleUpdateStep(step.id, { suggested_due_at: e.target.value })
                           }
                           aria-label={`Ngày đề xuất cho bước ${step.title}`}
-                          className="bg-transparent font-mono tabular-nums text-[11px] text-[#111111] focus:outline-none border-b border-transparent hover:border-[#111111] cursor-pointer"
+                          className="bg-transparent font-mono tabular-nums text-[11px] text-[#FFFFFF] focus:outline-none border-b border-transparent hover:border-white/[0.24] cursor-pointer"
                         />
                       </label>
                     </div>
                     <h3
                       className={`text-base font-bold tracking-tight ${
-                        step.status === 'done' ? 'line-through text-[#71717A]' : 'text-[#111111]'
+                        step.status === 'done' ? 'line-through text-[#888888]' : 'text-[#FFFFFF]'
                       }`}
                     >
                       {step.title}
                     </h3>
                     {step.description && (
-                      <p className="text-xs text-[#71717A] leading-relaxed">{step.description}</p>
+                      <p className="text-xs text-[#888888] leading-relaxed">{step.description}</p>
                     )}
                   </div>
 
                   {/* Status Switcher */}
-                  <div className="inline-flex items-center border border-[#E4E4E7] rounded-lg p-0.5 bg-[#F9F9F9] shrink-0 self-start">
+                  <div className="inline-flex items-center border border-white/[0.08] rounded-lg p-0.5 bg-[#161616] shrink-0 self-start">
                     {(['todo', 'in_progress', 'done'] as PlaybookStepStatus[]).map((stKey) => {
                       const active = step.status === stKey;
                       return (
@@ -741,7 +741,7 @@ export function KickoffPlaybookTab({
                           className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                             active
                               ? STATUS_META[stKey].badgeClass + ' border'
-                              : 'text-[#71717A] hover:text-[#111111]'
+                              : 'text-[#888888] hover:text-white'
                           }`}
                         >
                           {STATUS_META[stKey].label}
@@ -752,8 +752,8 @@ export function KickoffPlaybookTab({
                 </div>
 
                 {/* Sub-Checklist */}
-                <div className="space-y-2 pt-2 border-t border-[#E4E4E7]">
-                  <div className="flex items-center justify-between text-[11px] font-mono text-[#71717A] tabular-nums">
+                <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-[#888888] tabular-nums">
                     <span className="inline-flex items-center gap-1.5">
                       <ClipboardList className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Checklist hành động ({doneChecks}/{step.checklist.length})
@@ -767,17 +767,17 @@ export function KickoffPlaybookTab({
                     {step.checklist.map((item) => (
                       <label
                         key={item.id}
-                        className="flex items-start gap-2.5 px-2.5 py-1.5 rounded-md hover:bg-[#F9F9F9] cursor-pointer text-xs"
+                        className="flex items-start gap-2.5 px-2.5 py-1.5 rounded-md hover:bg-white/[0.06] cursor-pointer text-xs"
                       >
                         <input
                           type="checkbox"
                           checked={item.done}
                           onChange={() => handleToggleChecklistItem(step.id, item.id)}
-                          className="mt-0.5 accent-[#111111] shrink-0 cursor-pointer"
+                          className="mt-0.5 accent-[#0099FF] shrink-0 cursor-pointer"
                         />
                         <span
                           className={`leading-snug ${
-                            item.done ? 'line-through text-[#71717A]' : 'text-[#111111]'
+                            item.done ? 'line-through text-[#888888]' : 'text-[#FFFFFF]'
                           }`}
                         >
                           {item.text}
@@ -800,11 +800,11 @@ export function KickoffPlaybookTab({
                         }))
                       }
                       placeholder="+ Thêm đầu mục checklist cho bước này..."
-                      className="flex-1 px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="px-2.5 py-1.5 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md cursor-pointer whitespace-nowrap"
+                      className="px-2.5 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md cursor-pointer whitespace-nowrap"
                     >
                       Thêm
                     </button>
@@ -813,16 +813,16 @@ export function KickoffPlaybookTab({
 
                 {/* CONTEXTUAL WIDGET 1: MEETING AGENDA + SAVE AS MEETING NOTE */}
                 {step.is_meeting_step && (
-                  <div className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-xl p-4 space-y-3">
+                  <div className="bg-[#161616] border border-white/[0.08] rounded-xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111111]">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FFFFFF]">
                         <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Agenda &amp; Nội dung dự kiến trước buổi họp
                       </div>
                       <button
                         type="button"
                         onClick={() => handleSaveMeetingAgendaToNote(step)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Lưu thành Ghi chú họp
@@ -835,7 +835,7 @@ export function KickoffPlaybookTab({
                         handleUpdateStep(step.id, { meeting_agenda: e.target.value })
                       }
                       placeholder="Nhập Agenda, câu hỏi cần chốt và nội dung dự kiến trước buổi họp..."
-                      className="w-full px-3 py-2 text-xs font-sans leading-relaxed bg-white border border-[#E4E4E7] focus:border-[#111111] rounded-lg focus:outline-none"
+                      className="w-full px-3 py-2 text-xs font-sans leading-relaxed bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded-lg focus:outline-none"
                     />
                   </div>
                 )}
@@ -845,11 +845,11 @@ export function KickoffPlaybookTab({
                   (step.is_outline_step ||
                     step.is_study_sections_step ||
                     step.is_mini_quiz_step) && (
-                    <div className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-xl p-4 space-y-3">
+                    <div className="bg-[#161616] border border-white/[0.08] rounded-xl p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="inline-flex items-center gap-2">
-                          <GraduationCap className="w-4 h-4 text-[#111111]" strokeWidth={1.5} />
-                          <span className="text-xs font-bold text-[#111111]">
+                          <GraduationCap className="w-4 h-4 text-[#FFFFFF]" strokeWidth={1.5} />
+                          <span className="text-xs font-bold text-[#FFFFFF]">
                             {step.is_outline_step
                               ? `Outline kiến thức cần học (${activePlaybook.study_sections_json.length} phần)`
                               : step.is_study_sections_step
@@ -861,7 +861,7 @@ export function KickoffPlaybookTab({
                           <button
                             type="button"
                             onClick={() => setShowAddSectionForm((v) => !v)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md cursor-pointer"
                           >
                             <Plus className="w-3 h-3" strokeWidth={1.75} />
                             Thêm phần Outline
@@ -872,7 +872,7 @@ export function KickoffPlaybookTab({
                       {step.is_outline_step && showAddSectionForm && (
                         <form
                           onSubmit={handleAddStudySection}
-                          className="bg-white border border-[#111111] rounded-lg p-3 space-y-2"
+                          className="bg-[#111111] border border-white/[0.18] rounded-lg p-3 space-y-2"
                         >
                           <input
                             type="text"
@@ -880,26 +880,26 @@ export function KickoffPlaybookTab({
                             value={newSectionTitle}
                             onChange={(e) => setNewSectionTitle(e.target.value)}
                             placeholder="Tên phần / chương mới (VD: Chương 4: Kiểm định giả thuyết)"
-                            className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md focus:outline-none focus:border-[#111111]"
+                            className="w-full px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                           />
                           <input
                             type="text"
                             value={newSectionSummary}
                             onChange={(e) => setNewSectionSummary(e.target.value)}
                             placeholder="Tóm tắt ngắn kiến thức trọng tâm..."
-                            className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md focus:outline-none focus:border-[#111111]"
+                            className="w-full px-2.5 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                           />
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setShowAddSectionForm(false)}
-                              className="px-2.5 py-1 text-[11px] text-[#71717A] cursor-pointer"
+                              className="px-2.5 py-1 text-[11px] text-[#888888] cursor-pointer"
                             >
                               Hủy
                             </button>
                             <button
                               type="submit"
-                              className="px-3 py-1 text-[11px] font-medium bg-[#111111] text-white rounded-md cursor-pointer"
+                              className="px-3 py-1 text-[11px] font-medium bg-[#0099FF] text-white rounded-md cursor-pointer"
                             >
                               Lưu phần
                             </button>
@@ -913,7 +913,7 @@ export function KickoffPlaybookTab({
                           return (
                             <div
                               key={sec.id}
-                              className="bg-white border border-[#E4E4E7] rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                              className="bg-[#111111] border border-white/[0.08] rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                             >
                               <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                 <input
@@ -921,29 +921,29 @@ export function KickoffPlaybookTab({
                                   checked={sec.mastered}
                                   onChange={() => handleToggleSectionMastered(sec.id)}
                                   aria-label={`Đánh dấu đã học xong ${sec.title}`}
-                                  className="mt-1 accent-[#111111] shrink-0 cursor-pointer"
+                                  className="mt-1 accent-[#0099FF] shrink-0 cursor-pointer"
                                 />
                                 <div className="space-y-1 min-w-0">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono text-[11px] font-semibold text-[#71717A] tabular-nums">
+                                    <span className="font-mono text-[11px] font-semibold text-[#888888] tabular-nums">
                                       P{String(sIdx + 1).padStart(2, '0')}
                                     </span>
                                     <span
                                       className={`text-xs font-bold ${
                                         sec.mastered
-                                          ? 'text-[#71717A] line-through'
-                                          : 'text-[#111111]'
+                                          ? 'text-[#888888] line-through'
+                                          : 'text-[#FFFFFF]'
                                       }`}
                                     >
                                       {sec.title}
                                     </span>
                                     {sec.quiz_score !== null && (
-                                      <span className="font-mono text-[10px] tabular-nums px-2 py-0.5 rounded border border-[#111111] bg-[#F9F9F9] text-[#111111]">
+                                      <span className="font-mono text-[10px] tabular-nums px-2 py-0.5 rounded border border-white/[0.18] bg-[#161616] text-[#FFFFFF]">
                                         Quiz: {sec.quiz_score}%
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-[11px] text-[#71717A] leading-relaxed">
+                                  <p className="text-[11px] text-[#888888] leading-relaxed">
                                     {sec.summary}
                                   </p>
                                   {sec.key_concepts.length > 0 && (
@@ -951,7 +951,7 @@ export function KickoffPlaybookTab({
                                       {sec.key_concepts.map((kc) => (
                                         <span
                                           key={kc}
-                                          className="text-[10px] px-2 py-0.5 bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+                                          className="text-[10px] px-2 py-0.5 bg-[#161616] border border-white/[0.08] rounded text-[#FFFFFF]"
                                         >
                                           {kc}
                                         </span>
@@ -966,7 +966,7 @@ export function KickoffPlaybookTab({
                                   type="button"
                                   disabled={isGen}
                                   onClick={() => handleOpenSectionQuiz(sec, false)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
                                 >
                                   {isGen ? (
                                     <>
@@ -994,25 +994,25 @@ export function KickoffPlaybookTab({
                     <div
                       className={`rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                         studyProgress.allPassed
-                          ? 'bg-white border-[1.5px] border-[#111111]'
-                          : 'bg-[#F9F9F9] border-[#E4E4E7]'
+                          ? 'bg-[#111111] border-[1.5px] border-white/[0.18]'
+                          : 'bg-[#161616] border-white/[0.08]'
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-[#111111]">
+                          <span className="text-xs font-bold text-[#FFFFFF]">
                             Bài Tổng kiểm tra lại toàn phần (Final Mock Test)
                           </span>
-                          <span className="font-mono text-[11px] tabular-nums px-2 py-0.5 rounded border border-[#E4E4E7] bg-white text-[#111111]">
+                          <span className="font-mono text-[11px] tabular-nums px-2 py-0.5 rounded border border-white/[0.08] bg-[#111111] text-[#FFFFFF]">
                             {studyProgress.passedCount}/{studyProgress.totalCount} phần đã hoàn tất
                           </span>
                           {activePlaybook.final_exam_score !== null && (
-                            <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded bg-[#111111] text-white">
+                            <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded bg-[#0099FF] text-white">
                               Điểm gần nhất: {activePlaybook.final_exam_score}%
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#71717A] leading-relaxed">
+                        <p className="text-[11px] text-[#888888] leading-relaxed">
                           {studyProgress.allPassed
                             ? 'Toàn bộ các phần trong Outline đã sẵn sàng. Bạn có thể làm bài Tổng kiểm tra bao phủ toàn bộ học phần ngay bây giờ.'
                             : 'Hoàn thành Mini-Quiz hoặc đánh dấu học xong toàn bộ các phần Outline phía trên để mở khóa chuẩn (hoặc chọn làm thử ngay nếu muốn tự đánh giá đầu vào).'}
@@ -1026,8 +1026,8 @@ export function KickoffPlaybookTab({
                           onClick={() => handleOpenFinalExam(false)}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                             studyProgress.allPassed
-                              ? 'bg-[#111111] hover:bg-[#27272A] text-white'
-                              : 'bg-white border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white'
+                              ? 'bg-[#0099FF] hover:bg-[#0088EE] text-white'
+                              : 'bg-[#111111] border border-white/[0.18] text-[#FFFFFF] hover:bg-white/[0.12] hover:text-white'
                           }`}
                         >
                           {quizGeneratingId === 'final' ? (
@@ -1050,8 +1050,8 @@ export function KickoffPlaybookTab({
 
                 {/* CONTEXTUAL WIDGET 4: OUTPUT AUDIT / AI QA QUICK JUMP */}
                 {step.is_audit_step && (
-                  <div className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs text-[#111111]">
+                  <div className="bg-[#161616] border border-white/[0.08] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-[#FFFFFF]">
                       <ShieldCheck className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                       <span>
                         Đối chiếu sản phẩm đầu ra với toàn bộ Quy tắc kiểm duyệt của {space.code}.
@@ -1060,7 +1060,7 @@ export function KickoffPlaybookTab({
                     <button
                       type="button"
                       onClick={() => onOpenAuditor(linkedDeliverableId)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Mở cổng AI Kiểm duyệt
                       <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1072,9 +1072,9 @@ export function KickoffPlaybookTab({
                 {step.is_retrospective_step && (
                   <form
                     onSubmit={(e) => handleExtractLessonToRule(e, step)}
-                    className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-xl p-4 space-y-2.5"
+                    className="bg-[#161616] border border-white/[0.08] rounded-xl p-4 space-y-2.5"
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#111111]">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#FFFFFF]">
                       <ShieldAlert className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Rút kinh nghiệm &amp; Đóng gói thành Quy tắc cho các dự án sau
                     </div>
@@ -1089,7 +1089,7 @@ export function KickoffPlaybookTab({
                           }))
                         }
                         placeholder="VD: Luôn chốt bản thiết kế in ấn trước ngày chạy sự kiện ít nhất 48h để kịp test màu..."
-                        className="flex-1 px-3 py-1.5 text-xs bg-white border border-[#E4E4E7] focus:border-[#111111] rounded-md focus:outline-none"
+                        className="flex-1 px-3 py-1.5 text-xs bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 rounded-md focus:outline-none"
                       />
                       <select
                         value={lessonSeverity[step.id] || 'warning'}
@@ -1100,7 +1100,7 @@ export function KickoffPlaybookTab({
                           }))
                         }
                         aria-label="Mức độ quy tắc"
-                        className="px-2.5 py-1.5 text-xs bg-white border border-[#E4E4E7] rounded-md text-[#111111]"
+                        className="px-2.5 py-1.5 text-xs bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF]"
                       >
                         <option value="forbidden">Cấm kỵ / Bắt buộc</option>
                         <option value="warning">Lưu ý quan trọng</option>
@@ -1109,7 +1109,7 @@ export function KickoffPlaybookTab({
                       <button
                         type="submit"
                         disabled={!(lessonDrafts[step.id] || '').trim()}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
                       >
                         <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Trích xuất bài học thành Quy tắc (Rules)
@@ -1126,20 +1126,20 @@ export function KickoffPlaybookTab({
       {/* INLINE MONOCHROME QUIZ RUNNER MODAL (Mini-Quiz & Final Mock Test) */}
       {activeQuiz && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111111]/30 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm backdrop-blur-[1px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setActiveQuiz(null);
           }}
         >
-          <div className="w-full max-w-2xl max-h-[88vh] bg-white border-[1.5px] border-[#111111] rounded-xl flex flex-col overflow-hidden text-[#111111]">
-            <div className="px-6 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-3 shrink-0">
+          <div className="w-full max-w-2xl max-h-[88vh] bg-[#111111] border-[1.5px] border-white/[0.18] rounded-xl flex flex-col overflow-hidden text-[#FFFFFF]">
+            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-[#888888]">
                   {activeQuiz.mode === 'final'
                     ? 'FINAL MOCK TEST · TỔNG KIỂM TRA TOÀN PHẦN'
                     : 'MINI-QUIZ · KIỂM TRA TỪNG PHẦN'}
                 </div>
-                <h3 className="text-sm font-bold text-[#111111] truncate mt-0.5">
+                <h3 className="text-sm font-bold text-[#FFFFFF] truncate mt-0.5">
                   {activeQuiz.title}
                 </h3>
               </div>
@@ -1157,7 +1157,7 @@ export function KickoffPlaybookTab({
                       if (sec) void handleOpenSectionQuiz(sec, true);
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-[#F9F9F9] border border-[#E4E4E7] hover:border-[#111111] rounded-md cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#FFFFFF] bg-[#161616] border border-white/[0.08] hover:border-white/[0.24] rounded-md cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className="w-3 h-3" strokeWidth={1.5} />
                   Đổi bộ câu hỏi (AI)
@@ -1166,7 +1166,7 @@ export function KickoffPlaybookTab({
                   type="button"
                   onClick={() => setActiveQuiz(null)}
                   aria-label="Đóng bài kiểm tra"
-                  className="p-1.5 text-[#71717A] hover:text-[#111111] rounded cursor-pointer"
+                  className="p-1.5 text-[#888888] hover:text-white rounded cursor-pointer"
                 >
                   <X className="w-4 h-4" strokeWidth={1.75} />
                 </button>
@@ -1175,19 +1175,19 @@ export function KickoffPlaybookTab({
 
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
               {quizSubmitted && (
-                <div className="bg-[#F9F9F9] border-[1.5px] border-[#111111] rounded-xl p-4 flex items-center justify-between gap-4">
+                <div className="bg-[#161616] border-[1.5px] border-white/[0.18] rounded-xl p-4 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-5 h-5 text-[#111111] shrink-0" strokeWidth={1.75} />
+                    <CheckCircle2 className="w-5 h-5 text-[#FFFFFF] shrink-0" strokeWidth={1.75} />
                     <div>
-                      <div className="text-xs font-bold text-[#111111]">
+                      <div className="text-xs font-bold text-[#FFFFFF]">
                         Kết quả chấm điểm tức thì
                       </div>
-                      <div className="text-[11px] text-[#71717A]">
+                      <div className="text-[11px] text-[#888888]">
                         Xem giải thích chi tiết bên dưới từng câu để củng cố kiến thức.
                       </div>
                     </div>
                   </div>
-                  <div className="font-mono text-2xl font-bold tabular-nums text-[#111111]">
+                  <div className="font-mono text-2xl font-bold tabular-nums text-[#FFFFFF]">
                     {Math.round(
                       (activeQuiz.questions.filter(
                         (q) => quizAnswers[q.id] === q.correct_index
@@ -1206,13 +1206,13 @@ export function KickoffPlaybookTab({
                 return (
                   <div
                     key={q.id}
-                    className="border border-[#E4E4E7] rounded-xl p-4 space-y-3 bg-white"
+                    className="border border-white/[0.08] rounded-xl p-4 space-y-3 bg-[#111111]"
                   >
                     <div className="flex items-start gap-2.5">
-                      <span className="font-mono text-xs font-bold tabular-nums text-[#71717A] shrink-0 mt-0.5">
+                      <span className="font-mono text-xs font-bold tabular-nums text-[#888888] shrink-0 mt-0.5">
                         {String(qIdx + 1).padStart(2, '0')}
                       </span>
-                      <p className="text-xs font-semibold text-[#111111] leading-relaxed">
+                      <p className="text-xs font-semibold text-[#FFFFFF] leading-relaxed">
                         {q.question}
                       </p>
                     </div>
@@ -1224,17 +1224,17 @@ export function KickoffPlaybookTab({
                         const isAnswer = q.correct_index === oIdx;
 
                         let optClass =
-                          'bg-white border-[#E4E4E7] text-[#111111] hover:border-[#111111]';
+                          'bg-[#111111] border-white/[0.08] text-[#FFFFFF] hover:border-white/[0.24]';
                         if (quizSubmitted) {
                           if (isAnswer) {
-                            optClass = 'bg-[#F0FDF4] border-[#15803D] text-[#111111] font-medium';
+                            optClass = 'bg-emerald-500/10 border-emerald-500/45 text-[#FFFFFF] font-medium';
                           } else if (chosen && !isAnswer) {
-                            optClass = 'bg-[#FEF2F2] border-[#B91C1C] text-[#B91C1C]';
+                            optClass = 'bg-red-500/10 border-red-500/50 text-red-400';
                           } else {
-                            optClass = 'bg-[#F9F9F9] border-[#E4E4E7] text-[#71717A]';
+                            optClass = 'bg-[#161616] border-white/[0.08] text-[#888888]';
                           }
                         } else if (chosen) {
-                          optClass = 'bg-[#111111] border-[#111111] text-white font-medium';
+                          optClass = 'bg-[#0099FF] border-white/[0.18] text-white font-medium';
                         }
 
                         return (
@@ -1257,7 +1257,7 @@ export function KickoffPlaybookTab({
                     </div>
 
                     {quizSubmitted && (
-                      <div className="ml-6 px-3 py-2 rounded-lg bg-[#F9F9F9] border border-[#E4E4E7] text-[11px] leading-relaxed text-[#111111]">
+                      <div className="ml-6 px-3 py-2 rounded-lg bg-[#161616] border border-white/[0.08] text-[11px] leading-relaxed text-[#FFFFFF]">
                         <span className="font-mono font-semibold mr-1.5">
                           {isCorrect ? 'ĐÚNG ·' : 'GIẢI THÍCH ·'}
                         </span>
@@ -1269,8 +1269,8 @@ export function KickoffPlaybookTab({
               })}
             </div>
 
-            <div className="px-6 py-4 bg-[#F9F9F9] border-t border-[#E4E4E7] flex items-center justify-between gap-3 shrink-0">
-              <div className="font-mono text-[11px] tabular-nums text-[#71717A]">
+            <div className="px-6 py-4 bg-[#161616] border-t border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+              <div className="font-mono text-[11px] tabular-nums text-[#888888]">
                 Đã chọn {Object.keys(quizAnswers).length}/{activeQuiz.questions.length} câu
               </div>
               <div className="flex items-center gap-2">
@@ -1282,14 +1282,14 @@ export function KickoffPlaybookTab({
                         setQuizAnswers({});
                         setQuizSubmitted(false);
                       }}
-                      className="px-3.5 py-2 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg cursor-pointer"
                     >
                       Làm lại
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveQuiz(null)}
-                      className="px-4 py-2 text-xs font-medium bg-[#111111] text-white rounded-lg cursor-pointer"
+                      className="px-4 py-2 text-xs font-medium bg-[#0099FF] text-white rounded-lg cursor-pointer"
                     >
                       Đóng &amp; Tiếp tục lộ trình
                     </button>
@@ -1299,7 +1299,7 @@ export function KickoffPlaybookTab({
                     type="button"
                     disabled={Object.keys(quizAnswers).length === 0}
                     onClick={handleSubmitActiveQuiz}
-                    className="px-4 py-2 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-lg cursor-pointer disabled:opacity-40"
+                    className="px-4 py-2 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg cursor-pointer disabled:opacity-40"
                   >
                     Nộp bài &amp; Chấm điểm ngay
                   </button>

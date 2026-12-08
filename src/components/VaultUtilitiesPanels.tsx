@@ -102,12 +102,12 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-[#E4E4E7] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+          <div className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
             QUICK KIT · SAO CHÉP TUẦN TỰ (SEQUENTIAL COPY)
           </div>
-          <p className="text-xs text-[#52525B]">
+          <p className="text-xs text-[#A1A1AA]">
             {pinnedEntries.length > 0
               ? `Đang hiển thị ${pinnedEntries.length} trường đã ghim.`
               : 'Chưa ghim trường nào — tạm hiển thị các trường đầu tiên trong Kho.'}{' '}
@@ -119,7 +119,7 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
           <button
             type="button"
             onClick={() => setShowPinPicker((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg text-[#111111] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-lg text-[#FFFFFF] cursor-pointer whitespace-nowrap"
           >
             <Pin className="w-3.5 h-3.5" strokeWidth={1.75} />
             {showPinPicker ? 'Đóng chọn trường' : 'Chọn trường ghim'}
@@ -132,7 +132,7 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
                 setCopiedIds([]);
                 setSeqIndex(0);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs text-[#71717A] hover:text-[#111111] border border-[#E4E4E7] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs text-[#888888] hover:text-white border border-white/[0.08] rounded-lg cursor-pointer"
               title="Đặt lại lượt sao chép tuần tự"
             >
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -144,7 +144,7 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
             type="button"
             disabled={!nextEntry}
             onClick={handleSequentialNext}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
           >
             <span>
               {nextEntry
@@ -157,21 +157,21 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
       </div>
 
       {showPinPicker && (
-        <div className="bg-white border border-[#111111] rounded-xl p-4 space-y-3">
+        <div className="bg-[#111111] border border-white/[0.18] rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#111111]">
+            <span className="text-xs font-bold text-[#FFFFFF]">
               Ghim các trường hay điền biểu mẫu nhất
             </span>
             <button
               type="button"
               onClick={() => setShowPinPicker(false)}
-              className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+              className="text-[#888888] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
           {validEntries.length === 0 ? (
-            <p className="text-xs text-[#71717A]">Kho chưa có trường dữ liệu nào.</p>
+            <p className="text-xs text-[#888888]">Kho chưa có trường dữ liệu nào.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {validEntries.map((ent) => (
@@ -181,8 +181,8 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
                   onClick={() => void togglePinEntry(ent.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs transition-colors cursor-pointer ${
                     ent.is_pinned
-                      ? 'bg-[#111111] text-white border-[#111111]'
-                      : 'bg-[#F9F9F9] text-[#111111] border-[#E4E4E7] hover:border-[#111111]'
+                      ? 'bg-[#0099FF] text-white border-white/[0.18]'
+                      : 'bg-[#161616] text-[#FFFFFF] border-white/[0.08] hover:border-white/[0.24]'
                   }`}
                 >
                   <Pin className="w-3 h-3" strokeWidth={1.75} />
@@ -195,11 +195,11 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
       )}
 
       {effectiveList.length === 0 ? (
-        <div className="bg-white border border-[#E4E4E7] rounded-xl p-8 text-center text-xs text-[#71717A]">
+        <div className="bg-[#111111] border border-white/[0.08] rounded-xl p-8 text-center text-xs text-[#888888]">
           Thêm thông tin trong tab <strong>Kho dữ liệu</strong> rồi ghim vào Quick Kit để điền nhanh biểu mẫu.
         </div>
       ) : (
-        <div className="bg-white border border-[#E4E4E7] rounded-xl overflow-hidden divide-y divide-[#E4E4E7]">
+        <div className="bg-[#111111] border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.06]">
           {effectiveList.map((entry, idx) => {
             const isNext = idx === safeIndex;
             const isDone = copiedIds.includes(entry.id);
@@ -207,17 +207,17 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
               <div
                 key={entry.id}
                 className={`px-5 py-3.5 flex items-center justify-between gap-4 transition-colors ${
-                  isNext ? 'bg-[#F9F9F9]' : 'bg-white'
+                  isNext ? 'bg-[#161616]' : 'bg-[#111111]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     className={`w-6 h-6 rounded-full font-mono text-[11px] font-semibold flex items-center justify-center shrink-0 border ${
                       isDone
-                        ? 'bg-[#111111] text-white border-[#111111]'
+                        ? 'bg-[#0099FF] text-white border-white/[0.18]'
                         : isNext
-                          ? 'bg-white text-[#111111] border-[#111111]'
-                          : 'bg-[#F9F9F9] text-[#71717A] border-[#E4E4E7]'
+                          ? 'bg-[#111111] text-[#FFFFFF] border-white/[0.18]'
+                          : 'bg-[#161616] text-[#888888] border-white/[0.08]'
                     }`}
                   >
                     {isDone ? <Check className="w-3 h-3" strokeWidth={2} /> : idx + 1}
@@ -225,17 +225,17 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
 
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-[#111111]">{entry.label}</span>
-                      <span className="font-mono text-[10px] text-[#71717A]">
+                      <span className="text-xs font-semibold text-[#FFFFFF]">{entry.label}</span>
+                      <span className="font-mono text-[10px] text-[#888888]">
                         {domainNameMap.get(entry.domain_id) || ''}
                       </span>
                       {isNext && (
-                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#111111] text-white">
+                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0099FF] text-white">
                           Tiếp theo
                         </span>
                       )}
                     </div>
-                    <div className="font-mono text-xs text-[#52525B] truncate mt-0.5">
+                    <div className="font-mono text-xs text-[#A1A1AA] truncate mt-0.5">
                       {entry.is_sensitive ? '••••••••••••' : entry.value}
                     </div>
                   </div>
@@ -246,7 +246,7 @@ export function VaultQuickKitPanel({ onShowToast }: UtilityPanelProps) {
                   onClick={() =>
                     void handleCopyOne(entry, (idx + 1) % effectiveList.length)
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] hover:bg-[#111111] hover:text-white rounded-md transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] hover:bg-white/[0.12] hover:text-white rounded-md transition-colors cursor-pointer shrink-0"
                 >
                   <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Sao chép
@@ -375,7 +375,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
       {/* Left: Template List */}
       <div className="lg:col-span-4 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+          <span className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
             MẪU VĂN BẢN ({templates.length})
           </span>
           <button
@@ -387,21 +387,21 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                 body: 'Kính gửi,\n\nEm là {{ho_ten}} ({{mssv}}).\n',
               })
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#111111] text-white rounded-md cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#0099FF] text-white rounded-md cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
             Tạo mẫu
           </button>
         </div>
 
-        <div className="bg-white border border-[#E4E4E7] rounded-xl divide-y divide-[#E4E4E7] overflow-hidden">
+        <div className="bg-[#111111] border border-white/[0.08] rounded-xl divide-y divide-white/[0.06] overflow-hidden">
           {templates.map((tpl) => {
             const isSelected = !editing && activeTemplate?.id === tpl.id;
             return (
               <div
                 key={tpl.id}
                 className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
-                  isSelected ? 'bg-[#111111] text-white' : 'hover:bg-[#F9F9F9] text-[#111111]'
+                  isSelected ? 'bg-[#0099FF] text-white' : 'hover:bg-white/[0.06] text-[#FFFFFF]'
                 }`}
               >
                 <button
@@ -415,7 +415,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                   <div className="text-xs font-semibold truncate">{tpl.title}</div>
                   <div
                     className={`font-mono text-[10px] mt-0.5 ${
-                      isSelected ? 'text-white/70' : 'text-[#71717A]'
+                      isSelected ? 'text-white/70' : 'text-[#888888]'
                     }`}
                   >
                     {tpl.category}
@@ -432,7 +432,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                   className={`p-1 rounded cursor-pointer ${
                     isSelected
                       ? 'text-white/70 hover:text-white'
-                      : 'text-[#71717A] hover:text-[#B91C1C]'
+                      : 'text-[#888888] hover:text-red-400'
                   }`}
                 >
                   <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -448,16 +448,16 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
         {editing ? (
           <form
             onSubmit={handleSaveTemplate}
-            className="bg-white border border-[#111111] rounded-xl p-5 space-y-4"
+            className="bg-[#111111] border border-white/[0.18] rounded-xl p-5 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-2.5">
-              <span className="text-xs font-bold text-[#111111]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+              <span className="text-xs font-bold text-[#FFFFFF]">
                 {editing.id ? 'Chỉnh sửa mẫu' : 'Tạo mẫu văn bản mới'}
               </span>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="text-[#888888] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -465,7 +465,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Tên mẫu *
                 </label>
                 <input
@@ -474,11 +474,11 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                   value={editing.title}
                   onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                   placeholder="VD: Email xin thực tập"
-                  className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   Phân loại
                 </label>
                 <input
@@ -486,19 +486,19 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                   value={editing.category}
                   onChange={(e) => setEditing({ ...editing, category: e.target.value })}
                   placeholder="Email / Bio / Nộp bài"
-                  className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Quick Variable Insert Chips */}
             <div className="space-y-1.5">
-              <div className="text-[11px] text-[#71717A]">
+              <div className="text-[11px] text-[#888888]">
                 Chèn nhanh biến từ Vault (bấm để thêm vào cuối nội dung):
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {availableKeys.length === 0 ? (
-                  <span className="text-[11px] text-[#71717A]">
+                  <span className="text-[11px] text-[#888888]">
                     Chưa có mã biến — hãy thêm trường trong Kho dữ liệu.
                   </span>
                 ) : (
@@ -511,7 +511,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                           prev ? { ...prev, body: `${prev.body}{{${k}}}` } : prev
                         )
                       }
-                      className="font-mono text-[11px] px-2 py-0.5 rounded border border-[#E4E4E7] bg-[#F9F9F9] hover:border-[#111111] text-[#111111] cursor-pointer"
+                      className="font-mono text-[11px] px-2 py-0.5 rounded border border-white/[0.08] bg-[#161616] hover:border-white/[0.24] text-[#FFFFFF] cursor-pointer"
                     >
                       {`{{${k}}}`}
                     </button>
@@ -521,7 +521,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+              <label className="block text-[11px] font-medium text-[#888888] mb-1">
                 Nội dung mẫu (dùng cú pháp {`{{field_key}}`})
               </label>
               <textarea
@@ -529,7 +529,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                 required
                 value={editing.body}
                 onChange={(e) => setEditing({ ...editing, body: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono leading-relaxed bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+                className="w-full px-3 py-2 text-xs font-mono leading-relaxed bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
               />
             </div>
 
@@ -537,25 +537,25 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="px-3 py-1.5 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-[#888888] hover:text-white cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-1.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer disabled:opacity-50"
+                className="px-4 py-1.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer disabled:opacity-50"
               >
                 {saving ? 'Đang lưu...' : 'Lưu mẫu'}
               </button>
             </div>
           </form>
         ) : activeTemplate ? (
-          <div className="bg-white border border-[#E4E4E7] rounded-xl p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
               <div>
-                <h3 className="text-sm font-bold text-[#111111]">{activeTemplate.title}</h3>
-                <p className="text-[11px] text-[#71717A]">
+                <h3 className="text-sm font-bold text-[#FFFFFF]">{activeTemplate.title}</h3>
+                <p className="text-[11px] text-[#888888]">
                   Xem trước trực tiếp trên RAM — tự thay thế mọi biến {`{{field_key}}`} từ Vault
                 </p>
               </div>
@@ -570,14 +570,14 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                       body: activeTemplate.body,
                     })
                   }
-                  className="px-3 py-1.5 text-xs font-medium bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md text-[#111111] cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md text-[#FFFFFF] cursor-pointer"
                 >
                   Sửa mẫu
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleCopyRendered()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-md cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Sao chép kết quả 1 chạm
@@ -586,7 +586,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
             </div>
 
             {missingKeys.length > 0 && (
-              <div className="px-3.5 py-2.5 rounded-lg border border-dashed border-[#B91C1C] bg-[#FEF2F2] text-xs text-[#991B1B]">
+              <div className="px-3.5 py-2.5 rounded-lg border border-dashed border-red-500/50 bg-red-500/10 text-xs text-red-400">
                 Chưa có dữ liệu trong Vault cho biến:{' '}
                 <span className="font-mono font-semibold">
                   {missingKeys.map((k) => `{{${k}}}`).join(', ')}
@@ -595,13 +595,13 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
               </div>
             )}
 
-            <div className="p-4 rounded-lg bg-[#F9F9F9] border border-[#E4E4E7] text-xs leading-relaxed whitespace-pre-wrap text-[#111111]">
+            <div className="p-4 rounded-lg bg-[#161616] border border-white/[0.08] text-xs leading-relaxed whitespace-pre-wrap text-[#FFFFFF]">
               {previewTokens.map((tok, i) => {
                 if (tok.type === 'missing') {
                   return (
                     <span
                       key={i}
-                      className="font-mono text-[11px] px-1 py-0.5 rounded border border-dashed border-[#B91C1C] bg-white text-[#B91C1C]"
+                      className="font-mono text-[11px] px-1 py-0.5 rounded border border-dashed border-red-500/50 bg-[#111111] text-red-400"
                       title="Thiếu dữ liệu trong Vault"
                     >
                       {tok.text}
@@ -610,7 +610,7 @@ export function VaultTemplateEnginePanel({ onShowToast }: UtilityPanelProps) {
                 }
                 if (tok.type === 'filled') {
                   return (
-                    <span key={i} className="font-semibold text-[#111111] underline decoration-[#D4D4D8]">
+                    <span key={i} className="font-semibold text-[#FFFFFF] underline decoration-[#D4D4D8]">
                       {tok.text}
                     </span>
                   );
@@ -714,13 +714,13 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left: Instant VietQR */}
-      <div className="lg:col-span-7 bg-white border border-[#E4E4E7] rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+      <div className="lg:col-span-7 bg-[#111111] border border-white/[0.08] rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2">
-            <QrCode className="w-4 h-4 text-[#111111]" strokeWidth={1.75} />
-            <h3 className="text-sm font-bold text-[#111111]">Tạo mã VietQR tức thì</h3>
+            <QrCode className="w-4 h-4 text-[#FFFFFF]" strokeWidth={1.75} />
+            <h3 className="text-sm font-bold text-[#FFFFFF]">Tạo mã VietQR tức thì</h3>
           </div>
-          <span className="font-mono text-[10px] text-[#71717A]">
+          <span className="font-mono text-[10px] text-[#888888]">
             Tự nhận diện ma_ngan_hang · so_tai_khoan
           </span>
         </div>
@@ -734,8 +734,8 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               onClick={() => setBankCode(b.code)}
               className={`px-2.5 py-1 rounded-full border font-mono text-[11px] transition-colors cursor-pointer ${
                 safeBank === b.code
-                  ? 'bg-[#111111] text-white border-[#111111]'
-                  : 'bg-[#F9F9F9] text-[#111111] border-[#E4E4E7] hover:border-[#111111]'
+                  ? 'bg-[#0099FF] text-white border-white/[0.18]'
+                  : 'bg-[#161616] text-[#FFFFFF] border-white/[0.08] hover:border-white/[0.24]'
               }`}
               title={b.name}
             >
@@ -746,7 +746,7 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+            <label className="block text-[11px] font-medium text-[#888888] mb-1">
               Mã ngân hàng *
             </label>
             <input
@@ -754,11 +754,11 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               value={bankCode}
               onChange={(e) => setBankCode(e.target.value)}
               placeholder="MB, VCB, TCB, ACB..."
-              className="w-full px-3 py-2 text-xs font-mono bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+              className="w-full px-3 py-2 text-xs font-mono bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+            <label className="block text-[11px] font-medium text-[#888888] mb-1">
               Số tài khoản *
             </label>
             <input
@@ -766,11 +766,11 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               value={accountNo}
               onChange={(e) => setAccountNo(e.target.value)}
               placeholder="Nhập số tài khoản..."
-              className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+            <label className="block text-[11px] font-medium text-[#888888] mb-1">
               Chủ tài khoản
             </label>
             <input
@@ -778,11 +778,11 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
               placeholder="NGUYEN VAN A"
-              className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+              className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+            <label className="block text-[11px] font-medium text-[#888888] mb-1">
               Số tiền (VNĐ — tùy chọn)
             </label>
             <input
@@ -791,11 +791,11 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
               placeholder="VD: 150000"
-              className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-[11px] font-medium text-[#71717A] mb-1">
+            <label className="block text-[11px] font-medium text-[#888888] mb-1">
               Nội dung chuyển khoản (tùy chọn)
             </label>
             <input
@@ -803,14 +803,14 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               value={transferMemo}
               onChange={(e) => setTransferMemo(e.target.value)}
               placeholder="VD: Thanh toan quy lop HK1"
-              className="w-full px-3 py-2 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white rounded-md focus:outline-none"
+              className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] focus:border-[#0099FF]/60 focus:bg-[#1C1C1C] rounded-md focus:outline-none"
             />
           </div>
         </div>
 
         {vietQrUrl ? (
-          <div className="border-t border-[#E4E4E7] pt-4 flex flex-col sm:flex-row items-center gap-5">
-            <div className="p-2.5 bg-white border border-[#E4E4E7] rounded-xl shrink-0">
+          <div className="border-t border-white/[0.08] pt-4 flex flex-col sm:flex-row items-center gap-5">
+            <div className="p-2.5 bg-[#111111] border border-white/[0.08] rounded-xl shrink-0">
               <img
                 src={vietQrUrl}
                 alt={`Mã VietQR ${safeBank} ${safeAcc}`}
@@ -819,12 +819,12 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
             </div>
             <div className="space-y-3 flex-1 w-full">
               <div className="space-y-1 text-xs">
-                <div className="font-mono font-bold text-[#111111]">
+                <div className="font-mono font-bold text-[#FFFFFF]">
                   {safeBank} · {safeAcc}
                 </div>
-                {accountName && <div className="text-[#52525B]">{accountName}</div>}
+                {accountName && <div className="text-[#A1A1AA]">{accountName}</div>}
                 {safeAmount && (
-                  <div className="font-mono tabular-nums font-semibold text-[#111111]">
+                  <div className="font-mono tabular-nums font-semibold text-[#FFFFFF]">
                     {Number(safeAmount).toLocaleString('vi-VN')} VNĐ
                   </div>
                 )}
@@ -833,7 +833,7 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
                 <button
                   type="button"
                   onClick={() => void handleDownloadQr()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Tải ảnh QR
@@ -841,7 +841,7 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
                 <button
                   type="button"
                   onClick={() => void handleCopyBankInfo()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#111111] border border-white/[0.18] text-[#FFFFFF] hover:bg-white/[0.12] hover:text-white rounded-lg transition-colors cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Sao chép STK + Ngân hàng
@@ -850,31 +850,31 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
             </div>
           </div>
         ) : (
-          <div className="p-4 rounded-lg bg-[#F9F9F9] border border-[#E4E4E7] text-xs text-[#71717A]">
+          <div className="p-4 rounded-lg bg-[#161616] border border-white/[0.08] text-xs text-[#888888]">
             Nhập <strong>Mã ngân hàng</strong> và <strong>Số tài khoản</strong> (hoặc lưu vào miền <em>Tài chính &amp; Ngân hàng</em> với mã biến <span className="font-mono">ma_ngan_hang</span>, <span className="font-mono">so_tai_khoan</span>) để tạo ảnh VietQR ngay lập tức.
           </div>
         )}
       </div>
 
       {/* Right: Public Digital Business Card */}
-      <div className="lg:col-span-5 bg-white border border-[#E4E4E7] rounded-xl p-5 space-y-4">
-        <div className="border-b border-[#E4E4E7] pb-3">
-          <h3 className="text-sm font-bold text-[#111111]">Danh thiếp số (Public Card)</h3>
-          <p className="text-[11px] text-[#71717A] mt-0.5">
+      <div className="lg:col-span-5 bg-[#111111] border border-white/[0.08] rounded-xl p-5 space-y-4">
+        <div className="border-b border-white/[0.08] pb-3">
+          <h3 className="text-sm font-bold text-[#FFFFFF]">Danh thiếp số (Public Card)</h3>
+          <p className="text-[11px] text-[#888888] mt-0.5">
             Chọn các trường không nhạy cảm để ghép nhanh danh thiếp gửi qua tin nhắn.
           </p>
         </div>
 
         <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
           {publicCandidates.length === 0 ? (
-            <p className="text-xs text-[#71717A]">Chưa có trường dữ liệu nào trong Vault.</p>
+            <p className="text-xs text-[#888888]">Chưa có trường dữ liệu nào trong Vault.</p>
           ) : (
             publicCandidates.map((ent) => {
               const checked = selectedCardIds.includes(ent.id);
               return (
                 <label
                   key={ent.id}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[#F9F9F9] text-xs cursor-pointer"
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-white/[0.06] text-xs cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <input
@@ -887,12 +887,12 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
                           setSelectedCardIds((prev) => prev.filter((id) => id !== ent.id));
                         }
                       }}
-                      className="accent-[#111111]"
+                      className="accent-[#0099FF]"
                     />
-                    <span className="font-medium text-[#111111] truncate">{ent.label}</span>
+                    <span className="font-medium text-[#FFFFFF] truncate">{ent.label}</span>
                   </span>
                   {ent.is_sensitive && (
-                    <span className="font-mono text-[10px] text-[#71717A] shrink-0">Nhạy cảm</span>
+                    <span className="font-mono text-[10px] text-[#888888] shrink-0">Nhạy cảm</span>
                   )}
                 </label>
               );
@@ -900,7 +900,7 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
           )}
         </div>
 
-        <div className="p-3.5 rounded-lg bg-[#F9F9F9] border border-[#E4E4E7] text-xs font-mono whitespace-pre-wrap text-[#111111] min-h-[96px]">
+        <div className="p-3.5 rounded-lg bg-[#161616] border border-white/[0.08] text-xs font-mono whitespace-pre-wrap text-[#FFFFFF] min-h-[96px]">
           {cardText || 'Chọn ít nhất 1 trường ở trên để tạo danh thiếp.'}
         </div>
 
@@ -914,7 +914,7 @@ export function VaultShareVietQrPanel({ onShowToast }: UtilityPanelProps) {
               }
             });
           }}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg cursor-pointer disabled:opacity-40"
+          className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg cursor-pointer disabled:opacity-40"
         >
           <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
           Sao chép danh thiếp
@@ -1006,24 +1006,24 @@ export function VaultCvBuilderPanel({ onShowToast }: UtilityPanelProps) {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left: Configuration Controls (Hidden on Print) */}
       <div className="lg:col-span-4 space-y-4 print:hidden">
-        <div className="bg-white border border-[#E4E4E7] rounded-xl p-5 space-y-4">
-          <div className="border-b border-[#E4E4E7] pb-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111111]">
+        <div className="bg-[#111111] border border-white/[0.08] rounded-xl p-5 space-y-4">
+          <div className="border-b border-white/[0.08] pb-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#FFFFFF]">
               Cấu hình Lý lịch trích ngang
             </h3>
-            <p className="text-[11px] text-[#71717A] mt-0.5">
+            <p className="text-[11px] text-[#888888] mt-0.5">
               Dựng cục bộ trên RAM từ Vault &amp; ĐRL Tracker.
             </p>
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-medium text-[#71717A]">Chọn miền thông tin:</div>
+            <div className="text-[11px] font-medium text-[#888888]">Chọn miền thông tin:</div>
             {domains.map((dom) => {
               const checked = selectedDomainIds.includes(dom.id);
               return (
                 <label
                   key={dom.id}
-                  className="flex items-center gap-2 text-xs text-[#111111] cursor-pointer"
+                  className="flex items-center gap-2 text-xs text-[#FFFFFF] cursor-pointer"
                 >
                   <input
                     type="checkbox"
@@ -1035,7 +1035,7 @@ export function VaultCvBuilderPanel({ onShowToast }: UtilityPanelProps) {
                         setSelectedDomainIds((prev) => prev.filter((id) => id !== dom.id));
                       }
                     }}
-                    className="accent-[#111111]"
+                    className="accent-[#0099FF]"
                   />
                   <span>{dom.name}</span>
                 </label>
@@ -1043,38 +1043,38 @@ export function VaultCvBuilderPanel({ onShowToast }: UtilityPanelProps) {
             })}
           </div>
 
-          <div className="border-t border-[#E4E4E7] pt-3 space-y-2.5">
-            <label className="flex items-start gap-2 text-xs text-[#111111] cursor-pointer">
+          <div className="border-t border-white/[0.08] pt-3 space-y-2.5">
+            <label className="flex items-start gap-2 text-xs text-[#FFFFFF] cursor-pointer">
               <input
                 type="checkbox"
                 checked={includeDrlHighlights}
                 onChange={(e) => setIncludeDrlHighlights(e.target.checked)}
-                className="accent-[#111111] mt-0.5"
+                className="accent-[#0099FF] mt-0.5"
               />
               <span>
                 <strong>Đính kèm thành tích nổi bật từ ĐRL Tracker</strong>
-                <span className="block text-[11px] text-[#71717A]">
+                <span className="block text-[11px] text-[#888888]">
                   Tự lọc Mục 1.1, 5.1, 5.2 ({drlHighlights.length} mục đã lưu).
                 </span>
               </span>
             </label>
 
-            <label className="flex items-center gap-2 text-xs text-[#71717A] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[#888888] cursor-pointer">
               <input
                 type="checkbox"
                 checked={includeSensitive}
                 onChange={(e) => setIncludeSensitive(e.target.checked)}
-                className="accent-[#111111]"
+                className="accent-[#0099FF]"
               />
               <span>Bao gồm cả trường đánh dấu nhạy cảm</span>
             </label>
           </div>
 
-          <div className="border-t border-[#E4E4E7] pt-3 flex flex-col gap-2">
+          <div className="border-t border-white/[0.08] pt-3 flex flex-col gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#111111] hover:bg-[#27272A] text-white rounded-lg cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-lg cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
               In / Lưu PDF (A4)
@@ -1089,7 +1089,7 @@ export function VaultCvBuilderPanel({ onShowToast }: UtilityPanelProps) {
                   }
                 });
               }}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium bg-white border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white rounded-lg transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#111111] border border-white/[0.18] text-[#FFFFFF] hover:bg-white/[0.12] hover:text-white rounded-lg transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" strokeWidth={1.75} />
               Sao chép Markdown

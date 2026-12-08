@@ -637,7 +637,7 @@ export function CalendarWorkspace({
             color: palette.textHex,
           }}
           className={`group relative w-full text-left px-2 py-1.5 rounded-md border transition-all cursor-pointer select-none ${
-            isSel ? 'ring-2 ring-[#111111] ring-offset-1' : 'hover:brightness-[0.97]'
+            isSel ? 'ring-2 ring-[#0099FF] ring-offset-1 ring-offset-[#0E0E0E]' : 'hover:brightness-110'
           } ${done ? 'opacity-55 line-through' : ''} ${
             isDragging ? 'opacity-40 scale-[0.98]' : ''
           } ${shouldBlur ? 'privacy-blur' : ''}`}
@@ -691,7 +691,7 @@ export function CalendarWorkspace({
           color: palette.textHex,
         }}
         className={`group relative w-full text-left pl-2 pr-2 py-1.5 rounded-r-md rounded-l-[2px] border border-l-[3.5px] transition-all cursor-pointer select-none ${
-          isSel ? 'ring-2 ring-[#111111] ring-offset-1' : 'hover:brightness-[0.97]'
+          isSel ? 'ring-2 ring-[#0099FF] ring-offset-1 ring-offset-[#0E0E0E]' : 'hover:brightness-110'
         } ${done ? 'opacity-55 line-through' : ''} ${
           isDragging ? 'opacity-40 scale-[0.98]' : ''
         } ${shouldBlur ? 'privacy-blur' : ''}`}
@@ -717,8 +717,8 @@ export function CalendarWorkspace({
             title={done ? 'Mở lại' : 'Đánh dấu xong'}
             className={`w-4 h-4 rounded-[3px] border flex items-center justify-center shrink-0 mt-0.5 transition-opacity cursor-pointer ${
               done
-                ? 'opacity-100 bg-[#111111] border-[#111111] text-white'
-                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 bg-white/90 border-current/40 hover:border-[#111111]'
+                ? 'opacity-100 bg-[#0099FF] border-[#0099FF] text-white'
+                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 bg-[#111111]/80 border-white/30 hover:border-white'
             }`}
           >
             {done && <Check className="w-2.5 h-2.5" strokeWidth={2.5} />}
@@ -738,15 +738,15 @@ export function CalendarWorkspace({
 
     return (
       <div className="overflow-x-auto flex-1">
-        <div className="min-w-[780px] border border-[#E4E4E7] rounded-lg overflow-hidden bg-white">
+        <div className="min-w-[780px] border border-white/[0.08] rounded-xl overflow-hidden bg-[#0E0E0E]">
           {/* Weekday Labels */}
-          <div className="grid grid-cols-7 bg-[#F9F9F9] border-b border-[#E4E4E7]">
+          <div className="grid grid-cols-7 bg-[#121212] border-b border-white/[0.07]">
             {WEEKDAY_LABELS.map((label, idx) => (
               <div
                 key={label}
                 className={`px-3 py-2 text-xs font-mono font-semibold text-center ${
-                  idx >= 5 ? 'text-[#71717A]' : 'text-[#111111]'
-                } ${idx > 0 ? 'border-l border-[#E4E4E7]' : ''}`}
+                  idx >= 5 ? 'text-[#666666]' : 'text-[#A1A1AA]'
+                } ${idx > 0 ? 'border-l border-white/[0.06]' : ''}`}
               >
                 {label}
               </div>
@@ -759,11 +759,11 @@ export function CalendarWorkspace({
             return (
               <div
                 key={weekDays[0].dateKey}
-                className={wIdx > 0 ? 'border-t border-[#E4E4E7]' : ''}
+                className={wIdx > 0 ? 'border-t border-white/[0.06]' : ''}
               >
                 {/* Continuous Colored Multi-Day Spanning Bars */}
                 {spanningBars.length > 0 && (
-                  <div className="bg-[#FAFAFA] border-b border-[#E4E4E7] py-1.5 space-y-1">
+                  <div className="bg-[#111111] border-b border-white/[0.06] py-1.5 space-y-1">
                     {spanningBars.map((seg) => {
                       const sp = spaceMap.get(seg.deliverable.space_id);
                       const done = isDeliverableDone(seg.deliverable.pipeline_stage);
@@ -799,7 +799,7 @@ export function CalendarWorkspace({
                             } transition-all cursor-pointer ${
                               seg.continuesLeft ? 'rounded-l-none' : 'rounded-l-md'
                             } ${seg.continuesRight ? 'rounded-r-none' : 'rounded-r-md'} ${
-                              isSelected ? 'ring-2 ring-[#111111]' : 'hover:brightness-[0.97]'
+                              isSelected ? 'ring-2 ring-[#0099FF]' : 'hover:brightness-110'
                             } ${done ? 'opacity-55 line-through' : ''} ${
                               shouldBlur ? 'privacy-blur' : ''
                             }`}
@@ -812,7 +812,7 @@ export function CalendarWorkspace({
                               />
                             )}
                             {sp?.code && (
-                              <span className="font-mono text-[11px] opacity-75 shrink-0">
+                              <span className="font-mono text-[11px] opacity-80 shrink-0">
                                 {sp.code}
                               </span>
                             )}
@@ -845,18 +845,18 @@ export function CalendarWorkspace({
                         }}
                         onDrop={(e) => handleCellDrop(e, day.dateKey)}
                         className={`group/cell ${minCellHeightClass} p-2.5 flex flex-col justify-between transition-colors cursor-pointer ${
-                          colIdx > 0 ? 'border-l border-[#E4E4E7]' : ''
+                          colIdx > 0 ? 'border-l border-white/[0.06]' : ''
                         } ${
                           day.isToday
-                            ? 'bg-[#FAFAFA] border-t-2 border-t-[#111111]'
+                            ? 'bg-[#0099FF]/[0.05] border-t-2 border-t-[#0099FF]'
                             : isSelectedDay
-                              ? 'bg-[#F4F4F5]/70'
+                              ? 'bg-white/[0.05]'
                               : day.isOutsideMonth
-                                ? 'bg-[#FAFAFA]/80 opacity-55'
+                                ? 'bg-[#0A0A0A] opacity-45'
                                 : day.isWeekend
-                                  ? 'bg-[#FCFCFD] hover:bg-[#F9F9F9]'
-                                  : 'bg-white hover:bg-[#FAFAFA]'
-                        } ${isDragTarget ? 'ring-2 ring-inset ring-[#111111] bg-[#F4F4F5]' : ''}`}
+                                  ? 'bg-[#0C0C0C] hover:bg-white/[0.03]'
+                                  : 'bg-[#0E0E0E] hover:bg-white/[0.03]'
+                        } ${isDragTarget ? 'ring-2 ring-inset ring-[#0099FF] bg-[#0099FF]/10' : ''}`}
                       >
                         <div className="space-y-2">
                           {/* Day Number Row */}
@@ -870,8 +870,8 @@ export function CalendarWorkspace({
                               title="Xem chi tiết ngày này trong thanh bên"
                               className={`inline-flex items-center justify-center font-mono tabular-nums text-xs leading-none transition-colors cursor-pointer ${
                                 day.isToday
-                                  ? 'w-6 h-6 rounded-full bg-[#111111] text-white font-semibold'
-                                  : 'px-1 py-0.5 rounded text-[#52525B] hover:text-[#111111] hover:bg-[#F4F4F5] font-medium'
+                                  ? 'w-6 h-6 rounded-full bg-[#0099FF] text-white font-semibold'
+                                  : 'px-1 py-0.5 rounded text-[#A1A1AA] hover:text-white hover:bg-white/[0.08] font-medium'
                               }`}
                             >
                               {day.dayNum === 1 || (wIdx === 0 && colIdx === 0 && !day.isToday)
@@ -883,21 +883,21 @@ export function CalendarWorkspace({
                               {isCongested && (
                                 <span
                                   title={`Ngày có ${openDueHere} hạn nộp`}
-                                  className="text-[10px] font-mono tabular-nums font-semibold text-[#DC2626]"
+                                  className="text-[10px] font-mono tabular-nums font-semibold text-red-400"
                                 >
                                   {openDueHere} hạn
                                 </span>
                               )}
                               <span
                                 aria-hidden="true"
-                                className="opacity-0 group-hover/cell:opacity-100 text-[#71717A] transition-opacity"
+                                className="opacity-0 group-hover/cell:opacity-100 text-[#888888] transition-opacity"
                               >
                                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
                               </span>
                             </div>
                           </div>
 
-                          {/* Editorial Pastel Cards */}
+                          {/* Dark Translucent Cards */}
                           <div className="space-y-1.5">
                             {visibleItems.map((del) => renderDayCard(del))}
 
@@ -909,7 +909,7 @@ export function CalendarWorkspace({
                                   setQuickAddState(null);
                                   setOverflowDateKey(day.dateKey);
                                 }}
-                                className="w-full text-left px-1.5 py-0.5 text-xs font-mono tabular-nums font-semibold text-[#52525B] hover:text-[#111111] hover:bg-[#F4F4F5] rounded transition-colors cursor-pointer"
+                                className="w-full text-left px-1.5 py-0.5 text-xs font-mono tabular-nums font-semibold text-[#38BDF8] hover:text-white hover:bg-white/[0.06] rounded transition-colors cursor-pointer"
                               >
                                 +{overflowCount} mục khác
                               </button>
@@ -938,26 +938,26 @@ export function CalendarWorkspace({
 
     return (
       <div className="overflow-x-auto flex-1">
-        <div className="min-w-[820px] border border-[#E4E4E7] rounded-lg overflow-hidden bg-white">
+        <div className="min-w-[820px] border border-white/[0.08] rounded-xl overflow-hidden bg-[#0E0E0E]">
           {/* Day Column Header */}
-          <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] bg-[#F9F9F9] border-b border-[#E4E4E7]">
-            <div className="px-2 py-2.5 text-[10px] font-mono text-[#71717A] flex items-center justify-center">
+          <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] bg-[#121212] border-b border-white/[0.07]">
+            <div className="px-2 py-2.5 text-[10px] font-mono text-[#666666] flex items-center justify-center">
               GMT+7
             </div>
             {weekDays.map((day, idx) => (
               <div
                 key={day.dateKey}
                 onClick={() => onSelectCalendarDate(day.dateKey)}
-                className={`px-2.5 py-2 border-l border-[#E4E4E7] flex items-center justify-center gap-2 cursor-pointer ${
-                  day.isToday ? 'bg-[#FAFAFA] border-t-2 border-t-[#111111]' : ''
+                className={`px-2.5 py-2 border-l border-white/[0.06] flex items-center justify-center gap-2 cursor-pointer ${
+                  day.isToday ? 'bg-[#0099FF]/[0.06] border-t-2 border-t-[#0099FF]' : ''
                 }`}
               >
-                <span className="font-mono text-xs text-[#71717A]">{WEEKDAY_LABELS[idx]}</span>
+                <span className="font-mono text-xs text-[#888888]">{WEEKDAY_LABELS[idx]}</span>
                 <span
                   className={`inline-flex items-center justify-center font-mono tabular-nums text-xs ${
                     day.isToday
-                      ? 'w-6 h-6 rounded-full bg-[#111111] text-white font-semibold'
-                      : 'text-[#111111] font-semibold'
+                      ? 'w-6 h-6 rounded-full bg-[#0099FF] text-white font-semibold'
+                      : 'text-white font-semibold'
                   }`}
                 >
                   {day.dayNum}
@@ -967,11 +967,11 @@ export function CalendarWorkspace({
           </div>
 
           {/* All-day / Multi-day / End-of-day Deadline Strip */}
-          <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] bg-[#FAFAFA] border-b border-[#E4E4E7]">
-            <div className="px-2 py-2 text-[10px] font-mono text-[#71717A] text-center leading-tight flex items-center justify-center">
+          <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] bg-[#111111] border-b border-white/[0.07]">
+            <div className="px-2 py-2 text-[10px] font-mono text-[#777777] text-center leading-tight flex items-center justify-center">
               Cả ngày
             </div>
-            <div className="col-span-7 border-l border-[#E4E4E7] p-1.5 space-y-1.5">
+            <div className="col-span-7 border-l border-white/[0.06] p-1.5 space-y-1.5">
               {spanningBars.length > 0 && (
                 <div className="space-y-1">
                   {spanningBars.map((seg) => {
@@ -1013,7 +1013,7 @@ export function CalendarWorkspace({
                       onDrop={(e) => handleCellDrop(e, day.dateKey)}
                       className={`min-h-[30px] space-y-1 rounded p-0.5 cursor-pointer ${
                         dragOverTarget === `allday-${day.dateKey}`
-                          ? 'ring-1 ring-[#111111] bg-[#F4F4F5]'
+                          ? 'ring-1 ring-[#0099FF] bg-[#0099FF]/10'
                           : ''
                       }`}
                     >
@@ -1029,12 +1029,12 @@ export function CalendarWorkspace({
           <div className={isFullscreen ? 'overflow-y-auto max-h-[calc(100vh-270px)]' : 'overflow-y-auto max-h-[600px]'}>
             <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] relative">
               {/* Left Hour Axis */}
-              <div className="bg-[#FAFAFA]" style={{ height: `${totalGridHeight}px` }}>
+              <div className="bg-[#0B0B0B]" style={{ height: `${totalGridHeight}px` }}>
                 {HOURS_RANGE.map((hour) => (
                   <div
                     key={hour}
                     style={{ height: `${HOUR_ROW_PX}px` }}
-                    className="pr-2 pt-1 text-right font-mono tabular-nums text-[11px] text-[#71717A] border-b border-[#E4E4E7]/70"
+                    className="pr-2 pt-1 text-right font-mono tabular-nums text-[11px] text-[#666666] border-b border-white/[0.06]"
                   >
                     {String(hour).padStart(2, '0')}:00
                   </div>
@@ -1048,8 +1048,8 @@ export function CalendarWorkspace({
                   <div
                     key={day.dateKey}
                     style={{ height: `${totalGridHeight}px` }}
-                    className={`relative border-l border-[#E4E4E7] ${
-                      day.isToday ? 'bg-[#FAFAFA]' : 'bg-white'
+                    className={`relative border-l border-white/[0.06] ${
+                      day.isToday ? 'bg-[#0099FF]/[0.04]' : 'bg-[#0E0E0E]'
                     }`}
                   >
                     {/* Clickable & Droppable Hour Slots */}
@@ -1067,8 +1067,8 @@ export function CalendarWorkspace({
                             if (dragOverTarget === slotKey) setDragOverTarget(null);
                           }}
                           onDrop={(e) => handleCellDrop(e, day.dateKey, hourHm)}
-                          className={`border-b border-[#E4E4E7]/70 hover:bg-[#F4F4F5]/60 transition-colors cursor-pointer ${
-                            isOver ? 'bg-[#F4F4F5] ring-1 ring-inset ring-[#111111]' : ''
+                          className={`border-b border-white/[0.05] hover:bg-white/[0.04] transition-colors cursor-pointer ${
+                            isOver ? 'bg-[#0099FF]/10 ring-1 ring-inset ring-[#0099FF]' : ''
                           }`}
                         />
                       );
@@ -1080,8 +1080,8 @@ export function CalendarWorkspace({
                         style={{ top: `${nowTopPx}px` }}
                         className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
                       >
-                        <span className="w-2 h-2 rounded-full bg-[#DC2626] -ml-1 shrink-0" />
-                        <div className="h-[1.5px] flex-1 bg-[#DC2626]" />
+                        <span className="w-2 h-2 rounded-full bg-[#0099FF] -ml-1 shrink-0" />
+                        <div className="h-[1.5px] flex-1 bg-[#0099FF]" />
                       </div>
                     )}
 
@@ -1124,7 +1124,7 @@ export function CalendarWorkspace({
                           className={`absolute inset-x-1 z-10 px-2 py-1 rounded-md border ${
                             isEvent ? 'border-l-[2.5px]' : 'border-l-[3.5px]'
                           } overflow-hidden cursor-pointer transition-all ${
-                            isSel ? 'ring-2 ring-[#111111]' : 'hover:brightness-[0.97]'
+                            isSel ? 'ring-2 ring-[#0099FF]' : 'hover:brightness-110'
                           } ${done ? 'opacity-55 line-through' : ''} ${
                             shouldBlur ? 'privacy-blur' : ''
                           }`}
@@ -1159,8 +1159,8 @@ export function CalendarWorkspace({
     <section
       className={
         isFullscreen
-          ? 'fixed inset-4 z-50 bg-white border-[1.5px] border-[#111111] rounded-xl p-5 sm:p-6 flex flex-col gap-4 overflow-hidden'
-          : 'bg-white border border-[#E4E4E7] rounded-xl p-5 sm:p-6 space-y-4 relative'
+          ? 'fixed inset-4 z-50 bg-[#0E0E0E] border border-white/[0.15] rounded-2xl p-5 sm:p-6 flex flex-col gap-4 overflow-hidden shadow-2xl'
+          : 'bg-[#0E0E0E] border border-white/[0.08] rounded-2xl p-5 sm:p-6 space-y-4 relative'
       }
     >
       {/* Single-Row Clean Calendar Toolbar */}
@@ -1168,25 +1168,25 @@ export function CalendarWorkspace({
         {/* LEFT: Period Title + < Hôm nay > */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.75} />
-            <h2 className="text-base font-bold text-[#111111] tracking-tight whitespace-nowrap">
+            <Calendar className="w-4 h-4 text-[#0099FF] shrink-0" strokeWidth={1.75} />
+            <h2 className="text-base font-bold text-white tracking-tight whitespace-nowrap">
               {calendarWindow.title}
             </h2>
           </div>
 
-          <div className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9]">
+          <div className="inline-flex items-center border border-white/[0.08] rounded-lg bg-[#161616]">
             <button
               type="button"
               onClick={() => setPeriodOffset((p) => p - 1)}
               aria-label="Kỳ trước"
-              className="p-1.5 text-[#52525B] hover:text-[#111111] hover:bg-[#EFEFEF] transition-colors cursor-pointer"
+              className="p-1.5 text-[#888888] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
             <button
               type="button"
               onClick={() => setPeriodOffset(0)}
-              className="px-2.5 py-1 text-xs font-medium text-[#111111] hover:bg-[#EFEFEF] border-x border-[#E4E4E7] transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1 text-xs font-medium text-white hover:bg-white/[0.06] border-x border-white/[0.08] transition-colors cursor-pointer whitespace-nowrap"
             >
               Hôm nay
             </button>
@@ -1194,7 +1194,7 @@ export function CalendarWorkspace({
               type="button"
               onClick={() => setPeriodOffset((p) => p + 1)}
               aria-label="Kỳ sau"
-              className="p-1.5 text-[#52525B] hover:text-[#111111] hover:bg-[#EFEFEF] transition-colors cursor-pointer"
+              className="p-1.5 text-[#888888] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
@@ -1205,7 +1205,7 @@ export function CalendarWorkspace({
         <div
           role="tablist"
           aria-label="Chế độ xem lịch"
-          className="inline-flex items-center border border-[#E4E4E7] rounded-lg bg-[#F9F9F9] p-0.5"
+          className="inline-flex items-center border border-white/[0.08] rounded-lg bg-[#161616] p-0.5"
         >
           {(
             [
@@ -1224,8 +1224,8 @@ export function CalendarWorkspace({
                 onClick={() => handleSwitchViewMode(mode.key)}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#111111] text-white'
-                    : 'text-[#52525B] hover:text-[#111111]'
+                    ? 'bg-[#0099FF] text-white'
+                    : 'text-[#888888] hover:text-white'
                 }`}
               >
                 {mode.label}
@@ -1239,7 +1239,7 @@ export function CalendarWorkspace({
           <div
             role="group"
             aria-label="Lọc loại mục lịch"
-            className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9] p-0.5"
+            className="inline-flex items-center border border-white/[0.08] rounded-lg bg-[#161616] p-0.5"
           >
             {(
               [
@@ -1254,10 +1254,10 @@ export function CalendarWorkspace({
                   key={opt.key}
                   type="button"
                   onClick={() => setTypeFilter(opt.key)}
-                  className={`px-2 py-1 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-[5px] transition-colors cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#71717A] hover:text-[#111111]'
+                      ? 'bg-[#262626] text-white'
+                      : 'text-[#888888] hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -1266,12 +1266,12 @@ export function CalendarWorkspace({
             })}
           </div>
 
-          <span className="font-mono tabular-nums text-xs text-[#52525B] px-1 whitespace-nowrap">
-            <strong className="font-semibold text-[#111111]">
+          <span className="font-mono tabular-nums text-xs text-[#888888] px-1 whitespace-nowrap">
+            <strong className="font-semibold text-white">
               {calendarData.deadlineCountInWindow}
             </strong>{' '}
             hạn ·{' '}
-            <strong className="font-semibold text-[#111111]">
+            <strong className="font-semibold text-white">
               {calendarData.eventCountInWindow}
             </strong>{' '}
             sự kiện
@@ -1281,7 +1281,7 @@ export function CalendarWorkspace({
             <button
               type="button"
               onClick={() => setOverflowDateKey(calendarData.congestedDays[0][0])}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-md cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-red-300 bg-red-500/15 border border-red-500/35 rounded-md cursor-pointer whitespace-nowrap"
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
               Dồn lịch ({formatVnDayMonth(calendarData.congestedDays[0][0])}:{' '}
@@ -1294,7 +1294,7 @@ export function CalendarWorkspace({
             onClick={() => setIsFullscreen((prev) => !prev)}
             title={isFullscreen ? 'Thu gọn lịch (Esc)' : 'Mở rộng toàn màn hình'}
             aria-label={isFullscreen ? 'Thu gọn lịch' : 'Mở rộng toàn màn hình'}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#E4E4E7] bg-[#161616] border border-white/[0.1] hover:border-white/[0.25] hover:text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             {isFullscreen ? (
               <>
@@ -1314,8 +1314,8 @@ export function CalendarWorkspace({
       {/* Main Calendar Grid Body */}
       {viewMode === 'week_time' ? renderWeekTimeGrid() : renderDayGrid()}
 
-      {/* Clean Editorial Color Legend Footer */}
-      <div className="pt-2 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#52525B] shrink-0">
+      {/* Clean Dark Studio Color Legend Footer */}
+      <div className="pt-2.5 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#888888] shrink-0">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           {CALENDAR_COLOR_ORDER.map((tag) => {
             const spec = EDITORIAL_CALENDAR_COLORS[tag];
@@ -1331,29 +1331,29 @@ export function CalendarWorkspace({
             );
           })}
         </div>
-        <span className="font-mono text-[10px] text-[#71717A] whitespace-nowrap">
+        <span className="font-mono text-[10px] text-[#666666] whitespace-nowrap">
           Bấm ô trống để thêm nhanh · Kéo thẻ để dời ngày
         </span>
       </div>
 
-      {/* QUICK-ADD POPOVER (Click any empty day cell or hourly slot) */}
+      {/* QUICK-ADD POPOVER */}
       {quickAddState && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#111111]/20"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setQuickAddState(null);
           }}
         >
           <form
             onSubmit={handleSubmitQuickAdd}
-            className="w-full max-w-md bg-white border-[1.5px] border-[#111111] rounded-xl p-5 space-y-4 text-xs"
+            className="w-full max-w-md bg-[#111111] border border-white/[0.12] rounded-2xl p-5 space-y-4 text-xs shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E4E4E7]">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#0099FF]">
                   Thêm nhanh lên lịch
                 </div>
-                <div className="text-sm font-bold text-[#111111] mt-0.5">
+                <div className="text-sm font-bold text-white mt-0.5">
                   {formatFullVnDateHeader(quickAddState.dateKey)}
                 </div>
               </div>
@@ -1361,14 +1361,13 @@ export function CalendarWorkspace({
                 type="button"
                 onClick={() => setQuickAddState(null)}
                 aria-label="Đóng hộp thêm nhanh"
-                className="p-1 text-[#71717A] hover:text-[#111111] rounded cursor-pointer"
+                className="p-1 text-[#888888] hover:text-white rounded cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            {/* Type Switch: Deadline vs Sự kiện */}
-            <div className="inline-flex w-full rounded-lg border border-[#E4E4E7] bg-[#F9F9F9] p-0.5">
+            <div className="inline-flex w-full rounded-lg border border-white/[0.08] bg-[#161616] p-0.5">
               {(
                 [
                   { key: 'deadline', label: 'Deadline' },
@@ -1381,8 +1380,8 @@ export function CalendarWorkspace({
                   onClick={() => handleQaTypeChange(opt.key)}
                   className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                     qaType === opt.key
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#71717A] hover:text-[#111111]'
+                      ? 'bg-[#0099FF] text-white'
+                      : 'text-[#888888] hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -1390,9 +1389,8 @@ export function CalendarWorkspace({
               ))}
             </div>
 
-            {/* Title Input */}
             <div>
-              <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+              <label className="block text-[11px] font-medium text-[#888888] mb-1">
                 Tiêu đề
               </label>
               <input
@@ -1406,38 +1404,37 @@ export function CalendarWorkspace({
                     ? 'VD: Họp ban truyền thông, Tập huấn, Xem phim...'
                     : 'VD: Nộp bài phân tích SPSS, Chốt thiết kế booklet...'
                 }
-                className="w-full px-3 py-2 text-sm bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white focus:outline-none rounded-md text-[#111111]"
+                className="w-full px-3 py-2 text-sm bg-[#1C1C1C] border border-white/[0.1] focus:border-[#0099FF]/60 focus:outline-none rounded-lg text-white placeholder-[#666666]"
               />
             </div>
 
-            {/* Time + Space */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   {qaType === 'event' ? 'Giờ bắt đầu' : 'Giờ hạn chót'}
                 </label>
                 <div className="relative">
                   <Clock
-                    className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-3.5 h-3.5 text-[#888888] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     strokeWidth={1.5}
                   />
                   <input
                     type="time"
                     value={qaTime}
                     onChange={(e) => setQaTime(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white focus:outline-none rounded-md text-[#111111]"
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#1C1C1C] border border-white/[0.1] focus:border-[#0099FF]/60 focus:outline-none rounded-lg text-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-[#52525B] mb-1">
+                <label className="block text-[11px] font-medium text-[#888888] mb-1">
                   {isWork ? 'Dự án' : 'Môn học / Nhóm'}
                 </label>
                 <select
                   value={qaSpaceId || spaces[0]?.id || ''}
                   onChange={(e) => setQaSpaceId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] focus:border-[#111111] focus:bg-white focus:outline-none rounded-md text-[#111111]"
+                  className="w-full px-2.5 py-1.5 text-xs bg-[#1C1C1C] border border-white/[0.1] focus:border-[#0099FF]/60 focus:outline-none rounded-lg text-white"
                 >
                   {spaces.map((sp) => (
                     <option key={sp.id} value={sp.id}>
@@ -1448,9 +1445,8 @@ export function CalendarWorkspace({
               </div>
             </div>
 
-            {/* 5 Editorial Pastel Color Dots */}
             <div>
-              <span className="block text-[11px] font-medium text-[#52525B] mb-1.5">
+              <span className="block text-[11px] font-medium text-[#888888] mb-1.5">
                 Màu sắc phân loại
               </span>
               <div className="flex items-center gap-2.5">
@@ -1465,7 +1461,7 @@ export function CalendarWorkspace({
                       title={`${spec.name} — ${spec.legendLabel}`}
                       style={{ backgroundColor: spec.accentHex }}
                       className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
-                        active ? 'ring-2 ring-offset-2 ring-[#111111] scale-105' : 'opacity-80 hover:opacity-100'
+                        active ? 'ring-2 ring-offset-2 ring-offset-[#111111] ring-white scale-105' : 'opacity-80 hover:opacity-100'
                       }`}
                     >
                       {active && <Check className="w-3.5 h-3.5 text-white" strokeWidth={2.5} />}
@@ -1475,18 +1471,18 @@ export function CalendarWorkspace({
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-white/[0.08] flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setQuickAddState(null)}
-                className="px-3.5 py-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111] bg-white border border-[#E4E4E7] rounded-md cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white bg-white/[0.06] border border-white/[0.1] rounded-full cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={spaces.length === 0 || !qaTitle.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-full cursor-pointer disabled:opacity-40"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                 Lưu &amp; đồng bộ
@@ -1496,21 +1492,21 @@ export function CalendarWorkspace({
         </div>
       )}
 
-      {/* OVERFLOW DAY POPOVER ("+X mục khác") */}
+      {/* OVERFLOW DAY POPOVER */}
       {overflowDateKey && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#111111]/20"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setOverflowDateKey(null);
           }}
         >
-          <div className="w-full max-w-md max-h-[80vh] bg-white border-[1.5px] border-[#111111] rounded-xl flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+          <div className="w-full max-w-md max-h-[80vh] bg-[#111111] border border-white/[0.12] rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#0099FF]">
                   Toàn bộ lịch trong ngày ({overflowItems.length})
                 </div>
-                <div className="text-sm font-bold text-[#111111] mt-0.5">
+                <div className="text-sm font-bold text-white mt-0.5">
                   {formatFullVnDateHeader(overflowDateKey)}
                 </div>
               </div>
@@ -1518,7 +1514,7 @@ export function CalendarWorkspace({
                 type="button"
                 onClick={() => setOverflowDateKey(null)}
                 aria-label="Đóng danh sách ngày"
-                className="p-1 text-[#71717A] hover:text-[#111111] rounded cursor-pointer"
+                className="p-1 text-[#888888] hover:text-white rounded cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1526,7 +1522,7 @@ export function CalendarWorkspace({
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
               {overflowItems.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#71717A]">
+                <div className="py-6 text-center text-xs text-[#888888]">
                   Không có mục lịch nào trong ngày này.
                 </div>
               ) : (
@@ -1536,7 +1532,7 @@ export function CalendarWorkspace({
               )}
             </div>
 
-            <div className="px-5 py-3 border-t border-[#E4E4E7] bg-[#F9F9F9] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-5 py-3 border-t border-white/[0.08] bg-[#0D0D0D] flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1544,7 +1540,7 @@ export function CalendarWorkspace({
                   setOverflowDateKey(null);
                   openQuickAddPopover(target);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-white rounded-md cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-white rounded-full cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                 Thêm vào ngày này
@@ -1552,7 +1548,7 @@ export function CalendarWorkspace({
               <button
                 type="button"
                 onClick={() => setOverflowDateKey(null)}
-                className="px-3 py-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111] bg-white border border-[#E4E4E7] rounded-md cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white bg-white/[0.06] border border-white/[0.1] rounded-full cursor-pointer"
               >
                 Đóng
               </button>
@@ -1567,7 +1563,7 @@ export function CalendarWorkspace({
     <>
       {isFullscreen && (
         <div
-          className="fixed inset-0 z-40 bg-[#111111]/30"
+          className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm"
           onClick={() => setIsFullscreen(false)}
           aria-hidden="true"
         />

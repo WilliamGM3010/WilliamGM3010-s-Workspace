@@ -59,9 +59,9 @@ const COLOR_OPTIONS: Array<{ value: DeliverableColorTag; label: string; hex: str
 ];
 
 const SEVERITY_LABEL: Record<RuleSeverity, { label: string; cls: string }> = {
-  forbidden: { label: 'Cấm kỵ', cls: 'text-[#B42318] font-semibold' },
-  warning: { label: 'Cảnh báo', cls: 'text-[#B54708] font-medium' },
-  tip: { label: 'Mẹo hay', cls: 'text-[#166534] font-medium' },
+  forbidden: { label: 'Cấm kỵ', cls: 'text-red-400 font-semibold' },
+  warning: { label: 'Cảnh báo', cls: 'text-amber-400 font-medium' },
+  tip: { label: 'Mẹo hay', cls: 'text-emerald-400 font-medium' },
 };
 
 function formatOffsetBadge(offsetDays: number): string {
@@ -104,8 +104,8 @@ export function SopTemplatesView({
 
   const isWork = workspaceType === 'work';
   const accentBtn = isWork
-    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+    ? 'bg-[#0099FF] hover:bg-[#0088EE] text-white'
+    : 'bg-[#0099FF] hover:bg-[#0088EE] text-white';
 
   const visibleTemplates = useMemo(() => {
     if (filterScope === 'all') return templates;
@@ -288,28 +288,28 @@ export function SopTemplatesView({
   return (
     <div className="max-w-5xl mx-auto px-5 sm:px-8 py-7 space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E2DFD7]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-white/[0.08]">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
             Kho Mẫu Quy trình tái sử dụng
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B]">
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#FFFFFF]">
             Mẫu quy trình (SOP &amp; Project Templates)
           </h1>
-          <p className="mt-1 text-xs text-[#57534E]">
+          <p className="mt-1 text-xs text-[#A1A1AA]">
             Chọn ngày đích T-0 để tự động tính lùi hàng loạt mốc đầu việc lên Lịch 2 tuần, Ma trận Eisenhower và nạp sẵn bộ quy tắc kiểm duyệt.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex p-0.5 bg-[#EFECE6] border border-[#E2DFD7] rounded">
+          <div className="inline-flex p-0.5 bg-[#1C1C1C] border border-white/[0.08] rounded">
             <button
               type="button"
               onClick={() => setFilterScope('current')}
               className={`px-2.5 py-1 text-xs font-medium rounded-[3px] cursor-pointer whitespace-nowrap ${
                 filterScope === 'current'
-                  ? 'bg-white text-[#18181B]'
-                  : 'text-[#57534E] hover:text-[#18181B]'
+                  ? 'bg-[#111111] text-[#FFFFFF]'
+                  : 'text-[#A1A1AA] hover:text-white'
               }`}
             >
               {isWork ? 'Work Mode' : 'Study Mode'}
@@ -319,8 +319,8 @@ export function SopTemplatesView({
               onClick={() => setFilterScope('all')}
               className={`px-2.5 py-1 text-xs font-medium rounded-[3px] cursor-pointer whitespace-nowrap ${
                 filterScope === 'all'
-                  ? 'bg-white text-[#18181B]'
-                  : 'text-[#57534E] hover:text-[#18181B]'
+                  ? 'bg-[#111111] text-[#FFFFFF]'
+                  : 'text-[#A1A1AA] hover:text-white'
               }`}
             >
               Tất cả ({templates.length})
@@ -342,16 +342,16 @@ export function SopTemplatesView({
       {editorOpen && (
         <form
           onSubmit={handleSaveTemplate}
-          className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-5"
+          className="bg-[#111111] border border-white/[0.08] rounded-md p-5 space-y-5"
         >
-          <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-3">
-            <h2 className="text-sm font-semibold text-[#18181B]">
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <h2 className="text-sm font-semibold text-[#FFFFFF]">
               {editingId ? 'Chỉnh sửa mẫu quy trình (SOP)' : 'Tạo mẫu quy trình (SOP) mới'}
             </h2>
             <button
               type="button"
               onClick={() => setEditorOpen(false)}
-              className="text-[#57534E] hover:text-[#18181B] cursor-pointer"
+              className="text-[#A1A1AA] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
@@ -359,7 +359,7 @@ export function SopTemplatesView({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                 Tên mẫu quy trình *
               </label>
               <input
@@ -368,18 +368,18 @@ export function SopTemplatesView({
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
                 placeholder="VD: Quy trình Tiểu luận / NCKH chuẩn"
-                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded focus:outline-none focus:bg-white focus:border-[#18181B]"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                 Môi trường áp dụng
               </label>
               <select
                 value={formWsType}
                 onChange={(e) => setFormWsType(e.target.value as WorkspaceType)}
-                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded"
               >
                 <option value="study">Study Mode (Học tập)</option>
                 <option value="work">My Work Mode (Công việc)</option>
@@ -387,7 +387,7 @@ export function SopTemplatesView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                 Mô tả ngắn
               </label>
               <input
@@ -395,7 +395,7 @@ export function SopTemplatesView({
                 value={formDesc}
                 onChange={(e) => setFormDesc(e.target.value)}
                 placeholder="Mục đích sử dụng và tiêu chuẩn đầu ra của mẫu quy trình..."
-                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded focus:outline-none focus:bg-white focus:border-[#18181B]"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
               />
             </div>
           </div>
@@ -403,7 +403,7 @@ export function SopTemplatesView({
           {/* Milestones Builder */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#18181B]">
+              <span className="text-xs font-semibold text-[#FFFFFF]">
                 Các mốc lùi thời gian (tính từ Deadline T-0)
               </span>
               <button
@@ -422,7 +422,7 @@ export function SopTemplatesView({
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#38BDF8] hover:underline cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Thêm mốc
@@ -433,10 +433,10 @@ export function SopTemplatesView({
               {formMilestones.map((ms, idx) => (
                 <div
                   key={ms.id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 bg-[#F7F6F2] border border-[#E2DFD7] rounded items-center"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 bg-[#161616] border border-white/[0.08] rounded items-center"
                 >
                   <div className="md:col-span-2 flex items-center gap-1">
-                    <span className="text-[11px] font-mono text-[#57534E]">T</span>
+                    <span className="text-[11px] font-mono text-[#A1A1AA]">T</span>
                     <input
                       type="number"
                       max={0}
@@ -450,7 +450,7 @@ export function SopTemplatesView({
                           )
                         );
                       }}
-                      className="w-full px-2 py-1 text-xs font-mono tabular-nums bg-white border border-[#E2DFD7] rounded"
+                      className="w-full px-2 py-1 text-xs font-mono tabular-nums bg-[#111111] border border-white/[0.08] rounded"
                     />
                   </div>
                   <input
@@ -462,7 +462,7 @@ export function SopTemplatesView({
                       )
                     }
                     placeholder="Tên mốc công việc..."
-                    className="md:col-span-4 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                    className="md:col-span-4 px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                   />
                   <select
                     value={ms.eisenhower_quadrant}
@@ -478,7 +478,7 @@ export function SopTemplatesView({
                         )
                       )
                     }
-                    className="md:col-span-3 px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                    className="md:col-span-3 px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                   >
                     {QUADRANT_OPTIONS.map((q) => (
                       <option key={q.value} value={q.value}>
@@ -497,7 +497,7 @@ export function SopTemplatesView({
                         )
                       )
                     }
-                    className="md:col-span-2 px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                    className="md:col-span-2 px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                   >
                     {COLOR_OPTIONS.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -512,7 +512,7 @@ export function SopTemplatesView({
                         setFormMilestones((prev) => prev.filter((_, i) => i !== idx))
                       }
                       aria-label="Xóa mốc"
-                      className="p-1 text-[#8A857C] hover:text-[#B42318] cursor-pointer"
+                      className="p-1 text-[#888888] hover:text-red-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
@@ -525,7 +525,7 @@ export function SopTemplatesView({
           {/* Rules Builder */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#18181B]">
+              <span className="text-xs font-semibold text-[#FFFFFF]">
                 Bộ quy tắc kiểm duyệt đi kèm ({formRules.length})
               </span>
               <button
@@ -543,7 +543,7 @@ export function SopTemplatesView({
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#38BDF8] hover:underline cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Thêm quy tắc
@@ -554,7 +554,7 @@ export function SopTemplatesView({
               {formRules.map((rule, idx) => (
                 <div
                   key={rule.id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 bg-[#F7F6F2] border border-[#E2DFD7] rounded items-center"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 bg-[#161616] border border-white/[0.08] rounded items-center"
                 >
                   <input
                     type="text"
@@ -565,7 +565,7 @@ export function SopTemplatesView({
                       )
                     }
                     placeholder="Nội dung quy tắc kiểm duyệt..."
-                    className="md:col-span-7 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                    className="md:col-span-7 px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                   />
                   <select
                     value={rule.severity}
@@ -576,7 +576,7 @@ export function SopTemplatesView({
                         )
                       )
                     }
-                    className="md:col-span-2 px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                    className="md:col-span-2 px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                   >
                     <option value="forbidden">Cấm kỵ</option>
                     <option value="warning">Cảnh báo</option>
@@ -593,7 +593,7 @@ export function SopTemplatesView({
                         )
                       )
                     }
-                    className="md:col-span-2 px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                    className="md:col-span-2 px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                   >
                     <option value="auto">Auto (AI)</option>
                     <option value="manual">Manual</option>
@@ -603,7 +603,7 @@ export function SopTemplatesView({
                       type="button"
                       onClick={() => setFormRules((prev) => prev.filter((_, i) => i !== idx))}
                       aria-label="Xóa quy tắc"
-                      className="p-1 text-[#8A857C] hover:text-[#B42318] cursor-pointer"
+                      className="p-1 text-[#888888] hover:text-red-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
@@ -613,11 +613,11 @@ export function SopTemplatesView({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2DFD7]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
             <button
               type="button"
               onClick={() => setEditorOpen(false)}
-              className="px-3.5 py-1.5 text-xs text-[#57534E] hover:text-[#18181B] cursor-pointer"
+              className="px-3.5 py-1.5 text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
             >
               Hủy
             </button>
@@ -633,8 +633,8 @@ export function SopTemplatesView({
 
       {/* Templates Grid */}
       {visibleTemplates.length === 0 ? (
-        <div className="bg-white border border-[#E2DFD7] rounded-md p-10 text-center space-y-3">
-          <p className="text-sm font-medium text-[#18181B]">
+        <div className="bg-[#111111] border border-white/[0.08] rounded-md p-10 text-center space-y-3">
+          <p className="text-sm font-medium text-[#FFFFFF]">
             Chưa có mẫu quy trình nào cho bộ lọc này
           </p>
           <button
@@ -655,17 +655,17 @@ export function SopTemplatesView({
             return (
               <article
                 key={tpl.id}
-                className="bg-white border border-[#E2DFD7] rounded-md flex flex-col"
+                className="bg-[#111111] border border-white/[0.08] rounded-md flex flex-col"
               >
-                <div className="p-5 border-b border-[#E2DFD7] space-y-2">
+                <div className="p-5 border-b border-white/[0.08] space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-[11px] font-mono text-[#8A857C]">
+                      <div className="flex items-center gap-2 text-[11px] font-mono text-[#888888]">
                         <span
                           className={
                             tpl.workspace_type === 'work'
-                              ? 'text-[#1B4332] font-semibold'
-                              : 'text-[#1E3A5F] font-semibold'
+                              ? 'text-emerald-400 font-semibold'
+                              : 'text-[#38BDF8] font-semibold'
                           }
                         >
                           {tpl.workspace_type === 'work' ? 'WORK MODE' : 'STUDY MODE'}
@@ -675,7 +675,7 @@ export function SopTemplatesView({
                           {sortedMilestones.length} mốc · {tpl.rules_json.length} quy tắc
                         </span>
                       </div>
-                      <h2 className="mt-1 text-base font-semibold text-[#18181B] leading-snug">
+                      <h2 className="mt-1 text-base font-semibold text-[#FFFFFF] leading-snug">
                         {tpl.title}
                       </h2>
                     </div>
@@ -685,7 +685,7 @@ export function SopTemplatesView({
                         type="button"
                         onClick={() => openEditEditor(tpl)}
                         aria-label={`Chỉnh sửa ${tpl.title}`}
-                        className="p-1.5 text-[#57534E] hover:text-[#18181B] hover:bg-[#F0EEE8] rounded cursor-pointer"
+                        className="p-1.5 text-[#A1A1AA] hover:text-white hover:bg-white/[0.06] rounded cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -693,7 +693,7 @@ export function SopTemplatesView({
                         type="button"
                         onClick={() => onDeleteTemplate(tpl.id)}
                         aria-label={`Xóa ${tpl.title}`}
-                        className="p-1.5 text-[#57534E] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded cursor-pointer"
+                        className="p-1.5 text-[#A1A1AA] hover:text-red-400 hover:bg-red-500/15 rounded cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -701,18 +701,18 @@ export function SopTemplatesView({
                   </div>
 
                   {tpl.description && (
-                    <p className="text-xs text-[#57534E] leading-relaxed">{tpl.description}</p>
+                    <p className="text-xs text-[#A1A1AA] leading-relaxed">{tpl.description}</p>
                   )}
                 </div>
 
                 {/* Reverse Timeline Milestones Preview */}
                 <div className="p-5 space-y-4 flex-1">
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
                       <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Lộ trình lùi từ hạn đích (T-0)
                     </div>
-                    <div className="divide-y divide-[#E2DFD7] border border-[#E2DFD7] rounded bg-[#FAF9F6]">
+                    <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded bg-[#161616]">
                       {sortedMilestones.map((ms) => {
                         const colorHex =
                           COLOR_OPTIONS.find((c) => c.value === ms.color_tag)?.hex || '#57534E';
@@ -726,12 +726,12 @@ export function SopTemplatesView({
                                 className="w-1.5 h-4 rounded-[1px] shrink-0"
                                 style={{ backgroundColor: colorHex }}
                               />
-                              <span className="font-mono font-semibold text-[#18181B] w-9 shrink-0 tabular-nums">
+                              <span className="font-mono font-semibold text-[#FFFFFF] w-9 shrink-0 tabular-nums">
                                 {formatOffsetBadge(ms.offset_days)}
                               </span>
-                              <span className="text-[#18181B] truncate">{ms.title}</span>
+                              <span className="text-[#FFFFFF] truncate">{ms.title}</span>
                             </div>
-                            <span className="text-[10px] font-mono text-[#8A857C] shrink-0">
+                            <span className="text-[10px] font-mono text-[#888888] shrink-0">
                               {
                                 QUADRANT_OPTIONS.find((q) => q.value === ms.eisenhower_quadrant)
                                   ?.label
@@ -746,11 +746,11 @@ export function SopTemplatesView({
                   {/* Embedded Rules Preview */}
                   {tpl.rules_json.length > 0 && (
                     <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
                         <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Quy tắc kiểm duyệt kèm theo
                       </div>
-                      <ul className="space-y-1.5 text-xs text-[#57534E]">
+                      <ul className="space-y-1.5 text-xs text-[#A1A1AA]">
                         {tpl.rules_json.map((r) => (
                           <li key={r.id} className="flex items-start gap-2 leading-relaxed">
                             <span
@@ -760,7 +760,7 @@ export function SopTemplatesView({
                             >
                               [{SEVERITY_LABEL[r.severity].label}]
                             </span>
-                            <span className="text-[#18181B]">{r.content}</span>
+                            <span className="text-[#FFFFFF]">{r.content}</span>
                           </li>
                         ))}
                       </ul>
@@ -769,8 +769,8 @@ export function SopTemplatesView({
                 </div>
 
                 {/* Footer Action */}
-                <div className="px-5 py-3.5 bg-[#FAF9F6] border-t border-[#E2DFD7] flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-[#8A857C] inline-flex items-center gap-1">
+                <div className="px-5 py-3.5 bg-[#161616] border-t border-white/[0.08] flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-[#888888] inline-flex items-center gap-1">
                     <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
                     Tự động đổ vào Lịch 2 tuần &amp; Eisenhower
                   </span>
@@ -793,28 +793,28 @@ export function SopTemplatesView({
       {/* APPLY TEMPLATE MODAL */}
       {applyingTemplate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-[#18181B]/25"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/75 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setApplyingTemplate(null);
           }}
         >
           <form
             onSubmit={handleConfirmApply}
-            className="w-full max-w-xl max-h-[88vh] overflow-y-auto bg-white border border-[#E2DFD7] rounded-md p-6 space-y-5"
+            className="w-full max-w-xl max-h-[88vh] overflow-y-auto bg-[#111111] border border-white/[0.08] rounded-md p-6 space-y-5"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#E2DFD7] pb-3.5">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3.5">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
                   Áp dụng mẫu quy trình (SOP)
                 </div>
-                <h3 className="mt-0.5 text-base font-semibold text-[#18181B]">
+                <h3 className="mt-0.5 text-base font-semibold text-[#FFFFFF]">
                   {applyingTemplate.title}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setApplyingTemplate(null)}
-                className="text-[#57534E] hover:text-[#18181B] cursor-pointer"
+                className="text-[#A1A1AA] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -822,14 +822,14 @@ export function SopTemplatesView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Chọn {isWork ? 'Dự án / Khách hàng' : 'Môn học'} đích *
                 </label>
                 <select
                   required
                   value={applySpaceId}
                   onChange={(e) => setApplySpaceId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded-md"
                 >
                   {spaces.map((sp) => (
                     <option key={sp.id} value={sp.id}>
@@ -840,7 +840,7 @@ export function SopTemplatesView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Ngày đích (Deadline T-0) *
                 </label>
                 <input
@@ -848,24 +848,24 @@ export function SopTemplatesView({
                   required
                   value={applyTargetDate}
                   onChange={(e) => setApplyTargetDate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#F7F6F2] border border-[#E2DFD7] rounded-md"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#161616] border border-white/[0.08] rounded-md"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Giờ chốt hạn
                 </label>
                 <input
                   type="time"
                   value={applyTargetTime}
                   onChange={(e) => setApplyTargetTime(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#F7F6F2] border border-[#E2DFD7] rounded-md"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#161616] border border-white/[0.08] rounded-md"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Tiền tố tên đợt bài / chiến dịch (tùy chọn)
                 </label>
                 <input
@@ -877,27 +877,27 @@ export function SopTemplatesView({
                       ? 'VD: Chiến dịch Tết 2027'
                       : 'VD: Tiểu luận Cuối kỳ NCKH'
                   }
-                  className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md"
+                  className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded-md"
                 />
               </div>
             </div>
 
             {/* Live Reverse-Calculated Schedule Preview */}
             <div className="space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888]">
                 Xem trước {applyPreviewMilestones.length} đầu việc sẽ được tạo tự động
               </div>
-              <div className="border border-[#E2DFD7] rounded divide-y divide-[#E2DFD7] bg-[#FAF9F6]">
+              <div className="border border-white/[0.08] rounded divide-y divide-white/[0.06] bg-[#161616]">
                 {applyPreviewMilestones.map((item) => (
                   <div
                     key={item.milestone.id}
                     className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-medium text-[#18181B] truncate">
+                      <div className="font-medium text-[#FFFFFF] truncate">
                         {item.finalTitle}
                       </div>
-                      <div className="text-[11px] text-[#8A857C] font-mono tabular-nums mt-0.5">
+                      <div className="text-[11px] text-[#888888] font-mono tabular-nums mt-0.5">
                         {formatOffsetBadge(item.milestone.offset_days)}
                         {item.startDateKey
                           ? ` · ${formatVnDayMonth(item.startDateKey)} → ${formatVnDayMonth(
@@ -912,19 +912,19 @@ export function SopTemplatesView({
                         }
                       </div>
                     </div>
-                    <Check className="w-3.5 h-3.5 text-[#166534] shrink-0" strokeWidth={1.75} />
+                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" strokeWidth={1.75} />
                   </div>
                 ))}
               </div>
             </div>
 
             {applyingTemplate.rules_json.length > 0 && (
-              <label className="flex items-start gap-2 text-xs text-[#18181B] cursor-pointer">
+              <label className="flex items-start gap-2 text-xs text-[#FFFFFF] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={applyIncludeRules}
                   onChange={(e) => setApplyIncludeRules(e.target.checked)}
-                  className="mt-0.5 accent-[#1E3A5F]"
+                  className="mt-0.5 accent-[#0099FF]"
                 />
                 <span>
                   Nạp kèm <strong className="font-mono">{applyingTemplate.rules_json.length}</strong>{' '}
@@ -933,11 +933,11 @@ export function SopTemplatesView({
               </label>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2DFD7]">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setApplyingTemplate(null)}
-                className="px-3.5 py-2 text-xs text-[#57534E] hover:text-[#18181B] cursor-pointer"
+                className="px-3.5 py-2 text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
               >
                 Hủy
               </button>

@@ -479,64 +479,64 @@ export function NotesTab({
 
   const accentBtn =
     workspaceType === 'work'
-      ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-      : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+      ? 'bg-[#0099FF] hover:bg-[#0088EE] text-white'
+      : 'bg-[#0099FF] hover:bg-[#0088EE] text-white';
 
   const activeBookmarks = activeNote?.audio_bookmarks_json || [];
 
   return (
     <div className="space-y-5">
       {/* V2.2: 60-Second Recall Card (Flat, collapsible paper surface) */}
-      <div className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-md overflow-hidden">
         <button
           type="button"
           onClick={() => setRecallExpanded((v) => !v)}
-          className="w-full px-4 py-2.5 bg-[#F7F6F2] flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full px-4 py-2.5 bg-[#161616] flex items-center justify-between gap-3 text-left cursor-pointer"
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#1A1A1A]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#FFFFFF]">
             <span>Thẻ hồi tưởng 60 giây</span>
-            <span className="font-normal text-[#5C5A54]">
+            <span className="font-normal text-[#A1A1AA]">
               — Tóm lược ngữ cảnh trước phiên làm việc
             </span>
           </div>
           {recallExpanded ? (
-            <ChevronUp className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+            <ChevronUp className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
           ) : (
-            <ChevronDown className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
           )}
         </button>
 
         {recallExpanded && (
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E2DFD7] text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.06] text-xs">
             <div className="p-3.5 space-y-1">
-              <div className="font-medium text-[#5C5A54]">1. Dừng lại ở ghi chú gần nhất</div>
-              <p className="text-[#1A1A1A] leading-relaxed line-clamp-2">
+              <div className="font-medium text-[#A1A1AA]">1. Dừng lại ở ghi chú gần nhất</div>
+              <p className="text-[#FFFFFF] leading-relaxed line-clamp-2">
                 {recallData.latestSnippet}
               </p>
             </div>
             <div className="p-3.5 space-y-1">
-              <div className="font-medium text-[#5C5A54]">2. Đầu việc gần nhất</div>
+              <div className="font-medium text-[#A1A1AA]">2. Đầu việc gần nhất</div>
               {recallData.nearestDeliverable ? (
                 <div className="space-y-0.5">
-                  <div className="text-[#1A1A1A] font-medium line-clamp-1">
+                  <div className="text-[#FFFFFF] font-medium line-clamp-1">
                     {recallData.nearestDeliverable.title}
                   </div>
-                  <div className="font-mono tabular-nums text-[#5C5A54]">
+                  <div className="font-mono tabular-nums text-[#A1A1AA]">
                     Hạn: {formatVnDateTime(recallData.nearestDeliverable.due_at)}
                   </div>
                 </div>
               ) : (
-                <p className="text-[#5C5A54]">Không còn đầu việc mở.</p>
+                <p className="text-[#A1A1AA]">Không còn đầu việc mở.</p>
               )}
             </div>
             <div className="p-3.5 space-y-1">
-              <div className="font-medium text-[#5C5A54]">3. Quy tắc nghiêm trọng cần nhớ</div>
+              <div className="font-medium text-[#A1A1AA]">3. Quy tắc nghiêm trọng cần nhớ</div>
               {recallData.criticalRule ? (
-                <p className="text-[#B42318] leading-relaxed line-clamp-2">
+                <p className="text-red-400 leading-relaxed line-clamp-2">
                   {recallData.criticalRule.content}
                 </p>
               ) : (
-                <p className="text-[#5C5A54]">Chưa có quy tắc cấm kỵ.</p>
+                <p className="text-[#A1A1AA]">Chưa có quy tắc cấm kỵ.</p>
               )}
             </div>
           </div>
@@ -547,8 +547,8 @@ export function NotesTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Pane: Either Split-Screen Reference Viewer OR Notes List */}
         {splitScreen ? (
-          <div className="lg:col-span-5 bg-white border border-[#E2DFD7] rounded-md overflow-hidden flex flex-col max-h-[680px]">
-            <div className="px-4 py-2.5 border-b border-[#E2DFD7] bg-[#F7F6F2] flex items-center justify-between gap-2">
+          <div className="lg:col-span-5 bg-[#111111] border border-white/[0.08] rounded-md overflow-hidden flex flex-col max-h-[680px]">
+            <div className="px-4 py-2.5 border-b border-white/[0.08] bg-[#161616] flex items-center justify-between gap-2">
               <select
                 value={attachedDoc?.id || ''}
                 onChange={(e) => {
@@ -561,7 +561,7 @@ export function NotesTab({
                   setSplitPageNumber(1);
                 }}
                 aria-label="Chọn tài liệu xem chia đôi màn hình"
-                className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded text-[#FFFFFF]"
               >
                 {documents.length === 0 ? (
                   <option value="">Chưa có tài liệu trong không gian</option>
@@ -577,7 +577,7 @@ export function NotesTab({
               <button
                 type="button"
                 onClick={() => setSplitScreen(false)}
-                className="p-1 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                className="p-1 text-[#A1A1AA] hover:text-white cursor-pointer"
                 title="Đóng chế độ chia đôi"
               >
                 <X className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -586,9 +586,9 @@ export function NotesTab({
 
             {attachedDoc ? (
               <>
-                <div className="px-4 py-2 border-b border-[#E2DFD7] bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="px-4 py-2 border-b border-white/[0.08] bg-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[#5C5A54]">Trang:</span>
+                    <span className="text-[#A1A1AA]">Trang:</span>
                     <input
                       type="number"
                       min={1}
@@ -597,7 +597,7 @@ export function NotesTab({
                       onChange={(e) =>
                         setSplitPageNumber(Math.max(1, Number(e.target.value) || 1))
                       }
-                      className="w-14 px-2 py-0.5 text-xs font-mono tabular-nums bg-[#F7F6F2] border border-[#E2DFD7] rounded"
+                      className="w-14 px-2 py-0.5 text-xs font-mono tabular-nums bg-[#161616] border border-white/[0.08] rounded"
                     />
                   </div>
                   <button
@@ -606,19 +606,19 @@ export function NotesTab({
                       insertSnippetAtCursor(`[Trang ${splitPageNumber}] `, true);
                       showToast(`Đã chèn mốc [Trang ${splitPageNumber}] vào vị trí con trỏ.`);
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1E3A5F] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#38BDF8] bg-[#161616] hover:bg-white/[0.06] border border-white/[0.08] rounded cursor-pointer whitespace-nowrap"
                   >
                     <Bookmark className="w-3 h-3" strokeWidth={1.5} />
                     Đánh dấu trang [Trang {splitPageNumber}]
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F7F6F2]/50">
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#161616]/60">
                   {attachedDoc.file_type === 'image' && attachedDoc.file_url ? (
                     <img
                       src={attachedDoc.file_url}
                       alt={attachedDoc.title}
-                      className="w-full rounded border border-[#E2DFD7]"
+                      className="w-full rounded border border-white/[0.08]"
                     />
                   ) : attachedDoc.file_type === 'pdf' &&
                     attachedDoc.file_url &&
@@ -627,7 +627,7 @@ export function NotesTab({
                     <iframe
                       src={attachedDoc.file_url}
                       title={attachedDoc.title}
-                      className="w-full h-72 border border-[#E2DFD7] rounded bg-white"
+                      className="w-full h-72 border border-white/[0.08] rounded bg-[#111111]"
                     />
                   ) : null}
 
@@ -635,9 +635,9 @@ export function NotesTab({
                     attachedDocChunks.map((ch) => (
                       <div
                         key={ch.id}
-                        className="bg-white border border-[#E2DFD7] rounded p-3.5 space-y-1.5"
+                        className="bg-[#111111] border border-white/[0.08] rounded p-3.5 space-y-1.5"
                       >
-                        <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5A54]">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[#A1A1AA]">
                           <span>Trang {ch.page_number}</span>
                           <button
                             type="button"
@@ -645,25 +645,25 @@ export function NotesTab({
                               setSplitPageNumber(ch.page_number);
                               insertSnippetAtCursor(`[Trang ${ch.page_number}] `, true);
                             }}
-                            className="font-sans text-[#1E3A5F] hover:underline cursor-pointer"
+                            className="font-sans text-[#38BDF8] hover:underline cursor-pointer"
                           >
                             + Chèn [Trang {ch.page_number}]
                           </button>
                         </div>
-                        <p className="text-xs text-[#1A1A1A] leading-relaxed whitespace-pre-wrap">
+                        <p className="text-xs text-[#FFFFFF] leading-relaxed whitespace-pre-wrap">
                           {ch.content_snippet}
                         </p>
                       </div>
                     ))
                   ) : (
-                    <div className="bg-white border border-[#E2DFD7] rounded p-4 text-xs text-[#1A1A1A] leading-relaxed whitespace-pre-wrap">
+                    <div className="bg-[#111111] border border-white/[0.08] rounded p-4 text-xs text-[#FFFFFF] leading-relaxed whitespace-pre-wrap">
                       {attachedDoc.content_text || attachedDoc.summary_text}
                     </div>
                   )}
                 </div>
               </>
             ) : (
-              <div className="p-6 text-xs text-[#5C5A54] text-center">
+              <div className="p-6 text-xs text-[#A1A1AA] text-center">
                 Chưa có tài liệu nào trong không gian này để mở chia đôi màn hình.
               </div>
             )}
@@ -671,7 +671,7 @@ export function NotesTab({
         ) : (
           <div className="lg:col-span-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#5C5A54]">
+              <span className="text-xs font-semibold text-[#A1A1AA]">
                 Danh sách ghi chép ({sortedNotes.length})
               </span>
               <button
@@ -684,9 +684,9 @@ export function NotesTab({
               </button>
             </div>
 
-            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md divide-y divide-white/[0.06]">
               {sortedNotes.length === 0 ? (
-                <div className="p-5 text-xs text-[#5C5A54] text-center">
+                <div className="p-5 text-xs text-[#A1A1AA] text-center">
                   Chưa có ghi chép nào trong không gian này.
                 </div>
               ) : (
@@ -703,16 +703,16 @@ export function NotesTab({
                         setSummaryOpen(false);
                       }}
                       className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
-                        isActive ? 'bg-[#EFECE6]/85' : 'hover:bg-[#F7F6F2]'
+                        isActive ? 'bg-[#1C1C1C]/90' : 'hover:bg-white/[0.06]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#5C5A54]">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
                         <span>{NOTE_KIND_LABELS[note.note_kind]}</span>
                         <span className="font-mono tabular-nums">
                           {formatVnDateTime(note.updated_at).split(' ')[0]}
                         </span>
                       </div>
-                      <div className="mt-1 text-sm font-medium text-[#1A1A1A] line-clamp-2">
+                      <div className="mt-1 text-sm font-medium text-[#FFFFFF] line-clamp-2">
                         {note.title}
                       </div>
                     </button>
@@ -726,20 +726,20 @@ export function NotesTab({
         {/* Right Column: Paper Desk Editor + Tactical Tools */}
         <div className={splitScreen ? 'lg:col-span-7 space-y-3' : 'lg:col-span-8 space-y-3'}>
           {feedbackBanner && (
-            <div className="px-4 py-2.5 text-xs font-medium text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] rounded-md">
+            <div className="px-4 py-2.5 text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/35 rounded-md">
               {feedbackBanner}
             </div>
           )}
 
           {!activeNote ? (
-            <div className="bg-white border border-[#E2DFD7] rounded-md p-10 text-center space-y-3">
-              <FileText className="w-6 h-6 text-[#8A857C] mx-auto" strokeWidth={1.5} />
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md p-10 text-center space-y-3">
+              <FileText className="w-6 h-6 text-[#888888] mx-auto" strokeWidth={1.5} />
               <div className="space-y-1">
-                <p className="text-sm font-medium text-[#18181B]">
+                <p className="text-sm font-medium text-[#FFFFFF]">
                   Chưa có bài ghi chép nào trong {space.code}
                 </p>
-                <p className="text-xs text-[#57534E] max-w-md mx-auto">
-                  Tạo bài ghi mới để dùng Split-Screen, Audio Bookmark &amp; lệnh <span className="font-mono text-[#18181B]">/luuy</span>, hoặc dán đề cương qua <span className="font-mono text-[#18181B]">Ctrl + K</span>.
+                <p className="text-xs text-[#A1A1AA] max-w-md mx-auto">
+                  Tạo bài ghi mới để dùng Split-Screen, Audio Bookmark &amp; lệnh <span className="font-mono text-[#FFFFFF]">/luuy</span>, hoặc dán đề cương qua <span className="font-mono text-[#FFFFFF]">Ctrl + K</span>.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -754,7 +754,7 @@ export function NotesTab({
                   <button
                     type="button"
                     onClick={onOpenCapture}
-                    className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+                    className="px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#161616] hover:bg-white/[0.06] border border-white/[0.08] rounded-md cursor-pointer"
                   >
                     Mở Ctrl + K
                   </button>
@@ -762,9 +762,9 @@ export function NotesTab({
               </div>
             </div>
           ) : (
-            <div className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md overflow-hidden">
               {/* Tactical Toolbar */}
-              <div className="px-4 py-2.5 border-b border-[#E2DFD7] bg-[#F7F6F2] flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 py-2.5 border-b border-white/[0.08] bg-[#161616] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <select
                     value={activeNote.note_kind}
@@ -776,7 +776,7 @@ export function NotesTab({
                       })
                     }
                     aria-label="Phân loại ghi chép"
-                    className="px-2 py-1 text-xs bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                    className="px-2 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded text-[#FFFFFF]"
                   >
                     {Object.entries(NOTE_KIND_LABELS).map(([k, label]) => (
                       <option key={k} value={k}>
@@ -791,8 +791,8 @@ export function NotesTab({
                       onClick={() => setSplitScreen((v) => !v)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
                         splitScreen
-                          ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-                          : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                          ? 'bg-[#0099FF] text-white border-[#0099FF]/50'
+                          : 'bg-[#111111] text-[#FFFFFF] border-white/[0.08] hover:bg-white/[0.06]'
                       }`}
                     >
                       <Columns2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -806,8 +806,8 @@ export function NotesTab({
                       onClick={() => void handleToggleRecording()}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
                         isRecording
-                          ? 'bg-[#B42318] text-white border-[#B42318]'
-                          : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                          ? 'bg-[#B42318] text-white border-red-500/50'
+                          : 'bg-[#111111] text-[#FFFFFF] border-white/[0.08] hover:bg-white/[0.06]'
                       }`}
                     >
                       {isRecording ? (
@@ -829,8 +829,8 @@ export function NotesTab({
                     onClick={() => setTimerOpen((v) => !v)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
                       timerOpen || timerRunning
-                        ? 'bg-[#EFECE6] text-[#1A1A1A] border-[#B8B3A8]'
-                        : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                        ? 'bg-[#1C1C1C] text-[#FFFFFF] border-white/[0.14]'
+                        : 'bg-[#111111] text-[#FFFFFF] border-white/[0.08] hover:bg-white/[0.06]'
                     }`}
                   >
                     <Timer className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -844,7 +844,7 @@ export function NotesTab({
                   <button
                     type="button"
                     onClick={() => insertSnippetAtCursor('/luuy ')}
-                    className="px-2 py-1 text-xs font-mono text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
+                    className="px-2 py-1 text-xs font-mono text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer"
                     title="Chèn lệnh /luuy để trích xuất quy tắc"
                   >
                     +/luuy
@@ -864,7 +864,7 @@ export function NotesTab({
                       setActiveNoteId('');
                     }}
                     aria-label="Xóa ghi chép này"
-                    className="p-1.5 text-[#5C5A54] hover:text-[#B42318] rounded cursor-pointer"
+                    className="p-1.5 text-[#A1A1AA] hover:text-red-400 rounded cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
@@ -873,10 +873,10 @@ export function NotesTab({
 
               {/* Active Audio Bookmark Recording Bar */}
               {(isRecording || activeBookmarks.length > 0) && (
-                <div className="px-4 py-3 border-b border-[#E2DFD7] bg-[#F7F6F2]/80 space-y-2.5">
+                <div className="px-4 py-3 border-b border-white/[0.08] bg-[#161616]/90 space-y-2.5">
                   {isRecording && (
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                      <span className="font-mono text-xs font-semibold tabular-nums text-[#B42318] whitespace-nowrap">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-red-400 whitespace-nowrap">
                         REC {formatSecondsMmSs(recordingSeconds)}
                       </span>
                       <input
@@ -890,31 +890,31 @@ export function NotesTab({
                           }
                         }}
                         placeholder="Ghi chú ngắn cho mốc âm thanh này..."
-                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                        className="flex-1 px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                       />
                       <button
                         type="button"
                         onClick={handleAddAudioBookmark}
-                        className="px-3 py-1 text-xs font-medium text-white bg-[#1A1A1A] hover:bg-[#333333] rounded cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1 text-xs font-medium text-white bg-[#0099FF] hover:bg-[#0088EE] rounded cursor-pointer whitespace-nowrap"
                       >
                         Đánh dấu mốc
                       </button>
                     </div>
                   )}
                   {recorderNote && isRecording && (
-                    <div className="text-[11px] text-[#5C5A54]">{recorderNote}</div>
+                    <div className="text-[11px] text-[#A1A1AA]">{recorderNote}</div>
                   )}
 
                   {activeBookmarks.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] text-[#5C5A54]">
+                      <div className="flex items-center justify-between text-[11px] text-[#A1A1AA]">
                         <span className="font-medium">
                           Mốc âm thanh đã lưu ({activeBookmarks.length})
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleGenerateSummary()}
-                          className="text-[#1E3A5F] hover:underline cursor-pointer"
+                          className="text-[#38BDF8] hover:underline cursor-pointer"
                         >
                           AI tóm tắt các điểm nhấn
                         </button>
@@ -923,17 +923,17 @@ export function NotesTab({
                         {activeBookmarks.map((bm) => (
                           <span
                             key={bm.id}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                           >
-                            <span className="font-mono tabular-nums text-[#1E3A5F] font-medium">
+                            <span className="font-mono tabular-nums text-[#38BDF8] font-medium">
                               {formatSecondsMmSs(bm.timestamp_sec)}
                             </span>
-                            <span className="text-[#1A1A1A]">{bm.label}</span>
+                            <span className="text-[#FFFFFF]">{bm.label}</span>
                             <button
                               type="button"
                               onClick={() => handleDeleteAudioBookmark(bm.id)}
                               aria-label="Xóa mốc âm thanh"
-                              className="text-[#5C5A54] hover:text-[#B42318] cursor-pointer"
+                              className="text-[#A1A1AA] hover:text-red-400 cursor-pointer"
                             >
                               <X className="w-3 h-3" strokeWidth={1.5} />
                             </button>
@@ -947,16 +947,16 @@ export function NotesTab({
 
               {/* One-Tap Session Summary Drawer (Zalo/Slack + Formal Email) */}
               {summaryOpen && (
-                <div className="px-5 py-4 border-b border-[#E2DFD7] bg-[#F7F6F2] space-y-3">
+                <div className="px-5 py-4 border-b border-white/[0.08] bg-[#161616] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="inline-flex items-center p-0.5 bg-[#EFECE6] border border-[#E2DFD7] rounded">
+                    <div className="inline-flex items-center p-0.5 bg-[#1C1C1C] border border-white/[0.08] rounded">
                       <button
                         type="button"
                         onClick={() => setSummaryTab('zalo')}
                         className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
                           summaryTab === 'zalo'
-                            ? 'bg-white text-[#1A1A1A]'
-                            : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            : 'text-[#A1A1AA] hover:text-white'
                         }`}
                       >
                         Tin nhắn Zalo / Slack
@@ -966,8 +966,8 @@ export function NotesTab({
                         onClick={() => setSummaryTab('email')}
                         className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
                           summaryTab === 'email'
-                            ? 'bg-white text-[#1A1A1A]'
-                            : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            : 'text-[#A1A1AA] hover:text-white'
                         }`}
                       >
                         Email trang trọng
@@ -979,7 +979,7 @@ export function NotesTab({
                         <button
                           type="button"
                           onClick={handleCopySummary}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer"
                         >
                           <Copy className="w-3 h-3" strokeWidth={1.5} />
                           {copiedSummary ? 'Đã sao chép' : 'Sao chép'}
@@ -988,7 +988,7 @@ export function NotesTab({
                       <button
                         type="button"
                         onClick={() => setSummaryOpen(false)}
-                        className="p-1 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                        className="p-1 text-[#A1A1AA] hover:text-white cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -996,44 +996,44 @@ export function NotesTab({
                   </div>
 
                   {summaryLoading ? (
-                    <div className="py-5 flex items-center justify-center gap-2 text-xs text-[#5C5A54]">
+                    <div className="py-5 flex items-center justify-center gap-2 text-xs text-[#A1A1AA]">
                       <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
                       Đang chuẩn hóa bản tóm tắt phiên làm việc...
                     </div>
                   ) : summaryResult ? (
                     <div className="space-y-2.5">
                       {summaryTab === 'zalo' ? (
-                        <pre className="bg-white border border-[#E2DFD7] rounded p-3.5 text-xs text-[#1A1A1A] whitespace-pre-wrap font-sans leading-relaxed">
+                        <pre className="bg-[#111111] border border-white/[0.08] rounded p-3.5 text-xs text-[#FFFFFF] whitespace-pre-wrap font-sans leading-relaxed">
                           {summaryResult.zalo_slack_message}
                         </pre>
                       ) : (
-                        <div className="bg-white border border-[#E2DFD7] rounded p-3.5 space-y-2 text-xs">
-                          <div className="pb-2 border-b border-[#E2DFD7]">
-                            <span className="text-[#5C5A54]">Tiêu đề: </span>
-                            <span className="font-semibold text-[#1A1A1A]">
+                        <div className="bg-[#111111] border border-white/[0.08] rounded p-3.5 space-y-2 text-xs">
+                          <div className="pb-2 border-b border-white/[0.08]">
+                            <span className="text-[#A1A1AA]">Tiêu đề: </span>
+                            <span className="font-semibold text-[#FFFFFF]">
                               {summaryResult.formal_email_subject}
                             </span>
                           </div>
-                          <pre className="text-[#1A1A1A] whitespace-pre-wrap font-sans leading-relaxed">
+                          <pre className="text-[#FFFFFF] whitespace-pre-wrap font-sans leading-relaxed">
                             {summaryResult.formal_email_body}
                           </pre>
                         </div>
                       )}
 
                       {summaryResult.audio_highlights.length > 0 && (
-                        <div className="bg-white border border-[#E2DFD7] rounded p-3 space-y-1 text-xs">
-                          <div className="font-semibold text-[#5C5A54]">
+                        <div className="bg-[#111111] border border-white/[0.08] rounded p-3 space-y-1 text-xs">
+                          <div className="font-semibold text-[#A1A1AA]">
                             Tóm tắt điểm nhấn từ Audio Bookmark:
                           </div>
                           {summaryResult.audio_highlights.map((h, i) => (
-                            <div key={i} className="text-[#1A1A1A]">
+                            <div key={i} className="text-[#FFFFFF]">
                               - {h}
                             </div>
                           ))}
                         </div>
                       )}
 
-                      <div className="text-[11px] text-[#5C5A54]">{summaryResult.engine_note}</div>
+                      <div className="text-[11px] text-[#A1A1AA]">{summaryResult.engine_note}</div>
                     </div>
                   ) : null}
                 </div>
@@ -1041,8 +1041,8 @@ export function NotesTab({
 
               {/* Selection Action Bar */}
               {selectedText && !extractDraft && (
-                <div className="px-5 py-2.5 border-b border-[#E2DFD7] bg-[#EFECE6] flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-[#1A1A1A] truncate max-w-md">
+                <div className="px-5 py-2.5 border-b border-white/[0.08] bg-[#1C1C1C] flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-[#FFFFFF] truncate max-w-md">
                     Đoạn đang chọn: &ldquo;{selectedText.slice(0, 70)}
                     {selectedText.length > 70 ? '...' : ''}&rdquo;
                   </span>
@@ -1050,7 +1050,7 @@ export function NotesTab({
                     <button
                       type="button"
                       onClick={() => openExtractModal('rule', selectedText)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#F7F6F2] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer"
                     >
                       <BookmarkPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Lưu thành Quy tắc
@@ -1058,7 +1058,7 @@ export function NotesTab({
                     <button
                       type="button"
                       onClick={() => openExtractModal('deliverable', selectedText)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#F7F6F2] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer"
                     >
                       <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Tạo Đầu việc
@@ -1069,9 +1069,9 @@ export function NotesTab({
 
               {/* Inline Extract Confirmation Form */}
               {extractDraft && (
-                <div className="px-5 py-4 border-b border-[#E2DFD7] bg-[#F7F6F2] space-y-3">
+                <div className="px-5 py-4 border-b border-white/[0.08] bg-[#161616] space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#1A1A1A]">
+                    <span className="text-xs font-semibold text-[#FFFFFF]">
                       {extractDraft.mode === 'rule'
                         ? 'Trích xuất thành Quy tắc kiểm duyệt (Atomic Rule)'
                         : 'Tạo Đầu việc nộp bài từ ghi chú'}
@@ -1079,7 +1079,7 @@ export function NotesTab({
                     <button
                       type="button"
                       onClick={() => setExtractDraft(null)}
-                      className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                      className="text-[#A1A1AA] hover:text-white cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
@@ -1091,7 +1091,7 @@ export function NotesTab({
                     onChange={(e) =>
                       setExtractDraft({ ...extractDraft, text: e.target.value })
                     }
-                    className="w-full px-3 py-1.5 text-sm bg-white border border-[#E2DFD7] rounded focus:outline-none focus:border-[#1E3A5F]"
+                    className="w-full px-3 py-1.5 text-sm bg-[#111111] border border-white/[0.08] rounded focus:outline-none focus:border-[#0099FF]/60"
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1105,7 +1105,7 @@ export function NotesTab({
                               severity: e.target.value as RuleSeverity,
                             })
                           }
-                          className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                          className="px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                         >
                           <option value="forbidden">Cấm kỵ</option>
                           <option value="warning">Cảnh báo</option>
@@ -1119,14 +1119,14 @@ export function NotesTab({
                               checkMode: e.target.value as RuleCheckMode,
                             })
                           }
-                          className="px-2.5 py-1 text-xs bg-white border border-[#E2DFD7] rounded"
+                          className="px-2.5 py-1 text-xs bg-[#111111] border border-white/[0.08] rounded"
                         >
                           <option value="auto">Kiểm tự động (auto)</option>
                           <option value="manual">Kiểm thủ công (manual)</option>
                         </select>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
+                      <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
                         <span>Hạn nộp:</span>
                         <input
                           type="datetime-local"
@@ -1134,7 +1134,7 @@ export function NotesTab({
                           onChange={(e) =>
                             setExtractDraft({ ...extractDraft, dueDate: e.target.value })
                           }
-                          className="px-2 py-1 text-xs font-mono bg-white border border-[#E2DFD7] rounded text-[#1A1A1A]"
+                          className="px-2 py-1 text-xs font-mono bg-[#111111] border border-white/[0.08] rounded text-[#FFFFFF]"
                         />
                       </div>
                     )}
@@ -1163,7 +1163,7 @@ export function NotesTab({
                     })
                   }
                   placeholder="Tiêu đề ghi chép..."
-                  className="w-full text-xl font-semibold text-[#1A1A1A] bg-transparent focus:outline-none border-b border-transparent focus:border-[#E2DFD7] pb-1"
+                  className="w-full text-xl font-semibold text-[#FFFFFF] bg-transparent focus:outline-none border-b border-transparent focus:border-white/[0.16] pb-1"
                 />
 
                 <textarea
@@ -1181,34 +1181,34 @@ export function NotesTab({
                   onKeyUp={handleSelectionCapture}
                   rows={15}
                   placeholder="Bắt đầu ghi chép bài học hoặc biên bản họp... Gõ /luuy <nội dung> hoặc bôi đen văn bản để trích xuất ngay thành Quy tắc / Đầu việc."
-                  className="w-full text-[15px] leading-7 text-[#1A1A1A] bg-transparent focus:outline-none resize-y placeholder:text-[#5C5A54]/60"
+                  className="w-full text-[15px] leading-7 text-[#FFFFFF] bg-transparent focus:outline-none resize-y placeholder:text-[#5C5A54]/60"
                 />
               </div>
 
               {/* Detected /luuy lines footer */}
               {slashCommandMatches.length > 0 && (
-                <div className="px-5 py-3.5 border-t border-[#E2DFD7] bg-[#F7F6F2] space-y-2">
-                  <div className="text-xs font-semibold text-[#5C5A54]">
-                    Phát hiện lệnh <span className="font-mono text-[#1A1A1A]">/luuy</span> trong bài ghi ({slashCommandMatches.length})
+                <div className="px-5 py-3.5 border-t border-white/[0.08] bg-[#161616] space-y-2">
+                  <div className="text-xs font-semibold text-[#A1A1AA]">
+                    Phát hiện lệnh <span className="font-mono text-[#FFFFFF]">/luuy</span> trong bài ghi ({slashCommandMatches.length})
                   </div>
                   {slashCommandMatches.map((m) => (
                     <div
                       key={`${m.lineIndex}-${m.text}`}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-[#E2DFD7] rounded px-3 py-2"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#111111] border border-white/[0.08] rounded px-3 py-2"
                     >
-                      <span className="text-xs text-[#1A1A1A] line-clamp-2">{m.text}</span>
+                      <span className="text-xs text-[#FFFFFF] line-clamp-2">{m.text}</span>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => openExtractModal('rule', m.text)}
-                          className="px-2.5 py-1 text-xs font-medium text-[#1E3A5F] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                          className="px-2.5 py-1 text-xs font-medium text-[#38BDF8] hover:bg-white/[0.06] border border-white/[0.08] rounded cursor-pointer whitespace-nowrap"
                         >
                           + Lưu Quy tắc
                         </button>
                         <button
                           type="button"
                           onClick={() => openExtractModal('deliverable', m.text)}
-                          className="px-2.5 py-1 text-xs font-medium text-[#1A1A1A] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded cursor-pointer whitespace-nowrap"
+                          className="px-2.5 py-1 text-xs font-medium text-[#FFFFFF] hover:bg-white/[0.06] border border-white/[0.08] rounded cursor-pointer whitespace-nowrap"
                         >
                           + Tạo Đầu việc
                         </button>
@@ -1224,16 +1224,16 @@ export function NotesTab({
 
       {/* V2.2: Compact Floating Agenda & Rehearsal Timer (Solid Paper, zero blur) */}
       {timerOpen && (
-        <div className="fixed bottom-5 right-5 z-40 w-64 bg-white border border-[#E2DFD7] rounded-md p-4 space-y-3">
-          <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A1A1A]">
-              <Timer className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+        <div className="fixed bottom-5 right-5 z-40 w-64 bg-[#111111] border border-white/[0.08] rounded-md p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FFFFFF]">
+              <Timer className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
               Đồng hồ nhịp độ
             </span>
             <button
               type="button"
               onClick={() => setTimerOpen(false)}
-              className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+              className="text-[#A1A1AA] hover:text-white cursor-pointer"
               aria-label="Thu gọn đồng hồ"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -1243,10 +1243,10 @@ export function NotesTab({
           <div
             className={`text-center font-mono text-3xl font-semibold tabular-nums py-1 ${
               timerRemainingSec === 0
-                ? 'text-[#B42318]'
+                ? 'text-red-400'
                 : timerRemainingSec <= 60
-                  ? 'text-[#B54708]'
-                  : 'text-[#1A1A1A]'
+                  ? 'text-amber-400'
+                  : 'text-[#FFFFFF]'
             }`}
           >
             {formatSecondsMmSs(timerRemainingSec)}
@@ -1260,8 +1260,8 @@ export function NotesTab({
                 onClick={() => setTimerPreset(mins)}
                 className={`flex-1 py-1 font-mono tabular-nums rounded border cursor-pointer ${
                   timerMinutesInput === mins
-                    ? 'bg-[#EFECE6] border-[#B8B3A8] text-[#1A1A1A] font-semibold'
-                    : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#5C5A54] hover:text-[#1A1A1A]'
+                    ? 'bg-[#1C1C1C] border-white/[0.14] text-[#FFFFFF] font-semibold'
+                    : 'bg-[#161616] border-white/[0.08] text-[#A1A1AA] hover:text-white'
                 }`}
               >
                 {mins}p
@@ -1294,7 +1294,7 @@ export function NotesTab({
                 setTimerRemainingSec(timerMinutesInput * 60);
               }}
               aria-label="Đặt lại đồng hồ"
-              className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded cursor-pointer"
+              className="p-1.5 text-[#A1A1AA] hover:text-white bg-[#161616] border border-white/[0.08] rounded cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>

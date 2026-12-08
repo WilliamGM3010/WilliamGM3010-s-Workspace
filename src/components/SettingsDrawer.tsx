@@ -24,7 +24,7 @@ const FLAG_GROUPS: Array<{
   items: FlagItemConfig[];
 }> = [
   {
-    title: 'Khối Trang chủ (Hôm nay)',
+    title: 'Khối Lịch & Việc (Schedule)',
     items: [
       {
         key: 'homeYearProgress',
@@ -33,13 +33,13 @@ const FLAG_GROUPS: Array<{
       },
       {
         key: 'homeTwoWeekCalendar',
-        label: 'Lịch 2 tuần trực quan',
-        description: 'Hiển thị lưới lịch 14 ngày kèm chấm màu đầu việc và chọn ngày nhanh.',
+        label: 'Lịch trực quan 3 chế độ',
+        description: 'Hiển thị lưới lịch 2 tuần / Tháng / Tuần giờ kèm mã màu và chọn ngày nhanh.',
       },
       {
         key: 'homeEisenhowerMatrix',
         label: 'Ma trận Eisenhower 4 ô',
-        description: 'Phân loại đầu việc theo 4 góc ưu tiên và hỗ trợ kéo-thả nhanh.',
+        description: 'Phân loại đầu việc theo 4 góc ưu tiên và hỗ trợ chuyển nhanh ô.',
       },
       {
         key: 'homeWaitingFor',
@@ -101,6 +101,16 @@ const FLAG_GROUPS: Array<{
         label: 'Đồng bộ Lịch 2 chiều',
         description: 'Đồng bộ thời gian thực đầu việc giữa Web, Google Calendar và Apple Calendar kèm link đăng ký .ics dự phòng.',
       },
+      {
+        key: 'enable_notebook_studio',
+        label: 'Trợ lý tài liệu 3 cột (Notebook Studio)',
+        description: 'Chế độ hỏi đáp bám nguồn 100% và tổng hợp Studio kiểu NotebookLM ngay trong tab Tài liệu của từng môn/dự án.',
+      },
+      {
+        key: 'enable_case_library',
+        label: 'Thư viện Tình huống & Bài học (Case Library)',
+        description: 'Lưu trữ có cấu trúc các tình huống thực tế, nguyên nhân gốc và bài học phòng ngừa liên thông với Trang chủ.',
+      },
     ],
   },
   {
@@ -135,7 +145,7 @@ const FLAG_GROUPS: Array<{
   },
 ];
 
-function MonochromeSwitch({
+function FramerSwitch({
   checked,
   onChange,
   ariaLabel,
@@ -153,13 +163,13 @@ function MonochromeSwitch({
       onClick={onChange}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
         checked
-          ? 'bg-[#111111] border-[#111111]'
-          : 'bg-[#F4F4F5] border-[#D4D4D8]'
+          ? 'bg-[#0099FF] border-[#0099FF]'
+          : 'bg-[#2A2A2A] border-white/[0.12]'
       }`}
     >
       <span
         className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-          checked ? 'translate-x-4 bg-[#FFFFFF]' : 'translate-x-0.5 bg-[#71717A]'
+          checked ? 'translate-x-4 bg-white' : 'translate-x-0.5 bg-[#888888]'
         }`}
       />
     </button>
@@ -226,24 +236,24 @@ export function SettingsDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#111111]/25"
+      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <aside
         aria-label="Cài đặt & Feature Flags"
-        className="w-full max-w-md h-full bg-[#FFFFFF] border-l-[1.5px] border-[#111111] flex flex-col text-[#111111]"
+        className="w-full max-w-md h-full bg-[#0F0F0F] border-l border-white/[0.10] flex flex-col text-white shadow-2xl shadow-black"
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <SlidersHorizontal className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.75} />
+            <SlidersHorizontal className="w-4 h-4 text-[#0099FF] shrink-0" strokeWidth={1.75} />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold tracking-tight text-[#111111] truncate">
+              <h2 className="text-sm font-semibold tracking-tight text-white truncate">
                 Cài đặt &amp; Feature Flags
               </h2>
-              <p className="text-[11px] text-[#71717A] truncate">
+              <p className="text-[11px] text-[#888888] truncate">
                 Bật/tắt tức thì các mô-đun giao diện không cần sửa code
               </p>
             </div>
@@ -253,7 +263,7 @@ export function SettingsDrawer({
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng cài đặt"
-            className="p-1.5 rounded-md text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[#888888] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
@@ -263,7 +273,7 @@ export function SettingsDrawer({
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {FLAG_GROUPS.map((group) => (
             <div key={group.title} className="space-y-3">
-              <h3 className="font-mono text-[11px] uppercase tracking-widest text-[#71717A] border-b border-[#E4E4E7] pb-1.5">
+              <h3 className="font-mono text-[11px] uppercase tracking-widest text-[#888888] border-b border-white/[0.08] pb-1.5">
                 {group.title}
               </h3>
 
@@ -272,14 +282,14 @@ export function SettingsDrawer({
                   <div key={item.key} className="space-y-2">
                     <div className="flex items-start justify-between gap-4">
                       <div className="space-y-0.5 min-w-0">
-                        <div className="text-xs font-semibold text-[#111111]">
+                        <div className="text-xs font-medium text-white">
                           {item.label}
                         </div>
-                        <p className="text-[11px] leading-relaxed text-[#71717A]">
+                        <p className="text-[11px] leading-relaxed text-[#888888]">
                           {item.description}
                         </p>
                       </div>
-                      <MonochromeSwitch
+                      <FramerSwitch
                         checked={flags[item.key]}
                         onChange={() => toggleFlag(item.key)}
                         ariaLabel={item.label}
@@ -290,11 +300,11 @@ export function SettingsDrawer({
                     {item.key === 'enable_calendar_sync' &&
                       flags.enable_calendar_sync &&
                       onOpenCalendarSync && (
-                        <div className="ml-3 pl-3 border-l border-[#E4E4E7] flex items-center justify-between gap-3 py-1">
-                          <div className="flex items-center gap-2 text-[11px] text-[#71717A]">
+                        <div className="ml-3 pl-3 border-l border-white/[0.10] flex items-center justify-between gap-3 py-1">
+                          <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA]">
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
-                                calendarSyncConnected ? 'bg-[#15803D]' : 'bg-[#A1A1AA]'
+                                calendarSyncConnected ? 'bg-emerald-400' : 'bg-[#71717A]'
                               }`}
                               aria-hidden="true"
                             />
@@ -308,7 +318,7 @@ export function SettingsDrawer({
                               onClose();
                               onOpenCalendarSync();
                             }}
-                            className="px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded transition-colors cursor-pointer"
+                            className="px-3 py-1 text-[11px] font-medium text-white bg-white/[0.08] border border-white/[0.12] hover:bg-white/[0.14] rounded-full transition-colors cursor-pointer"
                           >
                             Cài đặt đồng bộ
                           </button>
@@ -317,16 +327,16 @@ export function SettingsDrawer({
 
                     {/* Sub-option for AI Launchpad persistence across all pages */}
                     {item.key === 'show_ai_launchpad' && flags.show_ai_launchpad && (
-                      <div className="ml-3 pl-3 border-l border-[#E4E4E7] flex items-center justify-between gap-3 py-1">
+                      <div className="ml-3 pl-3 border-l border-white/[0.10] flex items-center justify-between gap-3 py-1">
                         <div className="space-y-0.5">
-                          <div className="text-[11px] font-medium text-[#111111]">
+                          <div className="text-[11px] font-medium text-[#E4E4E7]">
                             Hiển thị xuyên suốt mọi trang
                           </div>
-                          <p className="text-[10px] text-[#71717A]">
-                            Tắt để chỉ hiện AI Launchpad ở Trang chủ (Hôm nay).
+                          <p className="text-[10px] text-[#888888]">
+                            Tắt để chỉ hiện AI Launchpad ở tab Lịch &amp; Việc.
                           </p>
                         </div>
-                        <MonochromeSwitch
+                        <FramerSwitch
                           checked={aiLaunchpadAlwaysVisible}
                           onChange={() =>
                             setAiLaunchpadAlwaysVisible(!aiLaunchpadAlwaysVisible)
@@ -342,18 +352,18 @@ export function SettingsDrawer({
           ))}
 
           {/* QUẢN LÝ DỮ LIỆU (Clear Sample Data & Factory Reset) */}
-          <div className="border-t border-[#E4E4E7] pt-5 mt-6 space-y-4">
-            <h3 className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+          <div className="border-t border-white/[0.08] pt-5 mt-6 space-y-4">
+            <h3 className="font-mono text-[11px] uppercase tracking-widest text-[#888888]">
               QUẢN LÝ DỮ LIỆU
             </h3>
 
             {/* 1. Xóa toàn bộ dữ liệu mẫu */}
-            <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#FFFFFF] space-y-2.5">
+            <div className="border border-white/[0.08] rounded-xl p-4 bg-[#161616] space-y-2.5">
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-[#111111]">
+                <div className="text-xs font-semibold text-white">
                   Xóa toàn bộ dữ liệu mẫu
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#71717A]">
+                <p className="text-[11px] leading-relaxed text-[#888888]">
                   Dọn sạch các môn học, dự án, ghi chú, quy tắc và đầu việc khởi tạo mẫu. Giữ nguyên
                   dữ liệu bạn tự tạo và 2 không gian trống Study / Work.
                 </p>
@@ -366,14 +376,14 @@ export function SettingsDrawer({
                     setConfirmFactoryOpen(false);
                     setConfirmClearSample(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-white/[0.08] border border-white/[0.14] hover:bg-white/[0.15] rounded-full transition-colors cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
                   Xóa toàn bộ dữ liệu mẫu
                 </button>
               ) : (
-                <div className="border border-[#111111] rounded-md p-3 bg-[#F9F9F9] space-y-2.5">
-                  <p className="text-[11px] leading-relaxed text-[#111111]">
+                <div className="border border-white/[0.14] rounded-xl p-3 bg-[#111111] space-y-2.5">
+                  <p className="text-[11px] leading-relaxed text-[#E4E4E7]">
                     Xác nhận dọn sạch toàn bộ bản ghi mẫu trên cả Supabase và trình duyệt? Dữ liệu
                     mẫu sẽ không tự tạo lại ở các lần mở sau.
                   </p>
@@ -382,7 +392,7 @@ export function SettingsDrawer({
                       type="button"
                       disabled={clearSampleBusy}
                       onClick={() => void handleConfirmClearSample()}
-                      className="px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                      className="px-3.5 py-1.5 text-xs font-medium bg-white hover:bg-neutral-200 text-black rounded-full transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {clearSampleBusy ? 'Đang dọn dẹp...' : 'Xác nhận xóa mẫu'}
                     </button>
@@ -390,7 +400,7 @@ export function SettingsDrawer({
                       type="button"
                       disabled={clearSampleBusy}
                       onClick={() => setConfirmClearSample(false)}
-                      className="px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white cursor-pointer"
                     >
                       Hủy
                     </button>
@@ -400,14 +410,14 @@ export function SettingsDrawer({
             </div>
 
             {/* 2. Xóa trắng dữ liệu làm việc (Factory Reset) */}
-            <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#FFFFFF] space-y-2.5">
+            <div className="border border-red-500/25 rounded-xl p-4 bg-[#161616] space-y-2.5">
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B91C1C]">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-red-400">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                   <span>Xóa trắng dữ liệu làm việc (Factory Reset)</span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#71717A]">
-                  Xóa toàn bộ môn học, dự án, công việc, tài liệu, ghi chú, lịch sử AI Audit và ĐRL
+                <p className="text-[11px] leading-relaxed text-[#888888]">
+                  Xóa toàn bộ môn học, dự án, công việc, tài liệu, ghi chú, Case, lịch sử AI Audit và ĐRL
                   về trạng thái trống hoàn toàn (KHÔNG xóa dữ liệu mã hóa trong Kho cá nhân Vault).
                 </p>
               </div>
@@ -420,17 +430,17 @@ export function SettingsDrawer({
                     setFactoryConfirmInput('');
                     setConfirmFactoryOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-[#FFFFFF] border border-[#B91C1C] hover:bg-[#B91C1C] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-red-400 bg-red-500/10 border border-red-500/40 hover:bg-red-500/20 rounded-full transition-colors cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
                   Xóa trắng toàn bộ dữ liệu
                 </button>
               ) : (
-                <div className="border border-[#B91C1C] rounded-md p-3 bg-[#F9F9F9] space-y-2.5">
+                <div className="border border-red-500/45 rounded-xl p-3 bg-[#111111] space-y-2.5">
                   <label className="block space-y-1.5">
-                    <span className="block text-[11px] text-[#111111]">
+                    <span className="block text-[11px] text-[#E4E4E7]">
                       Nhập chính xác chữ{' '}
-                      <span className="font-mono font-bold text-[#B91C1C]">XOA</span> để xác nhận
+                      <span className="font-mono font-bold text-red-400">XOA</span> để xác nhận
                       xóa trắng toàn bộ dữ liệu làm việc:
                     </span>
                     <input
@@ -439,7 +449,7 @@ export function SettingsDrawer({
                       onChange={(e) => setFactoryConfirmInput(e.target.value)}
                       placeholder="XOA"
                       autoComplete="off"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#B91C1C] focus:outline-none rounded-md text-[#111111]"
+                      className="w-full px-3 py-1.5 text-xs font-mono bg-[#0B0B0B] border border-white/[0.12] focus:border-red-500 focus:outline-none rounded-lg text-white placeholder:text-[#666666]"
                     />
                   </label>
                   <div className="flex items-center gap-2">
@@ -447,7 +457,7 @@ export function SettingsDrawer({
                       type="button"
                       disabled={!canConfirmFactory}
                       onClick={() => void handleConfirmFactoryReset()}
-                      className="px-3 py-1.5 text-xs font-medium bg-[#B91C1C] hover:bg-[#991B1B] text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="px-3.5 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 text-white rounded-full transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {factoryBusy ? 'Đang xóa trắng...' : 'Xác nhận xóa trắng'}
                     </button>
@@ -458,7 +468,7 @@ export function SettingsDrawer({
                         setConfirmFactoryOpen(false);
                         setFactoryConfirmInput('');
                       }}
-                      className="px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white cursor-pointer"
                     >
                       Hủy
                     </button>
@@ -470,7 +480,7 @@ export function SettingsDrawer({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#E4E4E7] bg-[#F9F9F9] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 border-t border-white/[0.08] bg-[#0A0A0A] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -478,16 +488,16 @@ export function SettingsDrawer({
               setAiLaunchpadAlwaysVisible(true);
               onShowToast('Đã khôi phục toàn bộ Feature Flags về mặc định.');
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-[#E4E4E7] bg-white/[0.06] border border-white/[0.10] hover:bg-white/[0.12] rounded-full transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
             Khôi phục mặc định
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
+            className="px-4 py-1.5 text-xs font-medium bg-white hover:bg-neutral-200 text-black rounded-full transition-colors cursor-pointer"
           >
             Xong
           </button>

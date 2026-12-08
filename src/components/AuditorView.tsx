@@ -462,27 +462,27 @@ export function AuditorView({
 
   const isWork = workspaceType === 'work';
   const accentBtn = isWork
-    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+    ? 'bg-[#0099FF] hover:bg-[#0088EE] text-white'
+    : 'bg-[#0099FF] hover:bg-[#0088EE] text-white';
 
   const nextVersionNumber = (latestSession?.version_number || 0) + 1;
 
   return (
     <div ref={formTopRef} className="max-w-5xl mx-auto px-6 py-8 space-y-8">
       {/* Header */}
-      <div className="pb-5 border-b border-[#E2DFD7] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="pb-5 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1A1A1A]">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#FFFFFF]">
             AI Kiểm duyệt Đa phương thức (Pre-flight &amp; QA Auditor)
           </h1>
-          <p className="mt-1 text-xs text-[#5C5A54]">
+          <p className="mt-1 text-xs text-[#A1A1AA]">
             Kiểm tra định dạng &amp; Regex tên tệp, chấm song song 3 cụm (Hình thức · Nội dung · Tính nhất quán), đối chiếu Brief gốc và xác minh khắc phục theo phiên bản (v1 → v2).
           </p>
         </div>
         <button
           type="button"
           onClick={handleLoadSample}
-          className="px-3.5 py-2 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {recheckSourceSession && !isWork
             ? 'Nạp bản nháp mẫu v2 (đã sửa lỗi)'
@@ -492,10 +492,10 @@ export function AuditorView({
 
       {/* Version Re-check Active Banner */}
       {recheckSourceSession && (
-        <div className="bg-[#F7F6F2] border border-[#1E3A5F] rounded-md px-5 py-4 space-y-2">
+        <div className="bg-[#161616] border border-[#0099FF]/50 rounded-md px-5 py-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-[#1A1A1A] flex items-center gap-2">
-              <RefreshCw className="w-3.5 h-3.5 text-[#1E3A5F]" strokeWidth={1.5} />
+            <div className="text-xs font-semibold text-[#FFFFFF] flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={1.5} />
               <span>
                 Đang ở chế độ Kiểm tra lại theo phiên bản: v{recheckSourceSession.version_number} (
                 {recheckSourceSession.readiness_score}%) → v{nextVersionNumber}
@@ -504,27 +504,27 @@ export function AuditorView({
             <button
               type="button"
               onClick={() => setRecheckFromSessionId(null)}
-              className="text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+              className="text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
             >
               Hủy chế độ Re-check
             </button>
           </div>
-          <p className="text-xs text-[#5C5A54]">
+          <p className="text-xs text-[#A1A1AA]">
             Hệ thống sẽ gửi kèm{' '}
-            <span className="font-mono font-semibold text-[#1A1A1A]">
+            <span className="font-mono font-semibold text-[#FFFFFF]">
               {previousIssuesForRecheck.length} lỗi / cảnh báo
             </span>{' '}
             của phiên v{recheckSourceSession.version_number} để xác minh từng điểm đã khắc phục hay chưa và đánh dấu{' '}
-            <span className="font-mono text-[#166534]">Đã khắc phục</span>.
+            <span className="font-mono text-emerald-400">Đã khắc phục</span>.
           </p>
         </div>
       )}
 
       {/* Input Card: Deliverable, Draft, Slide Screenshots & Work Mode Brief */}
-      <div className="bg-white border border-[#E2DFD7] rounded-md p-6 space-y-5">
+      <div className="bg-[#111111] border border-white/[0.08] rounded-md p-6 space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div>
-            <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
+            <label className="block text-xs font-semibold text-[#FFFFFF] mb-1.5">
               1. Chọn đầu việc cần kiểm duyệt
             </label>
             <select
@@ -535,7 +535,7 @@ export function AuditorView({
                 setRecheckFromSessionId(null);
                 setSelectedBriefRef('');
               }}
-              className="w-full px-3 py-2 text-sm bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+              className="w-full px-3 py-2 text-sm bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
             >
               {deliverables.map((d) => {
                 const sp = spaceMap.get(d.space_id);
@@ -548,21 +548,21 @@ export function AuditorView({
             </select>
 
             {selectedDeliverable && (
-              <div className="mt-2.5 text-xs text-[#5C5A54] space-y-1">
+              <div className="mt-2.5 text-xs text-[#A1A1AA] space-y-1">
                 <div className="tabular-nums">
                   Quy tắc liên kết:{' '}
-                  <span className="text-[#1A1A1A] font-medium">
+                  <span className="text-[#FFFFFF] font-medium">
                     {autoRules.length} tự động (auto)
                   </span>{' '}
                   ·{' '}
-                  <span className="text-[#1A1A1A] font-medium">
+                  <span className="text-[#FFFFFF] font-medium">
                     {manualRules.length} kiểm thủ công (manual)
                   </span>
                 </div>
                 {selectedDeliverable.required_format && (
                   <div>
                     Định dạng yêu cầu:{' '}
-                    <span className="font-mono text-[#1A1A1A]">
+                    <span className="font-mono text-[#FFFFFF]">
                       {selectedDeliverable.required_format}
                     </span>
                   </div>
@@ -570,7 +570,7 @@ export function AuditorView({
                 {selectedDeliverable.naming_pattern && (
                   <div className="break-all">
                     Regex đặt tên:{' '}
-                    <span className="font-mono text-[#1A1A1A]">
+                    <span className="font-mono text-[#FFFFFF]">
                       {selectedDeliverable.naming_pattern}
                     </span>
                   </div>
@@ -580,7 +580,7 @@ export function AuditorView({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
+            <label className="block text-xs font-semibold text-[#FFFFFF] mb-1.5">
               2. Tên tệp nộp &amp; tải tệp văn bản (Zero Retention)
             </label>
             <div className="flex items-center gap-2">
@@ -593,9 +593,9 @@ export function AuditorView({
                     ? 'VD: NovaRetail_Proposal_Q4_v1.pdf'
                     : 'VD: 21520123_NguyenAn_NCKH301_CuoiKy.pdf'
                 }
-                className="flex-1 px-3 py-2 text-sm font-mono bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+                className="flex-1 px-3 py-2 text-sm font-mono bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
               />
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap shrink-0">
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer whitespace-nowrap shrink-0">
                 <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
                 {extractingFile ? 'Đang đọc...' : 'Tải tệp'}
                 <input
@@ -606,20 +606,20 @@ export function AuditorView({
                 />
               </label>
             </div>
-            <p className="mt-2 text-xs text-[#5C5A54]">
+            <p className="mt-2 text-xs text-[#A1A1AA]">
               Hỗ trợ <span className="font-mono">.pdf, .docx, .pptx, .txt</span> đọc trực tiếp trên trình duyệt; bản nháp không lưu vào Supabase Storage.
             </p>
           </div>
         </div>
 
         {/* Multimodal Slide Screenshot Uploader + Work Mode Brief Selector */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2 border-t border-[#E2DFD7]">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2 border-t border-white/[0.08]">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-[#1A1A1A]">
+              <label className="text-xs font-semibold text-[#FFFFFF]">
                 3. Đính kèm ảnh chụp Slide / Trang tài liệu (Đa phương thức)
               </label>
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#FFFFFF] bg-[#161616] border border-white/[0.08] rounded hover:bg-white/[0.06] cursor-pointer whitespace-nowrap">
                 <ImageIcon className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Thêm ảnh (.png/.jpg)
                 <input
@@ -631,7 +631,7 @@ export function AuditorView({
                 />
               </label>
             </div>
-            <p className="text-[11px] text-[#5C5A54]">
+            <p className="text-[11px] text-[#A1A1AA]">
               Tối đa 6 ảnh để AI chấm bố cục, mật độ chữ và bảng biểu trực quan. Ảnh chỉ mã hóa tạm thời trên trình duyệt (Zero Retention).
             </p>
 
@@ -640,7 +640,7 @@ export function AuditorView({
                 {slideImages.map((img, idx) => (
                   <div
                     key={`${img.name}-${idx}`}
-                    className="relative w-24 border border-[#E2DFD7] rounded bg-[#F7F6F2] p-1"
+                    className="relative w-24 border border-white/[0.08] rounded bg-[#161616] p-1"
                   >
                     {img.previewUrl && (
                       <img
@@ -649,14 +649,14 @@ export function AuditorView({
                         className="w-full h-14 object-cover rounded-sm"
                       />
                     )}
-                    <div className="mt-1 text-[10px] font-mono text-[#5C5A54] truncate">
+                    <div className="mt-1 text-[10px] font-mono text-[#A1A1AA] truncate">
                       {img.name}
                     </div>
                     <button
                       type="button"
                       onClick={() => handleRemoveSlideImage(idx)}
                       aria-label={`Gỡ ảnh ${img.name}`}
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#1A1A1A] text-white flex items-center justify-center cursor-pointer"
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#0099FF] text-white flex items-center justify-center cursor-pointer"
                     >
                       <X className="w-2.5 h-2.5" strokeWidth={2} />
                     </button>
@@ -669,13 +669,13 @@ export function AuditorView({
           {/* Work Mode Brief Cross-Check Selector */}
           {isWork ? (
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-[#1A1A1A]">
+              <label className="block text-xs font-semibold text-[#FFFFFF]">
                 4. Đối chiếu chéo với Brief gốc (My Work Mode)
               </label>
               <select
                 value={selectedBriefRef}
                 onChange={(e) => setSelectedBriefRef(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1B4332]"
+                className="w-full px-3 py-2 text-xs bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
               >
                 <option value="">-- Không đối chiếu Brief gốc --</option>
                 {briefCandidates.map((b) => (
@@ -684,34 +684,34 @@ export function AuditorView({
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-[#5C5A54]">
+              <p className="text-[11px] text-[#A1A1AA]">
                 AI sẽ đối chiếu chéo yêu cầu của Brief gốc với tên đối tác, KPI và số liệu trong bản nháp bàn giao.
               </p>
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#1A1A1A]">
+              <div className="text-xs font-semibold text-[#FFFFFF]">
                 4. Kiểm tra lại theo phiên bản (Version Re-check)
               </div>
               {latestSession ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F6F2] border border-[#E2DFD7] rounded-md px-3.5 py-2.5">
-                  <span className="text-xs text-[#5C5A54]">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161616] border border-white/[0.08] rounded-md px-3.5 py-2.5">
+                  <span className="text-xs text-[#A1A1AA]">
                     Phiên gần nhất:{' '}
-                    <span className="font-mono font-semibold text-[#1A1A1A]">
+                    <span className="font-mono font-semibold text-[#FFFFFF]">
                       v{latestSession.version_number} ({latestSession.readiness_score}%)
                     </span>
                   </span>
                   <button
                     type="button"
                     onClick={() => handleStartVersionRecheck(latestSession)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#38BDF8] hover:underline cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
                     Tải lên phiên bản tiếp theo (v{nextVersionNumber})
                   </button>
                 </div>
               ) : (
-                <p className="text-[11px] text-[#5C5A54]">
+                <p className="text-[11px] text-[#A1A1AA]">
                   Sau khi hoàn tất phiên kiểm duyệt v1, bạn có thể nạp bản sửa v2 để hệ thống tự động đối soát điểm đã khắc phục.
                 </p>
               )}
@@ -720,7 +720,7 @@ export function AuditorView({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#1A1A1A] mb-1.5">
+          <label className="block text-xs font-semibold text-[#FFFFFF] mb-1.5">
             Nội dung văn bản bản nháp
           </label>
           <textarea
@@ -728,20 +728,20 @@ export function AuditorView({
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
             placeholder="Dán nội dung bài tiểu luận, báo cáo hoặc tải tệp từ máy để hệ thống tự bóc tách..."
-            className="w-full px-3.5 py-2.5 text-sm leading-relaxed bg-[#F7F6F2] border border-[#E2DFD7] rounded-md text-[#1A1A1A] placeholder:text-[#5C5A54]/65 focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+            className="w-full px-3.5 py-2.5 text-sm leading-relaxed bg-[#161616] border border-white/[0.08] rounded-md text-[#FFFFFF] placeholder:text-[#5C5A54]/65 focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
           />
         </div>
 
         {errorMsg && (
-          <div className="px-4 py-2.5 text-xs text-[#B42318] bg-[#FEF3F2] border border-[#FECDCA] rounded-md">
+          <div className="px-4 py-2.5 text-xs text-red-400 bg-red-500/10 border border-red-500/35 rounded-md">
             {errorMsg}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2DFD7]">
-          <div className="text-xs text-[#5C5A54] flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.08]">
+          <div className="text-xs text-[#A1A1AA] flex flex-wrap items-center gap-x-3 gap-y-1">
             {fileBase64 ? (
-              <span className="font-mono text-[#1A1A1A]">
+              <span className="font-mono text-[#FFFFFF]">
                 Đã đính kèm PDF nhị phân ({fileName})
               </span>
             ) : (
@@ -752,7 +752,7 @@ export function AuditorView({
             {slideImages.length > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#1A1A1A]">
+                <span className="font-mono text-[#FFFFFF]">
                   {slideImages.length} ảnh slide đính kèm
                 </span>
               </>
@@ -760,7 +760,7 @@ export function AuditorView({
             {selectedBrief && isWork && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-[#1B4332] font-medium">
+                <span className="text-emerald-400 font-medium">
                   Đối chiếu Brief: {selectedBrief.rawTitle}
                 </span>
               </>
@@ -791,19 +791,19 @@ export function AuditorView({
 
         {/* 3-Stage Live Progress Bar */}
         {auditing && (
-          <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-3">
+          <div className="bg-[#161616] border border-white/[0.08] rounded-md p-4 space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#1A1A1A]">
+              <span className="font-semibold text-[#FFFFFF]">
                 Tiến trình đường ống AI Kiểm duyệt song song
               </span>
-              <span className="font-mono tabular-nums text-[#5C5A54]">
+              <span className="font-mono tabular-nums text-[#A1A1AA]">
                 Chặng {auditStepIndex + 1}/{AUDIT_STAGES.length}
               </span>
             </div>
-            <div className="w-full h-1.5 bg-[#E2DFD7] rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  isWork ? 'bg-[#1B4332]' : 'bg-[#1E3A5F]'
+                  isWork ? 'bg-[#0099FF]' : 'bg-[#0099FF]'
                 }`}
                 style={{ width: `${Math.round(((auditStepIndex + 1) / AUDIT_STAGES.length) * 100)}%` }}
               />
@@ -814,10 +814,10 @@ export function AuditorView({
                   key={stage}
                   className={`text-xs px-2.5 py-2 rounded border ${
                     idx < auditStepIndex
-                      ? 'bg-white border-[#BBF7D0] text-[#166534]'
+                      ? 'bg-[#111111] border-emerald-500/35 text-emerald-400'
                       : idx === auditStepIndex
-                        ? 'bg-white border-[#1A1A1A] text-[#1A1A1A] font-medium'
-                        : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#5C5A54]/70'
+                        ? 'bg-[#111111] border-white/[0.18] text-[#FFFFFF] font-medium'
+                        : 'bg-[#161616] border-white/[0.08] text-[#888888]'
                   }`}
                 >
                   {stage}
@@ -834,11 +834,11 @@ export function AuditorView({
           {/* Left 8 cols: Evidence-Based Audit Report */}
           <div className="lg:col-span-8 space-y-4">
             {/* Readiness Score Header Block */}
-            <div className="bg-white border border-[#E2DFD7] rounded-md p-6 space-y-4">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
-                    <span className="font-mono font-semibold text-[#1A1A1A]">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
+                    <span className="font-mono font-semibold text-[#FFFFFF]">
                       Phiên kiểm v{displayedSession.version_number}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -851,13 +851,13 @@ export function AuditorView({
 
                   {/* Score Comparison Delta when Version Re-check */}
                   {displayedSession.previous_readiness_score != null && (
-                    <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 bg-[#F7F6F2] border border-[#E2DFD7] rounded text-xs font-mono tabular-nums">
-                      <span className="text-[#5C5A54]">
+                    <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 bg-[#161616] border border-white/[0.08] rounded text-xs font-mono tabular-nums">
+                      <span className="text-[#A1A1AA]">
                         v{Math.max(1, displayedSession.version_number - 1)}:{' '}
                         {displayedSession.previous_readiness_score}%
                       </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
-                      <span className="font-semibold text-[#1A1A1A]">
+                      <ArrowRight className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
+                      <span className="font-semibold text-[#FFFFFF]">
                         v{displayedSession.version_number}: {displayedSession.readiness_score}%
                       </span>
                       {(() => {
@@ -869,8 +869,8 @@ export function AuditorView({
                           <span
                             className={
                               delta >= 0
-                                ? 'text-[#166534] font-semibold'
-                                : 'text-[#B42318] font-semibold'
+                                ? 'text-emerald-400 font-semibold'
+                                : 'text-red-400 font-semibold'
                             }
                           >
                             ({deltaStr})
@@ -879,10 +879,10 @@ export function AuditorView({
                       })()}
                       {counts.resolved > 0 && (
                         <>
-                          <span aria-hidden="true" className="text-[#5C5A54]">
+                          <span aria-hidden="true" className="text-[#A1A1AA]">
                             ·
                           </span>
-                          <span className="text-[#166534]">
+                          <span className="text-emerald-400">
                             Đã khắc phục {counts.resolved} lỗi
                           </span>
                         </>
@@ -890,10 +890,10 @@ export function AuditorView({
                     </div>
                   )}
 
-                  <p className="mt-2 text-sm text-[#1A1A1A] leading-relaxed">
+                  <p className="mt-2 text-sm text-[#FFFFFF] leading-relaxed">
                     {displayedSession.summary}
                   </p>
-                  <p className="mt-1 text-xs text-[#5C5A54]">
+                  <p className="mt-1 text-xs text-[#A1A1AA]">
                     {displayedSession.engine_note}
                     {displayedSession.slide_image_count
                       ? ` Đã thẩm định trực quan ${displayedSession.slide_image_count} ảnh slide.`
@@ -907,15 +907,15 @@ export function AuditorView({
                   </p>
                 </div>
 
-                <div className="sm:text-right shrink-0 sm:pl-5 sm:border-l border-[#E2DFD7]">
-                  <div className="text-xs text-[#5C5A54]">Điểm sẵn sàng</div>
+                <div className="sm:text-right shrink-0 sm:pl-5 sm:border-l border-white/[0.08]">
+                  <div className="text-xs text-[#A1A1AA]">Điểm sẵn sàng</div>
                   <div
                     className={`mt-0.5 text-3xl font-semibold font-mono tabular-nums ${
                       displayedSession.readiness_score >= 85
-                        ? 'text-[#166534]'
+                        ? 'text-emerald-400'
                         : displayedSession.readiness_score >= 60
-                          ? 'text-[#B54708]'
-                          : 'text-[#B42318]'
+                          ? 'text-amber-400'
+                          : 'text-red-400'
                     }`}
                   >
                     {displayedSession.readiness_score}%
@@ -924,8 +924,8 @@ export function AuditorView({
               </div>
 
               {/* Filter & Version Re-check Row */}
-              <div className="pt-4 border-t border-[#E2DFD7] flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex items-center p-0.5 bg-[#EFECE6] rounded-md border border-[#E2DFD7]">
+              <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center p-0.5 bg-[#1C1C1C] rounded-md border border-white/[0.08]">
                   {(
                     [
                       ['all', `Tất cả (${allSessionItems.length})`],
@@ -940,8 +940,8 @@ export function AuditorView({
                       onClick={() => setStatusFilter(val)}
                       className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                         statusFilter === val
-                          ? 'bg-white text-[#1A1A1A]'
-                          : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          : 'text-[#A1A1AA] hover:text-white'
                       }`}
                     >
                       {label}
@@ -953,9 +953,9 @@ export function AuditorView({
                   <button
                     type="button"
                     onClick={() => handleStartVersionRecheck(displayedSession)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded-md cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#161616] hover:bg-white/[0.06] border border-white/[0.08] rounded-md cursor-pointer whitespace-nowrap"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                    <RefreshCw className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                     Tải lên phiên bản tiếp theo (v{nextVersionNumber})
                   </button>
 
@@ -963,7 +963,7 @@ export function AuditorView({
                     <button
                       type="button"
                       onClick={() => onMarkDeliverableAudited(selectedDeliverable.id)}
-                      className="text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer whitespace-nowrap"
+                      className="text-xs font-medium text-[#38BDF8] hover:underline cursor-pointer whitespace-nowrap"
                     >
                       Chuyển sang &ldquo;{isWork ? 'Đã qua AI QA' : 'Đã qua AI Audit'}&rdquo;
                     </button>
@@ -973,9 +973,9 @@ export function AuditorView({
             </div>
 
             {/* Findings List */}
-            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md divide-y divide-white/[0.06]">
               {displayedItems.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#5C5A54]">
+                <div className="p-6 text-center text-xs text-[#A1A1AA]">
                   Không có mục nào thuộc nhóm trạng thái này.
                 </div>
               ) : (
@@ -1003,34 +1003,34 @@ export function AuditorView({
                           </span>
                           {item.is_resolved && (
                             <>
-                              <span aria-hidden="true" className="text-[#5C5A54]">
+                              <span aria-hidden="true" className="text-[#A1A1AA]">
                                 ·
                               </span>
-                              <span className="font-mono text-[#166534] font-semibold">
+                              <span className="font-mono text-emerald-400 font-semibold">
                                 Đã khắc phục từ phiên trước
                               </span>
                             </>
                           )}
                         </div>
-                        <span className="text-[#5C5A54]">
+                        <span className="text-[#A1A1AA]">
                           {clusterLabel} ·{' '}
-                          <span className="font-mono text-[#1A1A1A]">{item.location}</span>
+                          <span className="font-mono text-[#FFFFFF]">{item.location}</span>
                         </span>
                       </div>
 
-                      <div className="text-sm font-medium text-[#1A1A1A]">
+                      <div className="text-sm font-medium text-[#FFFFFF]">
                         {item.rule_content}
                       </div>
 
-                      <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded px-3.5 py-2.5 text-xs text-[#5C5A54] space-y-1">
-                        <div className="font-medium text-[#1A1A1A]">Bằng chứng trích dẫn:</div>
-                        <div className="font-mono text-[12px] text-[#1A1A1A] break-words">
+                      <div className="bg-[#161616] border border-white/[0.08] rounded px-3.5 py-2.5 text-xs text-[#A1A1AA] space-y-1">
+                        <div className="font-medium text-[#FFFFFF]">Bằng chứng trích dẫn:</div>
+                        <div className="font-mono text-[12px] text-[#FFFFFF] break-words">
                           {item.evidence_quote}
                         </div>
                       </div>
 
-                      <div className="text-xs text-[#1A1A1A] leading-relaxed">
-                        <span className="font-semibold text-[#5C5A54]">Hướng dẫn khắc phục: </span>
+                      <div className="text-xs text-[#FFFFFF] leading-relaxed">
+                        <span className="font-semibold text-[#A1A1AA]">Hướng dẫn khắc phục: </span>
                         {item.fix_suggestion}
                       </div>
                     </div>
@@ -1042,25 +1042,25 @@ export function AuditorView({
 
           {/* Right 4 cols: Separate Quick Checklist (Manual Rules) + Version History */}
           <div className="lg:col-span-4 space-y-5">
-            <div className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-3.5">
-              <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-3">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md p-5 space-y-3.5">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <div className="flex items-center gap-2">
-                  <ClipboardList className="w-4 h-4 text-[#5C5A54]" strokeWidth={1.5} />
-                  <h3 className="text-sm font-semibold text-[#1A1A1A]">
+                  <ClipboardList className="w-4 h-4 text-[#A1A1AA]" strokeWidth={1.5} />
+                  <h3 className="text-sm font-semibold text-[#FFFFFF]">
                     Quick Checklist (Thủ công)
                   </h3>
                 </div>
-                <span className="text-xs font-mono tabular-nums text-[#5C5A54]">
+                <span className="text-xs font-mono tabular-nums text-[#A1A1AA]">
                   {displayedSession.manual_checked_ids.length}/{sessionManualRules.length}
                 </span>
               </div>
 
-              <p className="text-xs text-[#5C5A54]">
+              <p className="text-xs text-[#A1A1AA]">
                 Các quy tắc thuộc chế độ <span className="font-mono">manual</span> (hành vi, thiết bị, gửi email) được lưu trạng thái vào phiên kiểm duyệt.
               </p>
 
               {sessionManualRules.length === 0 ? (
-                <p className="text-xs text-[#5C5A54] py-2">
+                <p className="text-xs text-[#A1A1AA] py-2">
                   Không gian này chưa có quy tắc thủ công (manual) nào.
                 </p>
               ) : (
@@ -1070,17 +1070,17 @@ export function AuditorView({
                     return (
                       <label
                         key={rule.id}
-                        className="flex items-start gap-2.5 p-2.5 rounded border border-[#E2DFD7] bg-[#F7F6F2] hover:bg-[#EFECE6]/70 transition-colors cursor-pointer"
+                        className="flex items-start gap-2.5 p-2.5 rounded border border-white/[0.08] bg-[#161616] hover:bg-white/[0.06] transition-colors cursor-pointer"
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => onToggleManualCheck(displayedSession.id, rule.id)}
-                          className="mt-0.5 accent-[#1E3A5F]"
+                          className="mt-0.5 accent-[#0099FF]"
                         />
                         <span
                           className={`text-xs leading-relaxed ${
-                            checked ? 'line-through text-[#5C5A54]' : 'text-[#1A1A1A]'
+                            checked ? 'line-through text-[#A1A1AA]' : 'text-[#FFFFFF]'
                           }`}
                         >
                           {rule.content}
@@ -1094,14 +1094,14 @@ export function AuditorView({
 
             {/* Audit Session Version History */}
             {sessionsForDeliverable.length > 0 && (
-              <div className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-3">
-                <div className="flex items-center gap-2 border-b border-[#E2DFD7] pb-2.5">
-                  <FileText className="w-4 h-4 text-[#5C5A54]" strokeWidth={1.5} />
-                  <h3 className="text-sm font-semibold text-[#1A1A1A]">
+              <div className="bg-[#111111] border border-white/[0.08] rounded-md p-5 space-y-3">
+                <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2.5">
+                  <FileText className="w-4 h-4 text-[#A1A1AA]" strokeWidth={1.5} />
+                  <h3 className="text-sm font-semibold text-[#FFFFFF]">
                     Lịch sử phiên kiểm duyệt
                   </h3>
                 </div>
-                <div className="divide-y divide-[#E2DFD7]">
+                <div className="divide-y divide-white/[0.06]">
                   {sessionsForDeliverable.map((sess) => {
                     const isCurr = displayedSession.id === sess.id;
                     return (
@@ -1110,21 +1110,21 @@ export function AuditorView({
                         type="button"
                         onClick={() => setActiveSessionId(sess.id)}
                         className={`w-full text-left py-2.5 px-2 rounded transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                          isCurr ? 'bg-[#EFECE6]/80' : 'hover:bg-[#F7F6F2]'
+                          isCurr ? 'bg-[#1C1C1C]/90' : 'hover:bg-white/[0.06]'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-[#1A1A1A] font-mono truncate">
+                          <div className="text-xs font-medium text-[#FFFFFF] font-mono truncate">
                             v{sess.version_number} · {sess.file_name}
                           </div>
-                          <div className="text-[11px] text-[#5C5A54] font-mono tabular-nums mt-0.5">
+                          <div className="text-[11px] text-[#A1A1AA] font-mono tabular-nums mt-0.5">
                             {formatVnDateTime(sess.created_at)}
                             {sess.previous_readiness_score != null
                               ? ` · từ ${sess.previous_readiness_score}%`
                               : ''}
                           </div>
                         </div>
-                        <span className="font-mono text-xs font-semibold tabular-nums text-[#1A1A1A] shrink-0">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[#FFFFFF] shrink-0">
                           {sess.readiness_score}%
                         </span>
                       </button>

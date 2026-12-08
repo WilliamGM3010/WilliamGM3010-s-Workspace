@@ -87,12 +87,12 @@ function ToggleSwitch({
       disabled={disabled}
       onClick={onChange}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-        checked ? 'bg-[#111111] border-[#111111]' : 'bg-[#F4F4F5] border-[#D4D4D8]'
+        checked ? 'bg-[#0099FF] border-white/[0.18]' : 'bg-[#1C1C1C] border-white/[0.10]'
       }`}
     >
       <span
         className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-          checked ? 'translate-x-4 bg-[#FFFFFF]' : 'translate-x-0.5 bg-[#71717A]'
+          checked ? 'translate-x-4 bg-[#111111]' : 'translate-x-0.5 bg-[#71717A]'
         }`}
       />
     </button>
@@ -277,7 +277,7 @@ export function CalendarSyncModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 bg-[#111111]/25"
+      className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 bg-black/75 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -286,17 +286,17 @@ export function CalendarSyncModal({
         role="dialog"
         aria-modal="true"
         aria-label="Đồng bộ Lịch 2 chiều"
-        className="w-full max-w-xl max-h-[90vh] bg-[#FFFFFF] border-[1.5px] border-[#111111] rounded-xl flex flex-col overflow-hidden text-[#111111]"
+        className="w-full max-w-xl max-h-[90vh] bg-[#111111] border-[1.5px] border-white/[0.18] rounded-xl flex flex-col overflow-hidden text-[#FFFFFF]"
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Calendar className="w-4 h-4 text-[#111111] shrink-0" strokeWidth={1.75} />
+            <Calendar className="w-4 h-4 text-[#FFFFFF] shrink-0" strokeWidth={1.75} />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold tracking-tight text-[#111111] truncate">
+              <h2 className="text-sm font-bold tracking-tight text-[#FFFFFF] truncate">
                 Đồng bộ Lịch 2 chiều
               </h2>
-              <p className="text-[11px] text-[#71717A] truncate">
+              <p className="text-[11px] text-[#888888] truncate">
                 Web ↔ Google Calendar ↔ Apple Calendar theo thời gian thực
               </p>
             </div>
@@ -306,7 +306,7 @@ export function CalendarSyncModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại đồng bộ lịch"
-            className="p-1.5 rounded-md text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+            className="p-1.5 rounded-md text-[#888888] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
@@ -315,7 +315,7 @@ export function CalendarSyncModal({
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {/* Status Banner */}
-          <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#F9F9F9] space-y-3">
+          <div className="border border-white/[0.08] rounded-lg p-3.5 bg-[#161616] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
@@ -325,15 +325,15 @@ export function CalendarSyncModal({
                   aria-hidden="true"
                 />
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#111111] flex flex-wrap items-center gap-1.5">
+                  <div className="text-xs font-semibold text-[#FFFFFF] flex flex-wrap items-center gap-1.5">
                     <span>{isConnected ? 'Đang đồng bộ 2 chiều' : 'Chưa kết nối'}</span>
                     {isConnected && settings.connected_email && (
-                      <span className="font-mono text-[11px] font-normal text-[#71717A] truncate">
+                      <span className="font-mono text-[11px] font-normal text-[#888888] truncate">
                         ({settings.connected_email})
                       </span>
                     )}
                   </div>
-                  <div className="font-mono text-[11px] text-[#71717A] tabular-nums mt-0.5">
+                  <div className="font-mono text-[11px] text-[#888888] tabular-nums mt-0.5">
                     Đồng bộ gần nhất: {formatSyncTimestamp(settings.last_synced_at)}
                   </div>
                 </div>
@@ -341,12 +341,12 @@ export function CalendarSyncModal({
             </div>
 
             {isConnected && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E4E4E7]">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.08]">
                 <button
                   type="button"
                   disabled={isSyncing}
                   onClick={() => void onSyncNow()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] hover:bg-[#27272A] border border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#0099FF] hover:bg-[#0088EE] border border-white/[0.18] rounded-md transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
@@ -359,7 +359,7 @@ export function CalendarSyncModal({
                   type="button"
                   disabled={isSyncing}
                   onClick={() => void onForceFullPull()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.18] hover:bg-white/[0.12] hover:text-white rounded-md transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Kéo lại toàn bộ lịch (30 ngày)
@@ -370,7 +370,7 @@ export function CalendarSyncModal({
                     type="button"
                     disabled={isSyncing || reclassifying}
                     onClick={() => void handleReclassifyClick()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {reclassifying
                       ? 'Đang phân loại...'
@@ -382,14 +382,14 @@ export function CalendarSyncModal({
           </div>
 
           {syncError && (
-            <div className="border border-[#B91C1C]/40 bg-[#FFFFFF] rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B91C1C]">
+            <div className="border border-red-500/40 bg-[#111111] rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-red-400">
               <span>{syncError}</span>
               {(diagnosticLog?.needsReconnect || /401|403|hết hạn|quyền/i.test(syncError)) && (
                 <button
                   type="button"
                   disabled={connecting}
                   onClick={() => void handleConnectClick()}
-                  className="px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded transition-colors cursor-pointer shrink-0"
+                  className="px-2.5 py-1 text-[11px] font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.18] hover:bg-white/[0.12] hover:text-white rounded transition-colors cursor-pointer shrink-0"
                 >
                   Kết nối lại
                 </button>
@@ -398,51 +398,51 @@ export function CalendarSyncModal({
           )}
 
           {/* Diagnostic Log Box (IBM Plex Mono) */}
-          <div className="font-mono text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md p-3 space-y-1.5 text-[#111111]">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#E4E4E7]">
-              <span className="text-[10px] uppercase tracking-widest text-[#71717A] font-semibold">
+          <div className="font-mono text-xs bg-[#161616] border border-white/[0.08] rounded-md p-3 space-y-1.5 text-[#FFFFFF]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
+              <span className="text-[10px] uppercase tracking-widest text-[#888888] font-semibold">
                 NHẬT KÝ CHẨN ĐOÁN ĐỒNG BỘ
               </span>
               {diagnosticLog && (
-                <span className="text-[10px] text-[#71717A] tabular-nums">
+                <span className="text-[10px] text-[#888888] tabular-nums">
                   {formatSyncTimestamp(diagnosticLog.timestamp)}
                 </span>
               )}
             </div>
 
             {!diagnosticLog ? (
-              <p className="text-[11px] text-[#71717A]">
+              <p className="text-[11px] text-[#888888]">
                 Chưa có kết quả đồng bộ trong phiên này. Bấm &quot;Kéo lại toàn bộ lịch (30 ngày)&quot; để kiểm tra dữ liệu từ Google Calendar.
               </p>
             ) : (
               <div className="space-y-1 text-[11px] tabular-nums">
-                <div className="text-[#71717A]">
-                  Chế độ: <span className="text-[#111111]">{diagnosticModeLabel}</span>
+                <div className="text-[#888888]">
+                  Chế độ: <span className="text-[#FFFFFF]">{diagnosticModeLabel}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span>
                     Đọc từ Google:{' '}
-                    <strong className="font-semibold text-[#111111]">
+                    <strong className="font-semibold text-[#FFFFFF]">
                       {diagnosticLog.fetchedCount}
                     </strong>{' '}
                     sự kiện ({diagnosticLog.calendarsScanned} lịch)
                   </span>
                   <span>
                     Thêm mới:{' '}
-                    <strong className="font-semibold text-[#15803D]">
+                    <strong className="font-semibold text-emerald-400">
                       {diagnosticLog.createdCount}
                     </strong>
                   </span>
                   <span>
                     Cập nhật:{' '}
-                    <strong className="font-semibold text-[#111111]">
+                    <strong className="font-semibold text-[#FFFFFF]">
                       {diagnosticLog.updatedCount}
                     </strong>
                   </span>
                   {diagnosticLog.pushedCount > 0 && (
                     <span>
                       Đẩy lên Google:{' '}
-                      <strong className="font-semibold text-[#111111]">
+                      <strong className="font-semibold text-[#FFFFFF]">
                         {diagnosticLog.pushedCount}
                       </strong>
                     </span>
@@ -450,7 +450,7 @@ export function CalendarSyncModal({
                 </div>
 
                 {diagnosticLog.autoCreatedSpaceName && (
-                  <div className="text-[#111111]">
+                  <div className="text-[#FFFFFF]">
                     Tự tạo không gian mặc định:{' '}
                     <span className="font-semibold">{diagnosticLog.autoCreatedSpaceName}</span>
                   </div>
@@ -462,24 +462,24 @@ export function CalendarSyncModal({
                     <strong
                       className={
                         diagnosticLog.errorCount > 0
-                          ? 'font-semibold text-[#B91C1C]'
-                          : 'font-semibold text-[#15803D]'
+                          ? 'font-semibold text-red-400'
+                          : 'font-semibold text-emerald-400'
                       }
                     >
                       {diagnosticLog.errorCount}
                     </strong>
                   </span>
                   {diagnosticLog.errorCount === 0 && diagnosticLog.fetchedCount === 0 && (
-                    <span className="text-[#71717A]">
+                    <span className="text-[#888888]">
                       — Không có sự kiện nào trong khung -14 ngày → +60 ngày ở các lịch đã chọn.
                     </span>
                   )}
                 </div>
 
                 {diagnosticLog.errors.length > 0 && (
-                  <div className="pt-1 border-t border-[#E4E4E7] space-y-1">
+                  <div className="pt-1 border-t border-white/[0.08] space-y-1">
                     {diagnosticLog.errors.map((errLine, idx) => (
-                      <div key={idx} className="text-[#B91C1C] break-words">
+                      <div key={idx} className="text-red-400 break-words">
                         · {errLine}
                       </div>
                     ))}
@@ -490,13 +490,13 @@ export function CalendarSyncModal({
           </div>
 
           {/* MAIN BLOCK: Real-Time Two-Way Sync */}
-          <div className="border border-[#E4E4E7] rounded-lg p-4 bg-[#FFFFFF] space-y-4">
+          <div className="border border-white/[0.08] rounded-lg p-4 bg-[#111111] space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-[#888888]">
                   KHUYÊN DÙNG · APPLE CALENDAR &amp; GOOGLE CALENDAR
                 </div>
-                <h3 className="text-xs font-bold text-[#111111]">
+                <h3 className="text-xs font-bold text-[#FFFFFF]">
                   Đồng bộ 2 chiều thời gian thực
                 </h3>
               </div>
@@ -506,7 +506,7 @@ export function CalendarSyncModal({
                   type="button"
                   disabled={connecting}
                   onClick={() => void handleConnectClick()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                   {connecting ? 'Đang chuyển hướng...' : 'Kết nối Google Calendar (2 chiều)'}
@@ -517,7 +517,7 @@ export function CalendarSyncModal({
                     type="button"
                     disabled={connecting}
                     onClick={() => void handleConnectClick()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                     Kết nối lại
@@ -525,7 +525,7 @@ export function CalendarSyncModal({
                   <button
                     type="button"
                     onClick={() => void onDisconnectGoogle()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#71717A] hover:text-[#B91C1C] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#B91C1C] rounded-md transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#888888] hover:text-red-400 bg-[#111111] border border-white/[0.08] hover:border-red-500/60 rounded-md transition-colors cursor-pointer"
                   >
                     <Unlink className="w-3.5 h-3.5" strokeWidth={1.75} />
                     Ngắt kết nối
@@ -536,9 +536,9 @@ export function CalendarSyncModal({
 
             {/* Multi-Calendar Selector from Google calendarList */}
             {isConnected && (
-              <div className="pt-3 border-t border-[#E4E4E7] space-y-2">
+              <div className="pt-3 border-t border-white/[0.08] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#888888]">
                     LỊCH GOOGLE CẦN ĐỒNG BỘ ({selectedCalendarIds.length} đang chọn)
                   </span>
                   <div className="flex items-center gap-2 text-[11px]">
@@ -547,15 +547,15 @@ export function CalendarSyncModal({
                         <button
                           type="button"
                           onClick={() => void handleSelectAllCalendars()}
-                          className="text-[#111111] underline underline-offset-2 hover:text-[#71717A] cursor-pointer"
+                          className="text-[#FFFFFF] underline underline-offset-2 hover:text-[#E4E4E7] cursor-pointer"
                         >
                           Chọn tất cả
                         </button>
-                        <span className="text-[#E4E4E7]">|</span>
+                        <span className="text-white/25">|</span>
                         <button
                           type="button"
                           onClick={() => void handleSelectPrimaryOnly()}
-                          className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                          className="text-[#888888] hover:text-white cursor-pointer"
                         >
                           Chỉ lịch chính
                         </button>
@@ -566,7 +566,7 @@ export function CalendarSyncModal({
                       disabled={calendarListLoading}
                       onClick={() => void loadCalendarList()}
                       aria-label="Tải lại danh sách lịch Google"
-                      className="p-1 rounded border border-[#E4E4E7] hover:border-[#111111] text-[#71717A] hover:text-[#111111] cursor-pointer disabled:opacity-40"
+                      className="p-1 rounded border border-white/[0.08] hover:border-white/[0.24] text-[#888888] hover:text-white cursor-pointer disabled:opacity-40"
                     >
                       <RefreshCw
                         className={`w-3 h-3 ${calendarListLoading ? 'animate-spin' : ''}`}
@@ -577,19 +577,19 @@ export function CalendarSyncModal({
                 </div>
 
                 {calendarListLoading && calendarList.length === 0 ? (
-                  <div className="text-[11px] font-mono text-[#71717A] py-1">
+                  <div className="text-[11px] font-mono text-[#888888] py-1">
                     Đang đọc danh sách lịch từ Google Calendar...
                   </div>
                 ) : calendarListError ? (
-                  <div className="border border-[#E4E4E7] bg-[#F9F9F9] rounded-md px-3 py-2 text-[11px] space-y-1.5">
-                    <div className="text-[#B91C1C] font-mono">{calendarListError}</div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#71717A]">
+                  <div className="border border-white/[0.08] bg-[#161616] rounded-md px-3 py-2 text-[11px] space-y-1.5">
+                    <div className="text-red-400 font-mono">{calendarListError}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#888888]">
                       <span>Vẫn đang dùng lịch Chính (primary).</span>
                       {calendarListNeedsReconnect && (
                         <button
                           type="button"
                           onClick={() => void handleConnectClick()}
-                          className="text-[#111111] font-medium underline underline-offset-2 cursor-pointer"
+                          className="text-[#FFFFFF] font-medium underline underline-offset-2 cursor-pointer"
                         >
                           Cấp quyền đọc lịch phụ
                         </button>
@@ -597,27 +597,27 @@ export function CalendarSyncModal({
                     </div>
                   </div>
                 ) : calendarList.length > 0 ? (
-                  <div className="max-h-36 overflow-y-auto border border-[#E4E4E7] rounded-md divide-y divide-[#E4E4E7] bg-[#F9F9F9]">
+                  <div className="max-h-36 overflow-y-auto border border-white/[0.08] rounded-md divide-y divide-white/[0.06] bg-[#161616]">
                     {calendarList.map((cal) => {
                       const checked = selectedCalendarIds.includes(cal.id);
                       return (
                         <label
                           key={cal.id}
-                          className="flex items-center justify-between gap-2.5 px-3 py-2 text-xs hover:bg-[#FFFFFF] transition-colors cursor-pointer"
+                          className="flex items-center justify-between gap-2.5 px-3 py-2 text-xs hover:bg-white/[0.08] transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => void handleToggleCalendarId(cal.id)}
-                              className="h-3.5 w-3.5 accent-[#111111] rounded cursor-pointer shrink-0"
+                              className="h-3.5 w-3.5 accent-[#0099FF] rounded cursor-pointer shrink-0"
                             />
-                            <span className="truncate text-[#111111] font-medium">
+                            <span className="truncate text-[#FFFFFF] font-medium">
                               {cal.summary}
                             </span>
                           </div>
                           {cal.primary && (
-                            <span className="font-mono text-[10px] text-[#71717A] border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-0.5 rounded shrink-0">
+                            <span className="font-mono text-[10px] text-[#888888] border border-white/[0.08] bg-[#111111] px-1.5 py-0.5 rounded shrink-0">
                               Chính
                             </span>
                           )}
@@ -626,7 +626,7 @@ export function CalendarSyncModal({
                     })}
                   </div>
                 ) : (
-                  <div className="text-[11px] font-mono text-[#71717A]">
+                  <div className="text-[11px] font-mono text-[#888888]">
                     Đang chọn lịch mặc định: primary
                   </div>
                 )}
@@ -634,12 +634,12 @@ export function CalendarSyncModal({
             )}
 
             {/* Auto-sync toggle */}
-            <div className="pt-3 border-t border-[#E4E4E7] flex items-start justify-between gap-4">
+            <div className="pt-3 border-t border-white/[0.08] flex items-start justify-between gap-4">
               <div className="space-y-0.5">
-                <div className="text-xs font-semibold text-[#111111]">
+                <div className="text-xs font-semibold text-[#FFFFFF]">
                   Tự động đẩy &amp; kéo theo thời gian thực (mỗi 60 giây)
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#71717A]">
+                <p className="text-[11px] leading-relaxed text-[#888888]">
                   Đẩy ngay thay đổi từ web lên lịch sau 1–2 giây và tự kéo lịch mới từ điện thoại
                   khi mở tab hoặc sau mỗi 60 giây.
                 </p>
@@ -656,10 +656,10 @@ export function CalendarSyncModal({
             {/* Completed items handling */}
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-0.5">
-                <div className="text-xs font-medium text-[#111111]">
+                <div className="text-xs font-medium text-[#FFFFFF]">
                   Giữ sự kiện đã hoàn thành trên lịch (thêm tiền tố [Xong])
                 </div>
-                <p className="text-[11px] text-[#71717A]">
+                <p className="text-[11px] text-[#888888]">
                   Tắt để tự động xóa sự kiện khỏi Google Calendar ngay khi bạn đánh dấu hoàn thành.
                 </p>
               </div>
@@ -673,12 +673,12 @@ export function CalendarSyncModal({
             </div>
 
             {/* Scope + Default Space selectors */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E4E4E7]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/[0.08]">
               <div className="space-y-1.5">
-                <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-[#888888]">
                   Phạm vi đồng bộ
                 </span>
-                <div className="inline-flex w-full rounded-md border border-[#E4E4E7] bg-[#F9F9F9] p-0.5">
+                <div className="inline-flex w-full rounded-md border border-white/[0.08] bg-[#161616] p-0.5">
                   {scopeOptions.map((opt) => {
                     const active = settings.sync_scope === opt.value;
                     return (
@@ -688,8 +688,8 @@ export function CalendarSyncModal({
                         onClick={() => void onUpdateSettings({ sync_scope: opt.value })}
                         className={`flex-1 py-1.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#111111] text-[#FFFFFF]'
-                            : 'text-[#71717A] hover:text-[#111111]'
+                            ? 'bg-[#0099FF] text-[#FFFFFF]'
+                            : 'text-[#888888] hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -700,13 +700,13 @@ export function CalendarSyncModal({
               </div>
 
               <label className="space-y-1.5 block">
-                <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-[#888888]">
                   Môn học / Dự án mặc định
                 </span>
                 <select
                   value={settings.default_space_id}
                   onChange={(e) => void onUpdateSettings({ default_space_id: e.target.value })}
-                  className="w-full h-[34px] px-2.5 text-xs bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] focus:outline-none rounded-md text-[#111111]"
+                  className="w-full h-[34px] px-2.5 text-xs bg-[#111111] border border-white/[0.08] focus:border-[#0099FF]/60 focus:outline-none rounded-md text-[#FFFFFF]"
                 >
                   <option value="">{defaultSpaceFallbackLabel}</option>
                   {groupedSpaces.study.length > 0 && (
@@ -732,7 +732,7 @@ export function CalendarSyncModal({
             </div>
 
             {/* Compact 2-line Apple Calendar Guide */}
-            <div className="border border-[#E4E4E7] bg-[#F9F9F9] rounded-md px-3.5 py-2.5 text-[11px] leading-relaxed text-[#111111]">
+            <div className="border border-white/[0.08] bg-[#161616] rounded-md px-3.5 py-2.5 text-[11px] leading-relaxed text-[#FFFFFF]">
               <span className="font-semibold">Dùng iPhone/Mac?</span> Chỉ cần vào{' '}
               <span className="font-medium">
                 Cài đặt → Lịch → Tài khoản → Thêm tài khoản Google này
@@ -742,37 +742,37 @@ export function CalendarSyncModal({
           </div>
 
           {/* COLLAPSIBLE SECONDARY BLOCK: One-Way Read-Only webcal:// / .ics Feed */}
-          <div className="border border-[#E4E4E7] rounded-lg bg-[#FFFFFF] overflow-hidden">
+          <div className="border border-white/[0.08] rounded-lg bg-[#111111] overflow-hidden">
             <button
               type="button"
               onClick={() => setOneWayOpen((prev) => !prev)}
-              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F9F9F9] transition-colors cursor-pointer"
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div>
-                <div className="text-xs font-semibold text-[#111111]">
+                <div className="text-xs font-semibold text-[#FFFFFF]">
                   Đăng ký lịch 1 chiều (webcal:// / .ics)
                 </div>
-                <div className="text-[11px] text-[#71717A]">
+                <div className="text-[11px] text-[#888888]">
                   Dùng dự phòng chỉ đọc trên Apple Calendar không cần kết nối tài khoản Google
                 </div>
               </div>
               {oneWayOpen ? (
-                <ChevronDown className="w-4 h-4 text-[#71717A] shrink-0" strokeWidth={1.75} />
+                <ChevronDown className="w-4 h-4 text-[#888888] shrink-0" strokeWidth={1.75} />
               ) : (
-                <ChevronRight className="w-4 h-4 text-[#71717A] shrink-0" strokeWidth={1.75} />
+                <ChevronRight className="w-4 h-4 text-[#888888] shrink-0" strokeWidth={1.75} />
               )}
             </button>
 
             {oneWayOpen && (
-              <div className="px-4 pb-4 pt-3 border-t border-[#E4E4E7] space-y-3">
-                <div className="bg-[#F9F9F9] border border-[#E4E4E7] rounded-md px-3 py-2 font-mono text-[11px] text-[#111111] break-all select-all">
+              <div className="px-4 pb-4 pt-3 border-t border-white/[0.08] space-y-3">
+                <div className="bg-[#161616] border border-white/[0.08] rounded-md px-3 py-2 font-mono text-[11px] text-[#FFFFFF] break-all select-all">
                   {feedUrls.httpsUrl}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={feedUrls.webcalUrl}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] rounded-md transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-[#FFFFFF] rounded-md transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
                     Mở trên Apple Calendar (1 chiều)
@@ -781,10 +781,10 @@ export function CalendarSyncModal({
                   <button
                     type="button"
                     onClick={() => void handleCopyFeedLink()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md transition-colors cursor-pointer"
                   >
                     {copiedFeed ? (
-                      <Check className="w-3.5 h-3.5 text-[#15803D]" strokeWidth={2} />
+                      <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} />
                     ) : (
                       <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                     )}
@@ -794,7 +794,7 @@ export function CalendarSyncModal({
                   <button
                     type="button"
                     onClick={() => onDownloadLocalIcs(settings.sync_scope)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
                     Tải file .ics
@@ -804,7 +804,7 @@ export function CalendarSyncModal({
                     type="button"
                     disabled={rotatingToken}
                     onClick={() => void handleRegenerateClick()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#71717A] hover:text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#888888] hover:text-white bg-[#111111] border border-white/[0.08] hover:border-white/[0.24] rounded-md transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <KeyRound className="w-3.5 h-3.5" strokeWidth={1.75} />
                     {rotatingToken ? 'Đang tạo mới...' : 'Tạo lại mã bí mật'}
@@ -816,14 +816,14 @@ export function CalendarSyncModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#E4E4E7] bg-[#F9F9F9] flex items-center justify-between gap-3 shrink-0">
-          <span className="font-mono text-[10px] text-[#71717A]">
+        <div className="px-6 py-3.5 border-t border-white/[0.08] bg-[#161616] flex items-center justify-between gap-3 shrink-0">
+          <span className="font-mono text-[10px] text-[#888888]">
             Nhắc tự động: -3 ngày · -24 giờ · -2 giờ
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
+            className="px-4 py-1.5 text-xs font-medium bg-[#0099FF] hover:bg-[#0088EE] text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
           >
             Đóng
           </button>

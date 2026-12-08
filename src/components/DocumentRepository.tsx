@@ -95,7 +95,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
         seg.matched ? (
           <mark
             key={idx}
-            className="bg-[#E8E2D2] text-[#1A1A1A] font-semibold px-0.5 rounded-[2px]"
+            className="bg-[#222222] text-[#FFFFFF] font-semibold px-0.5 rounded-[2px]"
           >
             {seg.text}
           </mark>
@@ -500,23 +500,23 @@ export function DocumentRepository({
 
   const accentBtn =
     workspaceType === 'work'
-      ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-      : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+      ? 'bg-[#0099FF] hover:bg-[#0088EE] text-white'
+      : 'bg-[#0099FF] hover:bg-[#0088EE] text-white';
 
   const activeAccentBorder =
-    workspaceType === 'work' ? 'border-[#1B4332]' : 'border-[#1E3A5F]';
+    workspaceType === 'work' ? 'border-[#0099FF]/50' : 'border-[#0099FF]/50';
 
   return (
     <div className="relative">
       <div className={fixedSpaceId ? 'space-y-5 pb-20' : 'max-w-5xl mx-auto px-6 py-8 space-y-6 pb-24'}>
         {/* Header (standalone global view) */}
         {!fixedSpaceId && (
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E2DFD7]">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-white/[0.08]">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-[#1A1A1A]">
+              <h1 className="text-2xl font-semibold tracking-tight text-[#FFFFFF]">
                 Kho tài liệu & Truy xuất ngữ nghĩa
               </h1>
-              <p className="mt-1 text-xs text-[#5C5A54]">
+              <p className="mt-1 text-xs text-[#A1A1AA]">
                 Tìm kiếm kết hợp theo ý định (Vector + Toàn văn) kèm định vị số trang — thử gõ &ldquo;tài liệu thi cuối kì&rdquo; hoặc &ldquo;trích dẫn APA&rdquo;.
               </p>
             </div>
@@ -536,7 +536,7 @@ export function DocumentRepository({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-lg">
               <Search
-                className="w-4 h-4 text-[#5C5A54] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 strokeWidth={1.5}
               />
               <input
@@ -544,18 +544,18 @@ export function DocumentRepository({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder='Tìm theo ý định tự nhiên (VD: "tài liệu thi cuối kì", "trích dẫn APA")...'
-                className="w-full pl-9 pr-14 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] placeholder:text-[#5C5A54]/70 focus:outline-none focus:border-[#1E3A5F]"
+                className="w-full pl-9 pr-14 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF] placeholder:text-[#5C5A54]/70 focus:outline-none focus:border-[#0099FF]/60"
               />
               <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
                 {searching && (
-                  <Loader2 className="w-3.5 h-3.5 text-[#5C5A54] animate-spin" strokeWidth={1.5} />
+                  <Loader2 className="w-3.5 h-3.5 text-[#A1A1AA] animate-spin" strokeWidth={1.5} />
                 )}
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Xóa từ khóa tìm kiếm"
-                    className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                    className="text-[#A1A1AA] hover:text-white cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
@@ -565,7 +565,7 @@ export function DocumentRepository({
 
             <div className="flex flex-wrap items-center gap-2">
               {!fixedSpaceId && (
-                <label className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] cursor-pointer select-none whitespace-nowrap">
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF] cursor-pointer select-none whitespace-nowrap">
                   <input
                     type="checkbox"
                     checked={scopeAllWorkspaces}
@@ -573,9 +573,9 @@ export function DocumentRepository({
                       setScopeAllWorkspaces(e.target.checked);
                       if (e.target.checked) setSpaceFilter('all');
                     }}
-                    className="accent-[#1E3A5F]"
+                    className="accent-[#0099FF]"
                   />
-                  <Globe className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                  <Globe className="w-3.5 h-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
                   Tìm toàn hệ thống
                 </label>
               )}
@@ -585,7 +585,7 @@ export function DocumentRepository({
                   value={spaceFilter}
                   onChange={(e) => setSpaceFilter(e.target.value)}
                   aria-label="Lọc theo môn học hoặc dự án"
-                  className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
+                  className="px-3 py-2 text-xs bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:border-[#0099FF]/60"
                 >
                   <option value="all">Tất cả không gian</option>
                   {spaces.map((sp) => (
@@ -600,7 +600,7 @@ export function DocumentRepository({
                 value={phaseFilter}
                 onChange={(e) => setPhaseFilter(e.target.value)}
                 aria-label="Lọc theo giai đoạn"
-                className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
+                className="px-3 py-2 text-xs bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:border-[#0099FF]/60"
               >
                 <option value="all">Mọi giai đoạn</option>
                 {availablePhases.map((p) => (
@@ -614,7 +614,7 @@ export function DocumentRepository({
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 aria-label="Lọc theo định dạng tệp"
-                className="px-3 py-2 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
+                className="px-3 py-2 text-xs bg-[#111111] border border-white/[0.08] rounded-md text-[#FFFFFF] focus:outline-none focus:border-[#0099FF]/60"
               >
                 <option value="all">Mọi định dạng</option>
                 {Object.entries(FILE_TYPE_LABELS).map(([k, label]) => (
@@ -639,17 +639,17 @@ export function DocumentRepository({
 
           {/* Search scope summary hairline */}
           {query.trim() && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C5A54]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A1A1AA]">
               <span className="tabular-nums">
-                Tìm thấy <span className="font-medium text-[#1A1A1A]">{displayedHits.length} tài liệu</span>
+                Tìm thấy <span className="font-medium text-[#FFFFFF]">{displayedHits.length} tài liệu</span>
                 {hybridNoteHits.length > 0 && (
                   <>
                     {' '}và{' '}
-                    <span className="font-medium text-[#1A1A1A]">{hybridNoteHits.length} ghi chép</span>
+                    <span className="font-medium text-[#FFFFFF]">{hybridNoteHits.length} ghi chép</span>
                   </>
                 )}{' '}
                 · Phạm vi:{' '}
-                <span className="text-[#1A1A1A]">
+                <span className="text-[#FFFFFF]">
                   {scopeAllWorkspaces && !fixedSpaceId
                     ? 'Toàn hệ thống (Study + My Work)'
                     : fixedSpaceId
@@ -659,7 +659,7 @@ export function DocumentRepository({
                         : 'Study Mode'}
                 </span>
               </span>
-              <span className="font-mono text-[11px] text-[#5C5A54]">
+              <span className="font-mono text-[11px] text-[#A1A1AA]">
                 {usedVectorRpc ? 'Hybrid: Vector + Toàn văn' : 'Toàn văn & Phân đoạn trang'}
               </span>
             </div>
@@ -667,8 +667,8 @@ export function DocumentRepository({
 
           {/* Saved Study Packs Strip */}
           {visibleStudyPacks.length > 0 && (
-            <div className="bg-white border border-[#E2DFD7] rounded-md px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#5C5A54] shrink-0">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#A1A1AA] shrink-0">
                 <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
                 {workspaceType === 'work' ? 'Bộ hồ sơ đã gom:' : 'Bộ ôn tập (Study Pack):'}
               </span>
@@ -678,8 +678,8 @@ export function DocumentRepository({
                 onClick={() => setActivePackId(null)}
                 className={`cursor-pointer ${
                   activePackId === null
-                    ? 'font-semibold text-[#1A1A1A] underline underline-offset-4'
-                    : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                    ? 'font-semibold text-[#FFFFFF] underline underline-offset-4'
+                    : 'text-[#A1A1AA] hover:text-white'
                 }`}
               >
                 Tất cả tài liệu
@@ -689,7 +689,7 @@ export function DocumentRepository({
                 const isActive = activePackId === pack.id;
                 return (
                   <span key={pack.id} className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className="text-[#E2DFD7]">
+                    <span aria-hidden="true" className="text-white/20">
                       |
                     </span>
                     <button
@@ -697,12 +697,12 @@ export function DocumentRepository({
                       onClick={() => setActivePackId(isActive ? null : pack.id)}
                       className={`cursor-pointer ${
                         isActive
-                          ? 'font-semibold text-[#1E3A5F] underline underline-offset-4'
-                          : 'text-[#1A1A1A] hover:underline'
+                          ? 'font-semibold text-[#38BDF8] underline underline-offset-4'
+                          : 'text-[#FFFFFF] hover:underline'
                       }`}
                     >
                       {pack.title}{' '}
-                      <span className="font-mono text-[11px] text-[#5C5A54] tabular-nums">
+                      <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums">
                         ({pack.source_document_ids.length})
                       </span>
                     </button>
@@ -713,7 +713,7 @@ export function DocumentRepository({
                         onDeleteStudyPack(pack.id);
                       }}
                       aria-label={`Xóa ${pack.title}`}
-                      className="text-[#5C5A54]/70 hover:text-[#B42318] cursor-pointer"
+                      className="text-[#888888] hover:text-red-400 cursor-pointer"
                     >
                       <X className="w-3 h-3" strokeWidth={1.5} />
                     </button>
@@ -728,27 +728,27 @@ export function DocumentRepository({
         {showAddForm && (
           <form
             onSubmit={handleCreateDocument}
-            className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+            className="bg-[#111111] border border-white/[0.08] rounded-md p-5 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-3">
-              <h3 className="text-sm font-semibold text-[#1A1A1A]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-semibold text-[#FFFFFF]">
                 Nạp tệp hoặc liên kết vào Kho tài liệu
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
-                className="text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                className="text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
               >
                 Đóng
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 bg-[#F7F6F2] border border-dashed border-[#D5D1C7] rounded-md px-4 py-3">
-                <div className="text-xs text-[#5C5A54]">
+              <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 bg-[#161616] border border-dashed border-white/[0.10] rounded-md px-4 py-3">
+                <div className="text-xs text-[#A1A1AA]">
                   Tải tệp cục bộ (<span className="font-mono">.pdf, .docx, .pptx, .txt, .md</span>) để tự động tách đoạn (~500–800 ký tự) &amp; lập chỉ mục vector.
                 </div>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer whitespace-nowrap">
                   <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
                   {uploading ? 'Đang bóc tách tệp...' : 'Chọn tệp từ máy'}
                   <input
@@ -761,7 +761,7 @@ export function DocumentRepository({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Tên tài liệu *
                 </label>
                 <input
@@ -770,12 +770,12 @@ export function DocumentRepository({
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="VD: Slide Ôn tập Chương 5 — Thi cuối kỳ.pdf"
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                  className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Đường dẫn tham chiếu (Drive / LMS / Canva)
                 </label>
                 <input
@@ -783,19 +783,19 @@ export function DocumentRepository({
                   value={newUrl}
                   onChange={(e) => setNewUrl(e.target.value)}
                   placeholder="https://..."
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                  className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
 
               {!fixedSpaceId && (
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Không gian (Môn học / Dự án)
                   </label>
                   <select
                     value={newSpaceId}
                     onChange={(e) => setNewSpaceId(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                   >
                     {spaces.map((sp) => (
                       <option key={sp.id} value={sp.id}>
@@ -808,13 +808,13 @@ export function DocumentRepository({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Giai đoạn
                   </label>
                   <select
                     value={newPhase}
                     onChange={(e) => setNewPhase(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                   >
                     {phaseOptions.map((p) => (
                       <option key={p} value={p}>
@@ -825,13 +825,13 @@ export function DocumentRepository({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                     Định dạng
                   </label>
                   <select
                     value={newFileType}
                     onChange={(e) => setNewFileType(e.target.value as DocumentFileType)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                    className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                   >
                     {Object.entries(FILE_TYPE_LABELS).map(([k, label]) => (
                       <option key={k} value={k}>
@@ -843,7 +843,7 @@ export function DocumentRepository({
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Từ khóa tìm kiếm (phân tách bằng dấu phẩy)
                 </label>
                 <input
@@ -851,12 +851,12 @@ export function DocumentRepository({
                   value={newTags}
                   onChange={(e) => setNewTags(e.target.value)}
                   placeholder="VD: thi cuối kì, đề cương, APA 7"
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                  className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
                   Nội dung trích xuất / Văn bản dán (tự tách theo Trang/Slide để nhúng Vector)
                 </label>
                 <textarea
@@ -864,24 +864,24 @@ export function DocumentRepository({
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}
                   placeholder="Nội dung văn bản được trích từ tệp tải lên hoặc dán trực tiếp (có thể ngăn bằng Trang 1:, Trang 2: hoặc Slide 1:)..."
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#E2DFD7] rounded-md focus:outline-none focus:border-[#1E3A5F]"
+                  className="w-full px-3 py-2 text-sm bg-[#111111] border border-white/[0.08] rounded-md focus:outline-none focus:border-[#0099FF]/60"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2DFD7]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.08]">
               {workspaceType === 'work' ? (
-                <label className="inline-flex items-center gap-2 text-xs text-[#5C5A54] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-[#A1A1AA] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isSensitive}
                     onChange={(e) => setIsSensitive(e.target.checked)}
-                    className="accent-[#1B4332]"
+                    className="accent-[#0099FF]"
                   />
                   Đánh dấu tài liệu nhạy cảm (tự làm mờ khi bật chế độ Trình chiếu riêng tư)
                 </label>
               ) : (
-                <span className="text-xs text-[#5C5A54]">
+                <span className="text-xs text-[#A1A1AA]">
                   {indexingStatus ||
                     'Tự động tách đoạn theo trang và tạo vector 768 chiều (fallback toàn văn khi ngoại tuyến).'}
                 </span>
@@ -891,7 +891,7 @@ export function DocumentRepository({
                 <button
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-medium text-[#A1A1AA] hover:text-white cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -910,13 +910,13 @@ export function DocumentRepository({
 
         {/* Document List Table */}
         {displayedHits.length === 0 ? (
-          <div className="bg-white border border-[#E2DFD7] rounded-md p-9 text-center space-y-3">
-            <p className="text-sm font-medium text-[#18181B]">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-md p-9 text-center space-y-3">
+            <p className="text-sm font-medium text-[#FFFFFF]">
               {query || activePackId
                 ? 'Không tìm thấy tài liệu nào khớp với truy vấn hiện tại'
                 : 'Kho tài liệu đang trống'}
             </p>
-            <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+            <p className="text-xs text-[#A1A1AA] max-w-md mx-auto leading-relaxed">
               {query || activePackId
                 ? 'Thử xóa bộ lọc hoặc mở rộng tìm kiếm sang toàn hệ thống.'
                 : 'Tải lên slide, đề cương PDF/DOCX hoặc dán đề cương qua Ctrl + K để tự động lập chỉ mục tìm kiếm ngữ nghĩa.'}
@@ -932,7 +932,7 @@ export function DocumentRepository({
                     setActivePackId(null);
                     if (!fixedSpaceId) setSpaceFilter('all');
                   }}
-                  className="px-3.5 py-1.5 text-xs font-medium text-[#18181B] bg-[#F0EEE8] hover:bg-[#E2DFD7] rounded-md cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#1C1C1C] hover:bg-white/[0.08] rounded-md cursor-pointer"
                 >
                   Đặt lại bộ lọc
                 </button>
@@ -949,7 +949,7 @@ export function DocumentRepository({
                     <button
                       type="button"
                       onClick={onOpenCapture}
-                      className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-medium text-[#FFFFFF] bg-[#161616] hover:bg-white/[0.06] border border-white/[0.08] rounded-md cursor-pointer"
                     >
                       Dán đề cương qua Ctrl + K
                     </button>
@@ -959,7 +959,7 @@ export function DocumentRepository({
             </div>
           </div>
         ) : (
-          <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+          <div className="bg-[#111111] border border-white/[0.08] rounded-md divide-y divide-white/[0.06]">
             {displayedHits.map((hit) => {
               const doc = hit.document;
               const space = spaceMap.get(doc.space_id);
@@ -995,7 +995,7 @@ export function DocumentRepository({
                     }
                   }}
                   className={`px-5 py-3.5 transition-colors cursor-pointer ${
-                    isSelectedForPreview ? 'bg-[#F0EEE8]/85' : 'hover:bg-[#F7F6F2]'
+                    isSelectedForPreview ? 'bg-[#1C1C1C]/90' : 'hover:bg-white/[0.06]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -1006,23 +1006,23 @@ export function DocumentRepository({
                         aria-label={`Chọn tài liệu ${doc.title}`}
                         onClick={(e) => e.stopPropagation()}
                         onChange={() => toggleSelectDoc(doc.id)}
-                        className="mt-1 accent-[#1E3A5F] shrink-0 cursor-pointer"
+                        className="mt-1 accent-[#0099FF] shrink-0 cursor-pointer"
                       />
 
                       <div className={`min-w-0 flex-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
                         <div className="flex items-center gap-2">
                           {doc.file_type === 'link' ? (
                             <Link2
-                              className="w-4 h-4 text-[#5C5A54] shrink-0"
+                              className="w-4 h-4 text-[#A1A1AA] shrink-0"
                               strokeWidth={1.5}
                             />
                           ) : (
                             <FileText
-                              className="w-4 h-4 text-[#5C5A54] shrink-0"
+                              className="w-4 h-4 text-[#A1A1AA] shrink-0"
                               strokeWidth={1.5}
                             />
                           )}
-                          <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                          <span className="text-sm font-medium text-[#FFFFFF] truncate">
                             {query.trim() ? (
                               <HighlightedText text={doc.title} query={query} />
                             ) : (
@@ -1031,10 +1031,10 @@ export function DocumentRepository({
                           </span>
                         </div>
 
-                        <div className="mt-1 pl-6 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5C5A54]">
+                        <div className="mt-1 pl-6 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#A1A1AA]">
                           {scopeAllWorkspaces && ws && (
                             <>
-                              <span className="font-medium text-[#1A1A1A]">
+                              <span className="font-medium text-[#FFFFFF]">
                                 {ws.type === 'work' ? 'My Work' : 'Study'}
                               </span>
                               <span aria-hidden="true">·</span>
@@ -1042,7 +1042,7 @@ export function DocumentRepository({
                           )}
                           {!fixedSpaceId && (
                             <>
-                              <span className="font-mono text-[#1A1A1A]">
+                              <span className="font-mono text-[#FFFFFF]">
                                 {space?.code || 'CHUNG'}
                               </span>
                               <span aria-hidden="true">·</span>
@@ -1066,10 +1066,10 @@ export function DocumentRepository({
                         </div>
 
                         {query.trim() ? (
-                          <div className="mt-2 ml-6 text-xs text-[#1A1A1A] bg-[#F7F6F2] border border-[#E2DFD7] rounded px-3 py-2 leading-relaxed space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[#5C5A54]">
+                          <div className="mt-2 ml-6 text-xs text-[#FFFFFF] bg-[#161616] border border-white/[0.08] rounded px-3 py-2 leading-relaxed space-y-1">
+                            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[#A1A1AA]">
                               {hit.pageNumber !== null && (
-                                <span className="font-mono font-semibold text-[#1E3A5F] tabular-nums">
+                                <span className="font-mono font-semibold text-[#38BDF8] tabular-nums">
                                   Trang {hit.pageNumber}
                                 </span>
                               )}
@@ -1082,19 +1082,19 @@ export function DocumentRepository({
                                     : 'Khớp nội dung'}
                               </span>
                             </div>
-                            <p className="text-[#1A1A1A]">
+                            <p className="text-[#FFFFFF]">
                               <HighlightedText text={hit.matchedSnippet} query={query} />
                             </p>
                           </div>
                         ) : (
-                          <p className="mt-1 ml-6 text-xs text-[#5C5A54] line-clamp-1">
+                          <p className="mt-1 ml-6 text-xs text-[#A1A1AA] line-clamp-1">
                             {doc.summary_text}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <span className="text-xs text-[#5C5A54] whitespace-nowrap shrink-0 pt-0.5">
+                    <span className="text-xs text-[#A1A1AA] whitespace-nowrap shrink-0 pt-0.5">
                       {query.trim() && hit.pageNumber !== null
                         ? `Mở Trang ${hit.pageNumber}`
                         : 'Xem trước'}
@@ -1109,27 +1109,27 @@ export function DocumentRepository({
         {/* Matching Notes Section (when searching by intent) */}
         {query.trim() && hybridNoteHits.length > 0 && (
           <div className="space-y-2.5 pt-2">
-            <h2 className="text-xs font-semibold text-[#5C5A54] flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold text-[#A1A1AA] flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
               Ghi chép liên quan ({hybridNoteHits.length})
             </h2>
-            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+            <div className="bg-[#111111] border border-white/[0.08] rounded-md divide-y divide-white/[0.06]">
               {hybridNoteHits.map((nh) => {
                 const sp = spaceMap.get(nh.note.space_id);
                 return (
                   <div
                     key={nh.note.id}
-                    className="px-5 py-3 flex items-start justify-between gap-4 hover:bg-[#F7F6F2]"
+                    className="px-5 py-3 flex items-start justify-between gap-4 hover:bg-white/[0.06]"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
-                        <span className="font-mono text-[#1A1A1A]">{sp?.code || 'NOTE'}</span>
+                      <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+                        <span className="font-mono text-[#FFFFFF]">{sp?.code || 'NOTE'}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                        <span className="text-sm font-medium text-[#FFFFFF] truncate">
                           <HighlightedText text={nh.note.title} query={query} />
                         </span>
                       </div>
-                      <p className="text-xs text-[#5C5A54] leading-relaxed">
+                      <p className="text-xs text-[#A1A1AA] leading-relaxed">
                         <HighlightedText text={nh.matchedSnippet} query={query} />
                       </p>
                     </div>
@@ -1137,7 +1137,7 @@ export function DocumentRepository({
                       <button
                         type="button"
                         onClick={() => onOpenNoteSpace(nh.note.space_id)}
-                        className="text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                        className="text-xs font-medium text-[#38BDF8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         Mở ghi chép
                       </button>
@@ -1152,13 +1152,13 @@ export function DocumentRepository({
 
       {/* Floating Bottom Study Pack Bundler Bar (Solid Paper, zero blur) */}
       {selectedDocIds.length > 0 && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl bg-white border border-[#E2DFD7] rounded-md px-4 py-3">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl bg-[#111111] border border-white/[0.08] rounded-md px-4 py-3">
           <form
             onSubmit={handleBundleStudyPack}
             className="flex flex-col sm:flex-row sm:items-center gap-2.5"
           >
-            <div className="flex items-center gap-2 text-xs text-[#1A1A1A] whitespace-nowrap shrink-0">
-              <Layers className="w-4 h-4 text-[#5C5A54]" strokeWidth={1.5} />
+            <div className="flex items-center gap-2 text-xs text-[#FFFFFF] whitespace-nowrap shrink-0">
+              <Layers className="w-4 h-4 text-[#A1A1AA]" strokeWidth={1.5} />
               <span className="font-medium tabular-nums">
                 Đã chọn {selectedDocIds.length} tệp
               </span>
@@ -1173,7 +1173,7 @@ export function DocumentRepository({
                   ? 'Tên Bộ hồ sơ bàn giao (tùy chọn)...'
                   : 'Tên Bộ ôn tập (VD: Gói ôn thi cuối kỳ NCKH301)...'
               }
-              className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#1A1A1A] focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+              className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#161616] border border-white/[0.08] rounded text-[#FFFFFF] focus:outline-none focus:bg-[#1C1C1C] focus:border-[#0099FF]/60"
             />
 
             <div className="flex items-center gap-2 shrink-0">
@@ -1189,7 +1189,7 @@ export function DocumentRepository({
                 type="button"
                 onClick={() => setSelectedDocIds([])}
                 aria-label="Bỏ chọn tất cả"
-                className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                className="p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
@@ -1200,11 +1200,11 @@ export function DocumentRepository({
 
       {/* Right Slide-Over Preview Drawer (only when NOT using SmartSidecar) */}
       {!externalSidecarPreview && previewDoc && (
-        <div className="fixed inset-y-0 right-0 z-40 w-full max-w-lg bg-white border-l border-[#E2DFD7] flex flex-col">
-          <div className="px-5 py-4 border-b border-[#E2DFD7] flex items-start justify-between gap-3 bg-[#F7F6F2]">
+        <div className="fixed inset-y-0 right-0 z-40 w-full max-w-lg bg-[#111111] border-l border-white/[0.08] flex flex-col">
+          <div className="px-5 py-4 border-b border-white/[0.08] flex items-start justify-between gap-3 bg-[#161616]">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
-                <span className="font-mono font-medium text-[#1A1A1A]">
+              <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+                <span className="font-mono font-medium text-[#FFFFFF]">
                   {spaceMap.get(previewDoc.space_id)?.code || 'DOC'}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -1214,13 +1214,13 @@ export function DocumentRepository({
                 {highlightPage !== null && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono font-semibold text-[#1E3A5F] tabular-nums">
+                    <span className="font-mono font-semibold text-[#38BDF8] tabular-nums">
                       Định vị Trang {highlightPage}
                     </span>
                   </>
                 )}
               </div>
-              <h3 className="mt-1 text-base font-semibold text-[#1A1A1A] break-words">
+              <h3 className="mt-1 text-base font-semibold text-[#FFFFFF] break-words">
                 {previewDoc.title}
               </h3>
             </div>
@@ -1231,30 +1231,30 @@ export function DocumentRepository({
                 setHighlightPage(null);
               }}
               aria-label="Đóng bảng xem trước"
-              className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded-md cursor-pointer"
+              className="p-1.5 text-[#A1A1AA] hover:text-white hover:bg-white/[0.06] rounded-md cursor-pointer"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
-            <div className="text-xs text-[#5C5A54] space-y-1 pb-4 border-b border-[#E2DFD7]">
+            <div className="text-xs text-[#A1A1AA] space-y-1 pb-4 border-b border-white/[0.08]">
               <div>
                 Không gian:{' '}
-                <span className="text-[#1A1A1A] font-medium">
+                <span className="text-[#FFFFFF] font-medium">
                   {spaceMap.get(previewDoc.space_id)?.name || '—'}
                 </span>
               </div>
               <div>
                 Ngày tải lên:{' '}
-                <span className="font-mono tabular-nums text-[#1A1A1A]">
+                <span className="font-mono tabular-nums text-[#FFFFFF]">
                   {formatVnDateShort(previewDoc.created_at)}
                 </span>
               </div>
               {previewDoc.tags_array.length > 0 && (
                 <div>
                   Từ khóa:{' '}
-                  <span className="text-[#1A1A1A]">{previewDoc.tags_array.join(' / ')}</span>
+                  <span className="text-[#FFFFFF]">{previewDoc.tags_array.join(' / ')}</span>
                 </div>
               )}
             </div>
@@ -1262,11 +1262,11 @@ export function DocumentRepository({
             {previewDocChunks.length > 0 ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold text-[#5C5A54]">
+                  <h4 className="text-xs font-semibold text-[#A1A1AA]">
                     Các đoạn nội dung đã lập chỉ mục ({previewDocChunks.length} trang/khối)
                   </h4>
                   {highlightPage !== null && (
-                    <span className="text-[11px] font-mono text-[#1E3A5F]">
+                    <span className="text-[11px] font-mono text-[#38BDF8]">
                       Đã cuộn tới Trang {highlightPage}
                     </span>
                   )}
@@ -1281,21 +1281,21 @@ export function DocumentRepository({
                       ref={isMatchedPage ? matchedChunkRef : null}
                       className={`rounded-md p-4 text-sm leading-relaxed border transition-colors ${
                         isMatchedPage
-                          ? `bg-[#EFECE6]/75 ${activeAccentBorder}`
-                          : 'bg-[#F7F6F2] border-[#E2DFD7]'
+                          ? `bg-[#1C1C1C]/85 ${activeAccentBorder}`
+                          : 'bg-[#161616] border-white/[0.08]'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5A54] mb-1.5">
-                        <span className={isMatchedPage ? 'font-semibold text-[#1A1A1A]' : ''}>
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#A1A1AA] mb-1.5">
+                        <span className={isMatchedPage ? 'font-semibold text-[#FFFFFF]' : ''}>
                           Trang {chunk.page_number}
                         </span>
                         {isMatchedPage && (
-                          <span className="text-[#1E3A5F] font-sans font-medium">
+                          <span className="text-[#38BDF8] font-sans font-medium">
                             Đoạn khớp truy vấn
                           </span>
                         )}
                       </div>
-                      <div className="text-[#1A1A1A] whitespace-pre-wrap">
+                      <div className="text-[#FFFFFF] whitespace-pre-wrap">
                         {query.trim() ? (
                           <HighlightedText text={chunk.content_snippet} query={query} />
                         ) : (
@@ -1308,10 +1308,10 @@ export function DocumentRepository({
               </div>
             ) : (
               <div>
-                <h4 className="text-xs font-semibold text-[#5C5A54] mb-2">
+                <h4 className="text-xs font-semibold text-[#A1A1AA] mb-2">
                   Nội dung trích xuất (xem tại chỗ)
                 </h4>
-                <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 text-sm text-[#1A1A1A] whitespace-pre-wrap leading-relaxed font-normal">
+                <div className="bg-[#161616] border border-white/[0.08] rounded-md p-4 text-sm text-[#FFFFFF] whitespace-pre-wrap leading-relaxed font-normal">
                   {query.trim() ? (
                     <HighlightedText
                       text={previewDoc.content_text || previewDoc.summary_text}
@@ -1325,12 +1325,12 @@ export function DocumentRepository({
             )}
           </div>
 
-          <div className="px-5 py-3.5 border-t border-[#E2DFD7] bg-[#F7F6F2] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-5 py-3.5 border-t border-white/[0.08] bg-[#161616] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleCopyContent(previewDoc)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
                 {copiedId === previewDoc.id ? 'Đã sao chép' : 'Chép nội dung'}
@@ -1341,7 +1341,7 @@ export function DocumentRepository({
                   href={previewDoc.file_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06]"
                 >
                   <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Mở nguồn
@@ -1356,7 +1356,7 @@ export function DocumentRepository({
                     setPreviewDocId(null);
                     setHighlightPage(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#38BDF8] bg-[#111111] border border-white/[0.08] rounded-md hover:bg-white/[0.06] cursor-pointer"
                 >
                   <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Đưa sang Kiểm duyệt
@@ -1371,7 +1371,7 @@ export function DocumentRepository({
                 setPreviewDocId(null);
                 setHighlightPage(null);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#B42318] hover:bg-[#FEF3F2] rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/15 rounded-md cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
               Xóa
