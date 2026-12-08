@@ -348,10 +348,15 @@ function toRuleRow(rule: AtomicRule) {
   };
 }
 
-function toDeliverableRow(del: Deliverable, includeExtended = true) {
+function toDeliverableRow(
+  del: Deliverable,
+  includeExtended = true,
+  includeWorkspaceId = false
+) {
   const base = {
     id: del.id,
     space_id: del.space_id,
+    ...(includeWorkspaceId && del.workspace_id ? { workspace_id: del.workspace_id } : {}),
     title: del.title,
     due_at: del.due_at,
     channel: del.channel,
@@ -1185,6 +1190,10 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
           return {
             id,
             space_id: spaceId,
+            workspace_id:
+              typeof row.workspace_id === 'string'
+                ? row.workspace_id
+                : sp?.workspace_id || cached?.workspace_id,
             title: String(row.title || ''),
             start_at:
               typeof row.start_at === 'string'
@@ -1363,13 +1372,21 @@ export async function uploadProofFile(
 // TABLE-BY-TABLE SUPABASE CRUD SYNC OPERATIONS (Fail-safe, never crashes UI)
 // ============================================================================
 
-export async function syncCreateSpace(space: Space): Promise<void> {
-  if (!supabase) return;
+export async function syncCreateSpace(
+  space: Space
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
   try {
     const { error } = await supabase.from('spaces').insert(toSpaceRow(space));
-    if (error) console.warn('[Supabase] insert spaces:', error.message);
+    if (error) {
+      console.warn('[Supabase] insert spaces:', error.message);
+      return { ok: false, error: `Lỗi tạo không gian trên Supabase: ${error.message}` };
+    }
+    return { ok: true };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Lỗi mạng khi tạo không gian.';
     console.warn('[Supabase] insert spaces network error:', err);
+    return { ok: false, error: msg };
   }
 }
 
@@ -1626,53 +1643,131 @@ export async function syncDeleteRule(ruleId: string): Promise<void> {
   }
 }
 
-export async function syncCreateDeliverable(del: Deliverable): Promise<void> {
-  if (!supabase) return;
+export async function syncCreateDeliverable(
+  del: Deliverable
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
   try {
+    const hasWs = Boolean(del.workspace_id);
     const { error } = await supabase
       .from('deliverables')
-      .insert(toDeliverableRow(del, true));
-    if (error) {
-      await supabase.from('deliverables').insert(toDeliverableRow(del, false));
+      .insert(toDeliverableRow(del, true, hasWs));
+    if (!error) return { ok: true };
+
+    if (hasWs) {
+      const retryNoWs = await supabase
+        .from('deliverables')
+        .insert(toDeliverableRow(del, true, false));
+      if (!retryNoWs.error) return { ok: true };
     }
+
+    const retryCore = await supabase
+      .from('deliverables')
+      .insert(toDeliverableRow(del, false, false));
+    if (retryCore.error) {
+      console.warn('[Supabase] insert deliverables:', retryCore.error.message);
+      return { ok: false, error: retryCore.error.message };
+    }
+    return { ok: true };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Lỗi mạng khi lưu đầu việc.';
     console.warn('[Supabase] insert deliverables network error:', err);
+    return { ok: false, error: msg };
   }
 }
 
-export async function syncCreateDeliverablesBatch(items: Deliverable[]): Promise<void> {
-  if (!supabase || items.length === 0) return;
+export async function syncCreateDeliverablesBatch(
+  items: Deliverable[]
+): Promise<{ ok: boolean; error?: string; savedCount: number; failedCount: number }> {
+  if (!supabase || items.length === 0) {
+    return { ok: true, savedCount: items.length, failedCount: 0 };
+  }
   try {
-    const { error } = await supabase
+    const anyHasWs = items.some((d) => Boolean(d.workspace_id));
+    const firstTry = await supabase
       .from('deliverables')
-      .insert(items.map((d) => toDeliverableRow(d, true)));
-    if (error) {
-      await supabase
-        .from('deliverables')
-        .insert(items.map((d) => toDeliverableRow(d, false)));
+      .insert(items.map((d) => toDeliverableRow(d, true, anyHasWs)));
+    if (!firstTry.error) {
+      return { ok: true, savedCount: items.length, failedCount: 0 };
     }
+
+    // Retry without workspace_id if remote table does not define deliverables.workspace_id
+    if (anyHasWs) {
+      const secondTry = await supabase
+        .from('deliverables')
+        .insert(items.map((d) => toDeliverableRow(d, true, false)));
+      if (!secondTry.error) {
+        return { ok: true, savedCount: items.length, failedCount: 0 };
+      }
+    }
+
+    // Retry with core columns only if extended columns are not yet migrated
+    const coreTry = await supabase
+      .from('deliverables')
+      .insert(items.map((d) => toDeliverableRow(d, false, false)));
+    if (!coreTry.error) {
+      return { ok: true, savedCount: items.length, failedCount: 0 };
+    }
+
+    // If pipeline_stage CHECK rejects 'not_started' vs Vietnamese, retry with 'Chưa bắt đầu' as safe fallback
+    const stageConstraintErr = /pipeline_stage|check constraint/i.test(
+      `${firstTry.error.message} ${coreTry.error.message}`
+    );
+    if (stageConstraintErr) {
+      const altStageItems = items.map((d) => ({
+        ...d,
+        pipeline_stage: (d.pipeline_stage === 'not_started'
+          ? 'Chưa bắt đầu'
+          : 'not_started') as Deliverable['pipeline_stage'],
+      }));
+      const altTry = await supabase
+        .from('deliverables')
+        .insert(altStageItems.map((d) => toDeliverableRow(d, true, false)));
+      if (!altTry.error) {
+        return { ok: true, savedCount: items.length, failedCount: 0 };
+      }
+    }
+
+    const finalMsg = coreTry.error.message || firstTry.error.message;
+    console.warn('[Supabase] batch insert deliverables:', finalMsg);
+    return {
+      ok: false,
+      error: `Lỗi lưu Supabase (deliverables): ${finalMsg}`,
+      savedCount: 0,
+      failedCount: items.length,
+    };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Lỗi mạng khi lưu hàng loạt lên Supabase.';
     console.warn('[Supabase] batch insert deliverables network error:', err);
+    return { ok: false, error: msg, savedCount: 0, failedCount: items.length };
   }
 }
 
-export async function syncUpdateDeliverable(del: Deliverable): Promise<void> {
-  if (!supabase) return;
+export async function syncUpdateDeliverable(
+  del: Deliverable
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
   try {
     const { error } = await supabase
       .from('deliverables')
-      .update(toDeliverableRow(del, true))
+      .update(toDeliverableRow(del, true, false))
       .eq('id', del.id);
-    if (error) {
-      // Fallback if deadline_history_json column hasn't been migrated yet
-      const { error: retryErr } = await supabase
-        .from('deliverables')
-        .update(toDeliverableRow(del, false))
-        .eq('id', del.id);
-      if (retryErr) console.warn('[Supabase] update deliverables:', retryErr.message);
+    if (!error) return { ok: true };
+
+    // Fallback if extended columns haven't been migrated yet
+    const { error: retryErr } = await supabase
+      .from('deliverables')
+      .update(toDeliverableRow(del, false, false))
+      .eq('id', del.id);
+    if (retryErr) {
+      console.warn('[Supabase] update deliverables:', retryErr.message);
+      return { ok: false, error: `Lỗi cập nhật Supabase: ${retryErr.message}` };
     }
+    return { ok: true };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Lỗi mạng khi cập nhật đầu việc.';
     console.warn('[Supabase] update deliverables network error:', err);
+    return { ok: false, error: msg };
   }
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -10,12 +10,15 @@ import {
   KeyRound,
   Link2,
   RefreshCw,
+  RotateCcw,
   Unlink,
   X,
 } from 'lucide-react';
 import type {
+  CalendarSyncDiagnosticLog,
   CalendarSyncScope,
   CalendarSyncSettings,
+  GoogleCalendarListItem,
   Space,
   Workspace,
 } from '../types/schema';
@@ -27,6 +30,7 @@ interface CalendarSyncModalProps {
   isConnected: boolean;
   isSyncing: boolean;
   syncError: string | null;
+  diagnosticLog: CalendarSyncDiagnosticLog | null;
   spaces: Space[];
   workspaces: Workspace[];
   activeWorkspaceId: string;
@@ -34,6 +38,12 @@ interface CalendarSyncModalProps {
   onConnectGoogle: () => Promise<void>;
   onDisconnectGoogle: () => Promise<void>;
   onSyncNow: () => Promise<void>;
+  onForceFullPull: () => Promise<void>;
+  onFetchCalendars: () => Promise<{
+    calendars: GoogleCalendarListItem[];
+    error?: string;
+    needsReconnect?: boolean;
+  }>;
   onUpdateSettings: (patch: Partial<CalendarSyncSettings>) => Promise<void>;
   onRegenerateFeedToken: () => Promise<void>;
   onDownloadLocalIcs: (scope: CalendarSyncScope) => void;
@@ -48,6 +58,7 @@ function formatSyncTimestamp(iso: string | null): string {
     timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -93,6 +104,7 @@ export function CalendarSyncModal({
   isConnected,
   isSyncing,
   syncError,
+  diagnosticLog,
   spaces,
   workspaces,
   activeWorkspaceId,
@@ -100,6 +112,8 @@ export function CalendarSyncModal({
   onConnectGoogle,
   onDisconnectGoogle,
   onSyncNow,
+  onForceFullPull,
+  onFetchCalendars,
   onUpdateSettings,
   onRegenerateFeedToken,
   onDownloadLocalIcs,
@@ -110,6 +124,31 @@ export function CalendarSyncModal({
   const [copiedFeed, setCopiedFeed] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
+  const [calendarList, setCalendarList] = useState<GoogleCalendarListItem[]>([]);
+  const [calendarListLoading, setCalendarListLoading] = useState(false);
+  const [calendarListError, setCalendarListError] = useState<string | null>(null);
+  const [calendarListNeedsReconnect, setCalendarListNeedsReconnect] = useState(false);
+
+  const loadCalendarList = useCallback(async () => {
+    setCalendarListLoading(true);
+    setCalendarListError(null);
+    setCalendarListNeedsReconnect(false);
+    try {
+      const res = await onFetchCalendars();
+      setCalendarList(res.calendars);
+      if (res.error) {
+        setCalendarListError(res.error);
+        setCalendarListNeedsReconnect(Boolean(res.needsReconnect));
+      }
+    } finally {
+      setCalendarListLoading(false);
+    }
+  }, [onFetchCalendars]);
+
+  useEffect(() => {
+    if (!isOpen || !isConnected) return;
+    void loadCalendarList();
+  }, [isOpen, isConnected, loadCalendarList]);
 
   const workspaceMap = useMemo(
     () => new Map(workspaces.map((w) => [w.id, w])),
@@ -133,10 +172,17 @@ export function CalendarSyncModal({
   );
 
   const defaultSpaceFallbackLabel = useMemo(() => {
-    const activeSp = spaces.find((s) => s.workspace_id === activeWorkspaceId) || spaces[0];
-    if (!activeSp) return 'Tự động theo không gian hiện tại';
+    const activeSp = spaces.find((s) => s.workspace_id === activeWorkspaceId);
+    if (!activeSp) return 'Tự tạo "Lịch đồng bộ" (CAL)';
     return `Tự động (${activeSp.code || activeSp.name})`;
   }, [spaces, activeWorkspaceId]);
+
+  const selectedCalendarIds = useMemo(() => {
+    if (Array.isArray(settings.google_calendar_ids) && settings.google_calendar_ids.length > 0) {
+      return settings.google_calendar_ids;
+    }
+    return [settings.google_calendar_id || 'primary'];
+  }, [settings.google_calendar_ids, settings.google_calendar_id]);
 
   if (!isOpen) return null;
 
@@ -169,11 +215,52 @@ export function CalendarSyncModal({
     }
   };
 
+  const handleToggleCalendarId = async (calId: string) => {
+    const has = selectedCalendarIds.includes(calId);
+    let nextIds: string[];
+    if (has) {
+      nextIds = selectedCalendarIds.filter((id) => id !== calId);
+      if (nextIds.length === 0) {
+        onShowToast('Cần chọn ít nhất 1 lịch Google để đồng bộ.');
+        return;
+      }
+    } else {
+      nextIds = [...selectedCalendarIds, calId];
+    }
+    await onUpdateSettings({
+      google_calendar_ids: nextIds,
+      google_sync_token: null,
+    });
+  };
+
+  const handleSelectAllCalendars = async () => {
+    if (calendarList.length === 0) return;
+    const allIds = calendarList.map((c) => c.id);
+    await onUpdateSettings({
+      google_calendar_ids: allIds,
+      google_sync_token: null,
+    });
+  };
+
+  const handleSelectPrimaryOnly = async () => {
+    await onUpdateSettings({
+      google_calendar_ids: ['primary'],
+      google_sync_token: null,
+    });
+  };
+
   const scopeOptions: Array<{ value: CalendarSyncScope; label: string }> = [
     { value: 'all', label: 'Tất cả' },
     { value: 'study', label: 'Chỉ Study' },
     { value: 'work', label: 'Chỉ Work' },
   ];
+
+  const diagnosticModeLabel =
+    diagnosticLog?.mode === 'full_pull'
+      ? 'Kéo lại toàn bộ lịch (-14d → +60d)'
+      : diagnosticLog?.mode === 'manual'
+        ? 'Đồng bộ 2 chiều thủ công'
+        : 'Đồng bộ nền tự động';
 
   return (
     <div
@@ -215,50 +302,166 @@ export function CalendarSyncModal({
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {/* Status Banner */}
-          <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#F9F9F9] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  isConnected ? 'bg-[#15803D]' : 'bg-[#A1A1AA]'
-                }`}
-                aria-hidden="true"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#111111] flex flex-wrap items-center gap-1.5">
-                  <span>{isConnected ? 'Đang đồng bộ 2 chiều' : 'Chưa kết nối'}</span>
-                  {isConnected && settings.connected_email && (
-                    <span className="font-mono text-[11px] font-normal text-[#71717A] truncate">
-                      ({settings.connected_email})
-                    </span>
-                  )}
-                </div>
-                <div className="font-mono text-[11px] text-[#71717A] tabular-nums mt-0.5">
-                  Đồng bộ gần nhất: {formatSyncTimestamp(settings.last_synced_at)}
+          <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#F9F9F9] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                    isConnected ? 'bg-[#15803D]' : 'bg-[#A1A1AA]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[#111111] flex flex-wrap items-center gap-1.5">
+                    <span>{isConnected ? 'Đang đồng bộ 2 chiều' : 'Chưa kết nối'}</span>
+                    {isConnected && settings.connected_email && (
+                      <span className="font-mono text-[11px] font-normal text-[#71717A] truncate">
+                        ({settings.connected_email})
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#71717A] tabular-nums mt-0.5">
+                    Đồng bộ gần nhất: {formatSyncTimestamp(settings.last_synced_at)}
+                  </div>
                 </div>
               </div>
             </div>
 
             {isConnected && (
-              <button
-                type="button"
-                disabled={isSyncing}
-                onClick={() => void onSyncNow()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
-                  strokeWidth={1.75}
-                />
-                {isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E4E4E7]">
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => void onSyncNow()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFFFFF] bg-[#111111] hover:bg-[#27272A] border border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                    strokeWidth={1.75}
+                  />
+                  {isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => void onForceFullPull()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Kéo lại toàn bộ lịch (30 ngày)
+                </button>
+              </div>
             )}
           </div>
 
           {syncError && (
-            <div className="border border-[#B91C1C]/40 bg-[#FFFFFF] rounded-lg px-3.5 py-2.5 text-xs text-[#B91C1C]">
-              {syncError}
+            <div className="border border-[#B91C1C]/40 bg-[#FFFFFF] rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B91C1C]">
+              <span>{syncError}</span>
+              {(diagnosticLog?.needsReconnect || /401|403|hết hạn|quyền/i.test(syncError)) && (
+                <button
+                  type="button"
+                  disabled={connecting}
+                  onClick={() => void handleConnectClick()}
+                  className="px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded transition-colors cursor-pointer shrink-0"
+                >
+                  Kết nối lại
+                </button>
+              )}
             </div>
           )}
+
+          {/* Diagnostic Log Box (IBM Plex Mono) */}
+          <div className="font-mono text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded-md p-3 space-y-1.5 text-[#111111]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#E4E4E7]">
+              <span className="text-[10px] uppercase tracking-widest text-[#71717A] font-semibold">
+                NHẬT KÝ CHẨN ĐOÁN ĐỒNG BỘ
+              </span>
+              {diagnosticLog && (
+                <span className="text-[10px] text-[#71717A] tabular-nums">
+                  {formatSyncTimestamp(diagnosticLog.timestamp)}
+                </span>
+              )}
+            </div>
+
+            {!diagnosticLog ? (
+              <p className="text-[11px] text-[#71717A]">
+                Chưa có kết quả đồng bộ trong phiên này. Bấm &quot;Kéo lại toàn bộ lịch (30 ngày)&quot; để kiểm tra dữ liệu từ Google Calendar.
+              </p>
+            ) : (
+              <div className="space-y-1 text-[11px] tabular-nums">
+                <div className="text-[#71717A]">
+                  Chế độ: <span className="text-[#111111]">{diagnosticModeLabel}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span>
+                    Đọc từ Google:{' '}
+                    <strong className="font-semibold text-[#111111]">
+                      {diagnosticLog.fetchedCount}
+                    </strong>{' '}
+                    sự kiện ({diagnosticLog.calendarsScanned} lịch)
+                  </span>
+                  <span>
+                    Thêm mới:{' '}
+                    <strong className="font-semibold text-[#15803D]">
+                      {diagnosticLog.createdCount}
+                    </strong>
+                  </span>
+                  <span>
+                    Cập nhật:{' '}
+                    <strong className="font-semibold text-[#111111]">
+                      {diagnosticLog.updatedCount}
+                    </strong>
+                  </span>
+                  {diagnosticLog.pushedCount > 0 && (
+                    <span>
+                      Đẩy lên Google:{' '}
+                      <strong className="font-semibold text-[#111111]">
+                        {diagnosticLog.pushedCount}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+
+                {diagnosticLog.autoCreatedSpaceName && (
+                  <div className="text-[#111111]">
+                    Tự tạo không gian mặc định:{' '}
+                    <span className="font-semibold">{diagnosticLog.autoCreatedSpaceName}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <span>
+                    Lỗi:{' '}
+                    <strong
+                      className={
+                        diagnosticLog.errorCount > 0
+                          ? 'font-semibold text-[#B91C1C]'
+                          : 'font-semibold text-[#15803D]'
+                      }
+                    >
+                      {diagnosticLog.errorCount}
+                    </strong>
+                  </span>
+                  {diagnosticLog.errorCount === 0 && diagnosticLog.fetchedCount === 0 && (
+                    <span className="text-[#71717A]">
+                      — Không có sự kiện nào trong khung -14 ngày → +60 ngày ở các lịch đã chọn.
+                    </span>
+                  )}
+                </div>
+
+                {diagnosticLog.errors.length > 0 && (
+                  <div className="pt-1 border-t border-[#E4E4E7] space-y-1">
+                    {diagnosticLog.errors.map((errLine, idx) => (
+                      <div key={idx} className="text-[#B91C1C] break-words">
+                        · {errLine}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* MAIN BLOCK: Real-Time Two-Way Sync */}
           <div className="border border-[#E4E4E7] rounded-lg p-4 bg-[#FFFFFF] space-y-4">
@@ -283,16 +486,126 @@ export function CalendarSyncModal({
                   {connecting ? 'Đang chuyển hướng...' : 'Kết nối Google Calendar (2 chiều)'}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => void onDisconnectGoogle()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#71717A] hover:text-[#B91C1C] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#B91C1C] rounded-md transition-colors cursor-pointer"
-                >
-                  <Unlink className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  Ngắt kết nối
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => void handleConnectClick()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Kết nối lại
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onDisconnectGoogle()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#71717A] hover:text-[#B91C1C] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#B91C1C] rounded-md transition-colors cursor-pointer"
+                  >
+                    <Unlink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Ngắt kết nối
+                  </button>
+                </div>
               )}
             </div>
+
+            {/* Multi-Calendar Selector from Google calendarList */}
+            {isConnected && (
+              <div className="pt-3 border-t border-[#E4E4E7] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                    LỊCH GOOGLE CẦN ĐỒNG BỘ ({selectedCalendarIds.length} đang chọn)
+                  </span>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    {calendarList.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectAllCalendars()}
+                          className="text-[#111111] underline underline-offset-2 hover:text-[#71717A] cursor-pointer"
+                        >
+                          Chọn tất cả
+                        </button>
+                        <span className="text-[#E4E4E7]">|</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectPrimaryOnly()}
+                          className="text-[#71717A] hover:text-[#111111] cursor-pointer"
+                        >
+                          Chỉ lịch chính
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={calendarListLoading}
+                      onClick={() => void loadCalendarList()}
+                      aria-label="Tải lại danh sách lịch Google"
+                      className="p-1 rounded border border-[#E4E4E7] hover:border-[#111111] text-[#71717A] hover:text-[#111111] cursor-pointer disabled:opacity-40"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${calendarListLoading ? 'animate-spin' : ''}`}
+                        strokeWidth={1.75}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {calendarListLoading && calendarList.length === 0 ? (
+                  <div className="text-[11px] font-mono text-[#71717A] py-1">
+                    Đang đọc danh sách lịch từ Google Calendar...
+                  </div>
+                ) : calendarListError ? (
+                  <div className="border border-[#E4E4E7] bg-[#F9F9F9] rounded-md px-3 py-2 text-[11px] space-y-1.5">
+                    <div className="text-[#B91C1C] font-mono">{calendarListError}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#71717A]">
+                      <span>Vẫn đang dùng lịch Chính (primary).</span>
+                      {calendarListNeedsReconnect && (
+                        <button
+                          type="button"
+                          onClick={() => void handleConnectClick()}
+                          className="text-[#111111] font-medium underline underline-offset-2 cursor-pointer"
+                        >
+                          Cấp quyền đọc lịch phụ
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : calendarList.length > 0 ? (
+                  <div className="max-h-36 overflow-y-auto border border-[#E4E4E7] rounded-md divide-y divide-[#E4E4E7] bg-[#F9F9F9]">
+                    {calendarList.map((cal) => {
+                      const checked = selectedCalendarIds.includes(cal.id);
+                      return (
+                        <label
+                          key={cal.id}
+                          className="flex items-center justify-between gap-2.5 px-3 py-2 text-xs hover:bg-[#FFFFFF] transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => void handleToggleCalendarId(cal.id)}
+                              className="h-3.5 w-3.5 accent-[#111111] rounded cursor-pointer shrink-0"
+                            />
+                            <span className="truncate text-[#111111] font-medium">
+                              {cal.summary}
+                            </span>
+                          </div>
+                          {cal.primary && (
+                            <span className="font-mono text-[10px] text-[#71717A] border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-0.5 rounded shrink-0">
+                              Chính
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-[11px] font-mono text-[#71717A]">
+                    Đang chọn lịch mặc định: primary
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Auto-sync toggle */}
             <div className="pt-3 border-t border-[#E4E4E7] flex items-start justify-between gap-4">

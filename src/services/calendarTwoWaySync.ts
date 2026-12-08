@@ -4,16 +4,18 @@ import type {
   CalendarSyncScope,
   CalendarSyncSettings,
   Deliverable,
+  GoogleCalendarListItem,
   Space,
   Workspace,
 } from '../types/schema';
 import { isDeliverableDone } from '../utils/format';
 import { readAppSettingsRow, writeAppSettingsPatch } from './appSettings';
-import { generateId } from './storage';
+import { generateId, syncCreateSpace } from './storage';
 
 const CALENDAR_SYNC_STORAGE_KEY = 'os_calendar_sync_settings_v1';
 const GOOGLE_CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3';
-const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+const GOOGLE_CALENDAR_SCOPE =
+  'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly';
 const ERROR_BACKOFF_MS = 60_000;
 
 // RAM-ONLY Google OAuth access token (never stored in localStorage/sessionStorage)
@@ -56,6 +58,20 @@ export function generateSecureSyncToken(): string {
     .join('');
 }
 
+function normalizeCalendarIds(ids: unknown, primaryFallback = 'primary'): string[] {
+  if (Array.isArray(ids)) {
+    const clean = Array.from(
+      new Set(
+        ids
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim())
+      )
+    );
+    if (clean.length > 0) return clean;
+  }
+  return [primaryFallback || 'primary'];
+}
+
 export function createDefaultCalendarSyncSettings(): CalendarSyncSettings {
   return {
     two_way_enabled: false,
@@ -63,6 +79,7 @@ export function createDefaultCalendarSyncSettings(): CalendarSyncSettings {
     include_completed: false,
     sync_scope: 'all',
     google_calendar_id: 'primary',
+    google_calendar_ids: ['primary'],
     google_refresh_token: null,
     google_sync_token: null,
     calendar_sync_token: generateSecureSyncToken(),
@@ -84,15 +101,17 @@ export function loadCalendarSyncSettingsLocal(): CalendarSyncSettings {
     const defaults = createDefaultCalendarSyncSettings();
     const scope: CalendarSyncScope =
       parsed.sync_scope === 'study' || parsed.sync_scope === 'work' ? parsed.sync_scope : 'all';
+    const primaryCalId =
+      typeof parsed.google_calendar_id === 'string' && parsed.google_calendar_id.trim()
+        ? parsed.google_calendar_id.trim()
+        : 'primary';
     return {
       two_way_enabled: Boolean(parsed.two_way_enabled),
       auto_sync_enabled: parsed.auto_sync_enabled !== false,
       include_completed: Boolean(parsed.include_completed),
       sync_scope: scope,
-      google_calendar_id:
-        typeof parsed.google_calendar_id === 'string' && parsed.google_calendar_id.trim()
-          ? parsed.google_calendar_id.trim()
-          : 'primary',
+      google_calendar_id: primaryCalId,
+      google_calendar_ids: normalizeCalendarIds(parsed.google_calendar_ids, primaryCalId),
       google_refresh_token: null, // Refresh token stays in Supabase app_settings, not localStorage
       google_sync_token:
         typeof parsed.google_sync_token === 'string' ? parsed.google_sync_token : null,
@@ -150,6 +169,11 @@ export async function loadCalendarSyncSettingsFromSupabase(): Promise<CalendarSy
         ? row.calendar_sync_token.trim()
         : local.calendar_sync_token;
 
+    const mergedPrimaryCal =
+      typeof remoteConfig.google_calendar_id === 'string' && remoteConfig.google_calendar_id.trim()
+        ? remoteConfig.google_calendar_id.trim()
+        : local.google_calendar_id || 'primary';
+
     const merged: CalendarSyncSettings = {
       ...local,
       ...remoteConfig,
@@ -169,6 +193,11 @@ export async function loadCalendarSyncSettingsFromSupabase(): Promise<CalendarSy
         remoteConfig.sync_scope === 'study' || remoteConfig.sync_scope === 'work'
           ? remoteConfig.sync_scope
           : local.sync_scope,
+      google_calendar_id: mergedPrimaryCal,
+      google_calendar_ids: normalizeCalendarIds(
+        remoteConfig.google_calendar_ids ?? local.google_calendar_ids,
+        mergedPrimaryCal
+      ),
       google_refresh_token: remoteRefresh,
       google_sync_token: remoteSyncToken,
       calendar_sync_token: remoteFeedToken,
@@ -206,6 +235,10 @@ export async function saveCalendarSyncSettingsToSupabase(
       include_completed: settings.include_completed,
       sync_scope: settings.sync_scope,
       google_calendar_id: settings.google_calendar_id || 'primary',
+      google_calendar_ids: normalizeCalendarIds(
+        settings.google_calendar_ids,
+        settings.google_calendar_id || 'primary'
+      ),
       default_space_id: settings.default_space_id || '',
       last_synced_at: settings.last_synced_at,
       connected_email: settings.connected_email,
@@ -418,6 +451,73 @@ export async function ensureGoogleCalendarAccessToken(
   }
 }
 
+async function formatGoogleApiError(
+  response: Response,
+  fallbackPrefix: string
+): Promise<{ message: string; needsReconnect: boolean }> {
+  let detail = '';
+  let reason = '';
+  try {
+    const body = (await response.json()) as {
+      error?: {
+        message?: string;
+        errors?: Array<{ reason?: string; message?: string }>;
+      };
+    };
+    detail = body?.error?.message || '';
+    reason = body?.error?.errors?.[0]?.reason || '';
+  } catch {
+    // non-JSON response
+  }
+
+  if (response.status === 401) {
+    return {
+      message: 'Token hết hạn (401) — vui lòng bấm Kết nối lại',
+      needsReconnect: true,
+    };
+  }
+  if (response.status === 403) {
+    if (
+      reason === 'accessNotConfigured' ||
+      /has not been used in project|not enabled/i.test(detail)
+    ) {
+      return {
+        message: 'Chưa bật Google Calendar API (403) trong Google Cloud Console',
+        needsReconnect: false,
+      };
+    }
+    if (
+      reason === 'insufficientPermissions' ||
+      /insufficient|scope|permission/i.test(detail)
+    ) {
+      return {
+        message: 'Thiếu quyền truy cập Google Calendar (403) — vui lòng bấm Kết nối lại để cấp quyền',
+        needsReconnect: true,
+      };
+    }
+    return {
+      message: `Chưa bật Google Calendar API hoặc thiếu quyền (403)${detail ? `: ${detail}` : ''}`,
+      needsReconnect: true,
+    };
+  }
+  if (response.status === 404) {
+    return {
+      message: 'Không tìm thấy lịch Google được chọn (404)',
+      needsReconnect: false,
+    };
+  }
+  if (response.status === 429) {
+    return {
+      message: 'Vượt giới hạn gọi Google Calendar API (429) — vui lòng thử lại sau ít phút',
+      needsReconnect: false,
+    };
+  }
+  return {
+    message: `${fallbackPrefix} (HTTP ${response.status})${detail ? `: ${detail}` : ''}`,
+    needsReconnect: false,
+  };
+}
+
 async function googleCalendarFetch(
   path: string,
   init: RequestInit,
@@ -445,7 +545,7 @@ async function googleCalendarFetch(
       if (!refreshed.token) {
         return {
           response: null,
-          error: refreshed.error || 'Phiên Google Calendar hết hạn.',
+          error: refreshed.error || 'Token hết hạn (401) — vui lòng bấm Kết nối lại',
           needsReconnect: true,
         };
       }
@@ -456,6 +556,80 @@ async function googleCalendarFetch(
     return {
       response: null,
       error: 'Không thể kết nối mạng tới Google Calendar.',
+    };
+  }
+}
+
+/**
+ * Fetches all calendars (primary + secondary) from Google Calendar API so the user
+ * can choose which calendars to pull into Academic & Work OS.
+ */
+export async function fetchGoogleCalendarList(settings: CalendarSyncSettings): Promise<{
+  calendars: GoogleCalendarListItem[];
+  error?: string;
+  needsReconnect?: boolean;
+}> {
+  if (!settings.two_way_enabled) {
+    return { calendars: [] };
+  }
+
+  const { response, error, needsReconnect } = await googleCalendarFetch(
+    '/users/me/calendarList?minAccessRole=reader',
+    { method: 'GET' },
+    settings
+  );
+
+  if (!response) {
+    return {
+      calendars: [],
+      error: error || 'Không thể tải danh sách lịch Google.',
+      needsReconnect,
+    };
+  }
+
+  if (!response.ok) {
+    const formatted = await formatGoogleApiError(response, 'Không thể đọc danh sách lịch Google');
+    return {
+      calendars: [],
+      error: formatted.message,
+      needsReconnect: formatted.needsReconnect,
+    };
+  }
+
+  try {
+    const body = (await response.json()) as {
+      items?: Array<{
+        id?: string;
+        summary?: string;
+        summaryOverride?: string;
+        primary?: boolean;
+        accessRole?: string;
+        backgroundColor?: string;
+        deleted?: boolean;
+      }>;
+    };
+
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const calendars: GoogleCalendarListItem[] = rawItems
+      .filter((item) => Boolean(item.id) && !item.deleted)
+      .map((item) => ({
+        id: item.primary ? 'primary' : String(item.id),
+        summary: String(item.summaryOverride || item.summary || item.id || 'Lịch không tên'),
+        primary: Boolean(item.primary),
+        accessRole: item.accessRole,
+        backgroundColor: item.backgroundColor,
+      }))
+      .sort((a, b) => {
+        if (a.primary && !b.primary) return -1;
+        if (!a.primary && b.primary) return 1;
+        return a.summary.localeCompare(b.summary, 'vi');
+      });
+
+    return { calendars };
+  } catch {
+    return {
+      calendars: [],
+      error: 'Dữ liệu danh sách lịch từ Google Calendar không hợp lệ.',
     };
   }
 }
@@ -701,7 +875,7 @@ function parseGoogleEventDate(
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }
   if (slot.date) {
-    // All-day event YYYY-MM-DD (Google sets exclusive end date)
+    // All-day event YYYY-MM-DD in Asia/Ho_Chi_Minh (Google sets exclusive end date)
     const parts = slot.date.split('-').map(Number);
     if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
     const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0));
@@ -712,9 +886,35 @@ function parseGoogleEventDate(
     const y = d.getUTCFullYear();
     const m = pad(d.getUTCMonth() + 1);
     const day = pad(d.getUTCDate());
-    return `${y}-${m}-${day}T${isEndAllDay ? '23:59' : '09:00'}:00+07:00`;
+    const vnIso = `${y}-${m}-${day}T${isEndAllDay ? '23:59:00' : '09:00:00'}+07:00`;
+    const parsed = new Date(vnIso);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }
   return null;
+}
+
+function resolveGoogleEventBounds(evt: GoogleCalendarEventItem): {
+  startIso: string | null;
+  dueIso: string | null;
+} {
+  const startIso = parseGoogleEventDate(evt.start, false);
+  let dueIso = parseGoogleEventDate(evt.end, true);
+
+  // If Google returns all-day event where end.date === start.date or end is missing, clamp to same day 23:59 +07:00
+  if (evt.start?.date) {
+    const sameDayEnd = new Date(`${evt.start.date}T23:59:00+07:00`);
+    const sameDayEndIso = Number.isNaN(sameDayEnd.getTime()) ? startIso : sameDayEnd.toISOString();
+    if (!dueIso || (startIso && Date.parse(dueIso) < Date.parse(startIso))) {
+      dueIso = sameDayEndIso;
+    }
+  }
+
+  // Fallback when event.end is missing completely: use event.start as due_at
+  if (!dueIso) {
+    dueIso = startIso;
+  }
+
+  return { startIso, dueIso };
 }
 
 function stripSpacePrefix(summary: string, spaceCode?: string): string {
@@ -730,8 +930,13 @@ function stripSpacePrefix(summary: string, spaceCode?: string): string {
 export interface CalendarPullResult {
   created: Deliverable[];
   updated: Deliverable[];
+  createdSpace?: Space | null;
   nextSettings: CalendarSyncSettings;
   pushedInitialCount?: number;
+  calendarsScanned: number;
+  fetchedCount: number;
+  skippedOrErrorCount: number;
+  diagnosticErrors: string[];
   error?: string;
   needsReconnect?: boolean;
 }
@@ -743,27 +948,71 @@ export async function pullFromGoogleCalendar(params: {
   workspaces: Workspace[];
   activeWorkspaceId: string;
   bypassBackoff?: boolean;
+  forceFullPull?: boolean;
+  calendarIdsOverride?: string[];
 }): Promise<CalendarPullResult> {
-  const { settings, deliverables, spaces, workspaces, activeWorkspaceId, bypassBackoff } = params;
+  const {
+    settings,
+    deliverables,
+    spaces,
+    workspaces,
+    activeWorkspaceId,
+    bypassBackoff,
+    forceFullPull,
+    calendarIdsOverride,
+  } = params;
+
+  const emptyResult = (
+    override?: Partial<CalendarPullResult>
+  ): CalendarPullResult => ({
+    created: [],
+    updated: [],
+    createdSpace: null,
+    nextSettings: settings,
+    calendarsScanned: 0,
+    fetchedCount: 0,
+    skippedOrErrorCount: 0,
+    diagnosticErrors: [],
+    ...override,
+  });
 
   if (!settings.two_way_enabled) {
-    return { created: [], updated: [], nextSettings: settings };
+    return emptyResult();
   }
   if (!bypassBackoff && Date.now() < calendarSyncBackoffUntil) {
-    return { created: [], updated: [], nextSettings: settings };
+    return emptyResult();
   }
   if (pullInFlight) {
-    return { created: [], updated: [], nextSettings: settings };
+    return emptyResult();
   }
 
   pullInFlight = true;
   try {
-    const calId = encodeURIComponent(settings.google_calendar_id || 'primary');
-    let workingSyncToken = settings.google_sync_token;
-    let items: GoogleCalendarEventItem[] = [];
-    let nextSyncToken: string | null = workingSyncToken;
+    const selectedCalendarIds = normalizeCalendarIds(
+      calendarIdsOverride && calendarIdsOverride.length > 0
+        ? calendarIdsOverride
+        : settings.google_calendar_ids,
+      settings.google_calendar_id || 'primary'
+    );
 
-    const fetchAllPages = async (
+    const hasAnySyncedEvents = deliverables.some((d) => Boolean(d.google_event_id));
+    // Force full time-window pull (-14d .. +60d) when requested, when pulling multiple calendars,
+    // when no syncToken exists, or when web has zero calendar-linked events yet.
+    const shouldUseFullWindow =
+      Boolean(forceFullPull) ||
+      selectedCalendarIds.length > 1 ||
+      !settings.google_sync_token ||
+      !hasAnySyncedEvents;
+
+    let workingSyncToken = shouldUseFullWindow ? null : settings.google_sync_token;
+    const collectedEntries: Array<{ calendarId: string; event: GoogleCalendarEventItem }> = [];
+    const diagnosticErrors: string[] = [];
+    let nextSyncToken: string | null = workingSyncToken;
+    let calendarsScanned = 0;
+    let fatalNeedsReconnect = false;
+
+    const fetchCalendarEvents = async (
+      calendarId: string,
       syncTokenToUse: string | null
     ): Promise<{
       status: number;
@@ -772,27 +1021,32 @@ export async function pullFromGoogleCalendar(params: {
       error?: string;
       needsReconnect?: boolean;
     }> => {
+      const calPathId = encodeURIComponent(calendarId);
       const collected: GoogleCalendarEventItem[] = [];
       let pageToken: string | undefined = undefined;
       let finalSyncToken: string | null = null;
 
-      for (let page = 0; page < 10; page += 1) {
+      const timeMinIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      const timeMaxIso = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString();
+
+      for (let page = 0; page < 5; page += 1) {
         const query = new URLSearchParams({
           singleEvents: 'true',
-          maxResults: '250',
+          maxResults: '100',
         });
         if (syncTokenToUse) {
           query.set('syncToken', syncTokenToUse);
         } else {
-          const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-          query.set('timeMin', thirtyDaysAgo);
+          query.set('orderBy', 'startTime');
+          query.set('timeMin', timeMinIso);
+          query.set('timeMax', timeMaxIso);
         }
         if (pageToken) {
           query.set('pageToken', pageToken);
         }
 
         const { response, error, needsReconnect } = await googleCalendarFetch(
-          `/calendars/${calId}/events?${query.toString()}`,
+          `/calendars/${calPathId}/events?${query.toString()}`,
           { method: 'GET' },
           settings
         );
@@ -804,11 +1058,16 @@ export async function pullFromGoogleCalendar(params: {
           return { status: 410, events: [], newSyncToken: null };
         }
         if (!response.ok) {
+          const formatted = await formatGoogleApiError(
+            response,
+            `Không thể kéo lịch (${calendarId})`
+          );
           return {
             status: response.status,
             events: [],
             newSyncToken: null,
-            error: `Không thể kéo lịch từ Google Calendar (HTTP ${response.status}).`,
+            error: formatted.message,
+            needsReconnect: formatted.needsReconnect,
           };
         }
 
@@ -830,29 +1089,55 @@ export async function pullFromGoogleCalendar(params: {
       return { status: 200, events: collected, newSyncToken: finalSyncToken };
     };
 
-    let fetchRes = await fetchAllPages(workingSyncToken);
+    for (const calId of selectedCalendarIds) {
+      const tokenForThisCal = selectedCalendarIds.length === 1 ? workingSyncToken : null;
+      let fetchRes = await fetchCalendarEvents(calId, tokenForThisCal);
 
-    // Handle 410 Gone: reset syncToken and re-fetch last 30 days automatically
-    if (fetchRes.status === 410) {
-      workingSyncToken = null;
-      fetchRes = await fetchAllPages(null);
+      // Handle 410 Gone: reset syncToken and automatically re-fetch full window (-14d..+60d)
+      if (fetchRes.status === 410) {
+        workingSyncToken = null;
+        fetchRes = await fetchCalendarEvents(calId, null);
+      }
+
+      if (fetchRes.error || fetchRes.status !== 200) {
+        const errMsg = fetchRes.error || `Đồng bộ lịch "${calId}" tạm gián đoạn.`;
+        diagnosticErrors.push(errMsg);
+        if (fetchRes.needsReconnect) fatalNeedsReconnect = true;
+        // Stop immediately on 401/auth error to avoid hammering Google API
+        if (fetchRes.status === 401 || fetchRes.needsReconnect) {
+          break;
+        }
+        continue;
+      }
+
+      calendarsScanned += 1;
+      for (const ev of fetchRes.events) {
+        collectedEntries.push({ calendarId: calId, event: ev });
+      }
+      if (selectedCalendarIds.length === 1) {
+        nextSyncToken = shouldUseFullWindow
+          ? null
+          : fetchRes.newSyncToken || workingSyncToken;
+      }
     }
 
-    if (fetchRes.error || fetchRes.status !== 200) {
-      const errMsg = fetchRes.error || 'Đồng bộ Google Calendar tạm gián đoạn.';
-      recordCalendarSyncError(errMsg);
-      return {
-        created: [],
-        updated: [],
-        nextSettings: settings,
-        error: errMsg,
-        needsReconnect: fetchRes.needsReconnect,
-      };
+    if (calendarsScanned === 0 && diagnosticErrors.length > 0) {
+      const primaryErr = diagnosticErrors[0];
+      recordCalendarSyncError(primaryErr);
+      return emptyResult({
+        calendarsScanned: 0,
+        fetchedCount: 0,
+        skippedOrErrorCount: diagnosticErrors.length,
+        diagnosticErrors,
+        error: primaryErr,
+        needsReconnect: fatalNeedsReconnect,
+      });
     }
 
     clearCalendarSyncError();
-    items = fetchRes.events;
-    nextSyncToken = fetchRes.newSyncToken || workingSyncToken;
+    if (selectedCalendarIds.length > 1) {
+      nextSyncToken = null;
+    }
 
     const byGoogleEventId = new Map<string, Deliverable>();
     const byDeliverableId = new Map<string, Deliverable>();
@@ -861,24 +1146,70 @@ export async function pullFromGoogleCalendar(params: {
       byDeliverableId.set(del.id, del);
     }
 
-    const spaceMap = new Map(spaces.map((s) => [s.id, s]));
+    const workingSpaces = [...spaces];
+    const spaceMap = new Map(workingSpaces.map((s) => [s.id, s]));
     const workspaceMap = new Map(workspaces.map((w) => [w.id, w]));
 
-    const resolveTargetSpace = (): Space | undefined => {
+    // Ensure a valid target space exists; auto-create "Lịch đồng bộ" ("CAL") in active workspace if empty
+    const autoCreatedSpaceRef: { current: Space | null } = { current: null };
+    const ensureTargetSpace = async (): Promise<Space | null> => {
       if (settings.default_space_id && spaceMap.has(settings.default_space_id)) {
-        return spaceMap.get(settings.default_space_id);
+        return spaceMap.get(settings.default_space_id) || null;
       }
-      const inActiveWs = spaces.find((s) => s.workspace_id === activeWorkspaceId);
+      const inActiveWs =
+        workingSpaces.find(
+          (s) =>
+            s.workspace_id === activeWorkspaceId &&
+            (s.code.toUpperCase() === 'CAL' || s.name.trim().toLowerCase() === 'lịch đồng bộ')
+        ) || workingSpaces.find((s) => s.workspace_id === activeWorkspaceId);
       if (inActiveWs) return inActiveWs;
-      return spaces[0];
+
+      if (autoCreatedSpaceRef.current) return autoCreatedSpaceRef.current;
+
+      const resolvedWorkspaceId =
+        workspaceMap.has(activeWorkspaceId)
+          ? activeWorkspaceId
+          : workspaces[0]?.id || activeWorkspaceId;
+      if (!resolvedWorkspaceId) return null;
+
+      const newSpace: Space = {
+        id: generateId('sp'),
+        workspace_id: resolvedWorkspaceId,
+        name: 'Lịch đồng bộ',
+        code: 'CAL',
+        stakeholder_id: null,
+        pinned_links_json: [],
+        calendar_keyword: 'CAL',
+        semester_or_client: 'Google / Apple Calendar',
+        is_sensitive: false,
+      };
+
+      const persistRes = await syncCreateSpace(newSpace);
+      if (!persistRes.ok && persistRes.error) {
+        diagnosticErrors.push(persistRes.error);
+      }
+
+      autoCreatedSpaceRef.current = newSpace;
+      workingSpaces.push(newSpace);
+      spaceMap.set(newSpace.id, newSpace);
+      return newSpace;
     };
 
     const created: Deliverable[] = [];
     const updated: Deliverable[] = [];
+    const seenEventIds = new Set<string>();
     const nowIso = new Date().toISOString();
+    let skippedOrErrorCount = 0;
 
-    for (const evt of items) {
-      if (!evt.id) continue;
+    for (const entry of collectedEntries) {
+      const evt = entry.event;
+      if (!evt.id) {
+        skippedOrErrorCount += 1;
+        continue;
+      }
+      if (seenEventIds.has(evt.id)) continue;
+      seenEventIds.add(evt.id);
+
       const privateDelId = evt.extendedProperties?.private?.os_deliverable_id;
       const existing =
         byGoogleEventId.get(evt.id) || (privateDelId ? byDeliverableId.get(privateDelId) : undefined);
@@ -903,15 +1234,16 @@ export async function pullFromGoogleCalendar(params: {
           continue;
         }
 
-        // Loop prevention: only apply remote update if event.updated > last_synced_at + 2s
-        const remoteUpdatedMs = evt.updated ? Date.parse(evt.updated) : 0;
-        const localSyncedMs = existing.last_synced_at ? Date.parse(existing.last_synced_at) : 0;
-        if (localSyncedMs > 0 && remoteUpdatedMs > 0 && remoteUpdatedMs <= localSyncedMs + 2000) {
-          continue;
+        // Loop prevention: only skip remote update if NOT forced full pull and remoteUpdated <= localSynced + 2s
+        if (!shouldUseFullWindow) {
+          const remoteUpdatedMs = evt.updated ? Date.parse(evt.updated) : 0;
+          const localSyncedMs = existing.last_synced_at ? Date.parse(existing.last_synced_at) : 0;
+          if (localSyncedMs > 0 && remoteUpdatedMs > 0 && remoteUpdatedMs <= localSyncedMs + 2000) {
+            continue;
+          }
         }
 
-        const parsedEnd = parseGoogleEventDate(evt.end, true) || parseGoogleEventDate(evt.start, false);
-        const parsedStart = parseGoogleEventDate(evt.start, false);
+        const { startIso: parsedStart, dueIso: parsedEnd } = resolveGoogleEventBounds(evt);
         const nextTitle = evt.summary ? stripSpacePrefix(evt.summary, sp?.code) : existing.title;
         const nextDue = parsedEnd || existing.due_at;
         const nextStart =
@@ -946,25 +1278,31 @@ export async function pullFromGoogleCalendar(params: {
 
       // New event created directly on iPhone / Mac Apple Calendar / Google Calendar
       if (evt.status === 'cancelled') continue;
-      const targetSpace = resolveTargetSpace();
-      if (!targetSpace) continue;
 
-      const parsedEnd = parseGoogleEventDate(evt.end, true) || parseGoogleEventDate(evt.start, false);
-      if (!parsedEnd) continue;
+      const { startIso: parsedStart, dueIso: parsedEnd } = resolveGoogleEventBounds(evt);
+      if (!parsedEnd) {
+        skippedOrErrorCount += 1;
+        continue;
+      }
 
-      const parsedStart = parseGoogleEventDate(evt.start, false);
+      const targetSpace = await ensureTargetSpace();
+      if (!targetSpace) {
+        skippedOrErrorCount += 1;
+        diagnosticErrors.push('Không xác định được Workspace để tạo không gian "Lịch đồng bộ".');
+        continue;
+      }
+
       const startIfSpan =
         parsedStart && Date.parse(parsedStart) < Date.parse(parsedEnd) - 45 * 60 * 1000
           ? parsedStart
           : null;
 
-      const targetWs = workspaceMap.get(targetSpace.workspace_id);
-      const isWork = targetWs?.type === 'work';
-      const title = (evt.summary || '').trim() || 'Sự kiện từ Lịch điện thoại';
+      const title = (evt.summary || '').trim() || 'Sự kiện từ Google Calendar';
 
       const newDeliverable: Deliverable = {
         id: generateId('del'),
         space_id: targetSpace.id,
+        workspace_id: targetSpace.workspace_id,
         title,
         start_at: startIfSpan,
         due_at: parsedEnd,
@@ -972,7 +1310,7 @@ export async function pullFromGoogleCalendar(params: {
         submission_url: '',
         required_format: '',
         naming_pattern: '',
-        pipeline_stage: isWork ? 'Dự thảo (Draft)' : 'Chưa bắt đầu',
+        pipeline_stage: 'not_started',
         direction: 'mine',
         eisenhower_quadrant: 'important',
         color_tag: 'ink',
@@ -990,16 +1328,31 @@ export async function pullFromGoogleCalendar(params: {
 
     const nextSettings: CalendarSyncSettings = {
       ...settings,
+      google_calendar_ids: selectedCalendarIds,
       google_sync_token: nextSyncToken,
+      default_space_id: settings.default_space_id || autoCreatedSpaceRef.current?.id || '',
       last_synced_at: nowIso,
     };
     await saveCalendarSyncSettingsToSupabase(nextSettings);
 
-    return { created, updated, nextSettings };
+    return {
+      created,
+      updated,
+      createdSpace: autoCreatedSpaceRef.current,
+      nextSettings,
+      calendarsScanned,
+      fetchedCount: collectedEntries.length,
+      skippedOrErrorCount,
+      diagnosticErrors,
+    };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'Đồng bộ Google Calendar gặp lỗi mạng.';
     recordCalendarSyncError(errMsg);
-    return { created: [], updated: [], nextSettings: settings, error: errMsg };
+    return emptyResult({
+      skippedOrErrorCount: 1,
+      diagnosticErrors: [errMsg],
+      error: errMsg,
+    });
   } finally {
     pullInFlight = false;
   }
@@ -1015,16 +1368,22 @@ export async function runFullTwoWaySync(params: {
   spaces: Space[];
   workspaces: Workspace[];
   activeWorkspaceId: string;
+  forceFullPull?: boolean;
 }): Promise<CalendarPullResult & { pushedUpdates: Deliverable[] }> {
-  const { settings, deliverables, spaces, workspaces, activeWorkspaceId } = params;
+  const { settings, deliverables, spaces, workspaces, activeWorkspaceId, forceFullPull } = params;
   const pushedUpdates: Deliverable[] = [];
 
   if (!settings.two_way_enabled) {
     return {
       created: [],
       updated: [],
+      createdSpace: null,
       pushedUpdates: [],
       nextSettings: settings,
+      calendarsScanned: 0,
+      fetchedCount: 0,
+      skippedOrErrorCount: 0,
+      diagnosticErrors: ['Chưa kết nối Google Calendar 2 chiều.'],
       error: 'Chưa kết nối Google Calendar 2 chiều.',
     };
   }
@@ -1054,9 +1413,15 @@ export async function runFullTwoWaySync(params: {
         return {
           created: [],
           updated: [],
+          createdSpace: null,
           pushedUpdates,
           nextSettings: settings,
+          calendarsScanned: 0,
+          fetchedCount: 0,
+          skippedOrErrorCount: 1,
+          diagnosticErrors: [pushRes.error],
           error: pushRes.error,
+          needsReconnect: /401|hết hạn|quyền/i.test(pushRes.error),
         };
       }
       if (pushRes.google_event_id) {
@@ -1079,6 +1444,7 @@ export async function runFullTwoWaySync(params: {
       workspaces,
       activeWorkspaceId,
       bypassBackoff: true,
+      forceFullPull,
     });
 
     return {
@@ -1092,8 +1458,13 @@ export async function runFullTwoWaySync(params: {
     return {
       created: [],
       updated: [],
+      createdSpace: null,
       pushedUpdates,
       nextSettings: settings,
+      calendarsScanned: 0,
+      fetchedCount: 0,
+      skippedOrErrorCount: 1,
+      diagnosticErrors: [errMsg],
       error: errMsg,
     };
   }

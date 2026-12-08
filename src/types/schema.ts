@@ -153,6 +153,7 @@ export interface AtomicRule {
 }
 
 export type StudyPipelineStage =
+  | 'not_started'
   | 'Chưa bắt đầu'
   | 'Đang soạn thảo'
   | 'Đã qua AI Audit'
@@ -188,6 +189,7 @@ export type DeliverableOutputType = 'sheet' | 'doc' | 'slides' | 'design' | 'lin
 export interface Deliverable {
   id: string;
   space_id: string;
+  workspace_id?: string;
   title: string;
   start_at?: string | null;
   due_at: string;
@@ -306,12 +308,35 @@ export interface CalendarSyncSettings {
   include_completed: boolean;
   sync_scope: CalendarSyncScope;
   google_calendar_id: string;
+  google_calendar_ids?: string[];
   google_refresh_token: string | null;
   google_sync_token: string | null;
   calendar_sync_token: string;
   default_space_id: string;
   last_synced_at: string | null;
   connected_email: string | null;
+}
+
+export interface GoogleCalendarListItem {
+  id: string;
+  summary: string;
+  primary?: boolean;
+  accessRole?: string;
+  backgroundColor?: string;
+}
+
+export interface CalendarSyncDiagnosticLog {
+  timestamp: string;
+  mode: 'auto' | 'manual' | 'full_pull';
+  calendarsScanned: number;
+  fetchedCount: number;
+  createdCount: number;
+  updatedCount: number;
+  pushedCount: number;
+  errorCount: number;
+  autoCreatedSpaceName?: string | null;
+  errors: string[];
+  needsReconnect?: boolean;
 }
 
 export interface WeeklyReviewStats {

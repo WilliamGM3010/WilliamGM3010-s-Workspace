@@ -31,6 +31,7 @@ import type {
   AtomicRule,
   AuditItem,
   AuditSession,
+  CalendarSyncDiagnosticLog,
   CalendarSyncScope,
   CalendarSyncSettings,
   DatabaseState,
@@ -88,6 +89,7 @@ import {
   connectGoogleCalendarOAuth,
   deleteDeliverableFromGoogleCalendar,
   disconnectGoogleCalendar,
+  fetchGoogleCalendarList,
   generateSecureSyncToken,
   hasActiveGoogleCalendarConnection,
   isDeliverableInSyncScope,
@@ -155,6 +157,7 @@ export default function App() {
   );
   const [calendarSyncBusy, setCalendarSyncBusy] = useState(false);
   const [calendarSyncError, setCalendarSyncError] = useState<string | null>(null);
+  const [calendarSyncLog, setCalendarSyncLog] = useState<CalendarSyncDiagnosticLog | null>(null);
   const dbRef = useRef(db);
   const calendarSyncSettingsRef = useRef(calendarSyncSettings);
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
@@ -449,24 +452,43 @@ export default function App() {
 
   // Direction 2 (Google / Apple Calendar -> Web) + full two-way sync pass
   const runCalendarSyncPass = useCallback(
-    async (options?: { manual?: boolean }) => {
+    async (options?: { manual?: boolean; forceFullPull?: boolean }) => {
       const manual = Boolean(options?.manual);
+      const forceFullPull = Boolean(options?.forceFullPull);
+      const mode: CalendarSyncDiagnosticLog['mode'] = forceFullPull
+        ? 'full_pull'
+        : manual
+          ? 'manual'
+          : 'auto';
       const settings = calendarSyncSettingsRef.current;
       if (!settings.two_way_enabled) {
-        if (manual) {
-          setCalendarSyncError('Chưa kết nối Google Calendar 2 chiều.');
+        if (manual || forceFullPull) {
+          const msg = 'Chưa kết nối Google Calendar 2 chiều.';
+          setCalendarSyncError(msg);
+          setCalendarSyncLog({
+            timestamp: new Date().toISOString(),
+            mode,
+            calendarsScanned: 0,
+            fetchedCount: 0,
+            createdCount: 0,
+            updatedCount: 0,
+            pushedCount: 0,
+            errorCount: 1,
+            errors: [msg],
+            needsReconnect: true,
+          });
         }
         return;
       }
-      if (!manual && !settings.auto_sync_enabled) return;
+      if (!manual && !forceFullPull && !settings.auto_sync_enabled) return;
 
       // Prevent overlapping requests and enforce >= 60s backoff after errors on auto-sync
       if (isSyncingRef.current) return;
-      if (!manual && Date.now() < syncBackoffUntilRef.current) return;
+      if (!manual && !forceFullPull && Date.now() < syncBackoffUntilRef.current) return;
 
       isSyncingRef.current = true;
       setCalendarSyncBusy(true);
-      if (manual) setCalendarSyncError(null);
+      if (manual || forceFullPull) setCalendarSyncError(null);
       try {
         const snapshot = dbRef.current;
         const params = {
@@ -480,22 +502,60 @@ export default function App() {
         let pushedUpdates: Deliverable[] = [];
         let created: Deliverable[] = [];
         let updated: Deliverable[] = [];
+        let createdSpace: Space | null = null;
         let nextSettings = settings;
         let error: string | undefined;
+        let needsReconnect = false;
+        let calendarsScanned = 0;
+        let fetchedCount = 0;
+        let skippedOrErrorCount = 0;
+        const diagnosticErrors: string[] = [];
 
-        if (manual) {
-          const fullRes = await runFullTwoWaySync(params);
+        if (forceFullPull) {
+          const pullRes = await pullFromGoogleCalendar({
+            ...params,
+            bypassBackoff: true,
+            forceFullPull: true,
+          });
+          created = pullRes.created;
+          updated = pullRes.updated;
+          createdSpace = pullRes.createdSpace || null;
+          nextSettings = pullRes.nextSettings;
+          error = pullRes.error;
+          needsReconnect = Boolean(pullRes.needsReconnect);
+          calendarsScanned = pullRes.calendarsScanned;
+          fetchedCount = pullRes.fetchedCount;
+          skippedOrErrorCount = pullRes.skippedOrErrorCount;
+          diagnosticErrors.push(...pullRes.diagnosticErrors);
+        } else if (manual) {
+          const hasCalendarItems = snapshot.deliverables.some((d) => Boolean(d.google_event_id));
+          const fullRes = await runFullTwoWaySync({
+            ...params,
+            forceFullPull: !hasCalendarItems,
+          });
           pushedUpdates = fullRes.pushedUpdates;
           created = fullRes.created;
           updated = fullRes.updated;
+          createdSpace = fullRes.createdSpace || null;
           nextSettings = fullRes.nextSettings;
           error = fullRes.error;
+          needsReconnect = Boolean(fullRes.needsReconnect);
+          calendarsScanned = fullRes.calendarsScanned;
+          fetchedCount = fullRes.fetchedCount;
+          skippedOrErrorCount = fullRes.skippedOrErrorCount;
+          diagnosticErrors.push(...fullRes.diagnosticErrors);
         } else {
           const pullRes = await pullFromGoogleCalendar(params);
           created = pullRes.created;
           updated = pullRes.updated;
+          createdSpace = pullRes.createdSpace || null;
           nextSettings = pullRes.nextSettings;
           error = pullRes.error;
+          needsReconnect = Boolean(pullRes.needsReconnect);
+          calendarsScanned = pullRes.calendarsScanned;
+          fetchedCount = pullRes.fetchedCount;
+          skippedOrErrorCount = pullRes.skippedOrErrorCount;
+          diagnosticErrors.push(...pullRes.diagnosticErrors);
         }
 
         setCalendarSyncSettings(nextSettings);
@@ -503,25 +563,52 @@ export default function App() {
         if (error) {
           syncBackoffUntilRef.current = Date.now() + 60_000;
           setCalendarSyncError(error);
+          setCalendarSyncLog({
+            timestamp: new Date().toISOString(),
+            mode,
+            calendarsScanned,
+            fetchedCount,
+            createdCount: created.length,
+            updatedCount: updated.length,
+            pushedCount: pushedUpdates.length,
+            errorCount: Math.max(1, diagnosticErrors.length, skippedOrErrorCount),
+            autoCreatedSpaceName: createdSpace
+              ? `${createdSpace.name} (${createdSpace.code})`
+              : null,
+            errors: diagnosticErrors.length > 0 ? diagnosticErrors : [error],
+            needsReconnect,
+          });
           if (lastSyncWarnRef.current !== error) {
             lastSyncWarnRef.current = error;
             console.warn(`[CalendarSync] Tạm dừng tự động đồng bộ 60s: ${error}`);
           }
-          if (manual) showToast(error);
+          if (manual || forceFullPull) showToast(error);
           return;
         }
 
         syncBackoffUntilRef.current = 0;
         lastSyncWarnRef.current = null;
-        setCalendarSyncError(null);
 
-        // Apply remote & linked changes directly to state + Supabase (never re-trigger push)
-        if (pushedUpdates.length > 0 || updated.length > 0 || created.length > 0) {
+        // Apply newly auto-created space & remote/linked deliverables immediately to state (instant 2-week calendar & Eisenhower refresh)
+        const hasStateChanges =
+          Boolean(createdSpace) ||
+          pushedUpdates.length > 0 ||
+          updated.length > 0 ||
+          created.length > 0;
+
+        let supabaseWriteErrors = 0;
+
+        if (hasStateChanges) {
           const updatesById = new Map<string, Deliverable>();
           for (const item of pushedUpdates) updatesById.set(item.id, item);
           for (const item of updated) updatesById.set(item.id, item);
 
           setDb((prev) => {
+            const nextSpaces =
+              createdSpace && !prev.spaces.some((s) => s.id === createdSpace.id)
+                ? [createdSpace, ...prev.spaces]
+                : prev.spaces;
+
             const existingIds = new Set(prev.deliverables.map((d) => d.id));
             const existingGoogleIds = new Set(
               prev.deliverables
@@ -534,41 +621,104 @@ export default function App() {
                 !existingIds.has(c.id) &&
                 (!c.google_event_id || !existingGoogleIds.has(c.google_event_id))
             );
-            return {
+            const nextState: DatabaseState = {
               ...prev,
+              spaces: nextSpaces,
               deliverables: [...freshCreated, ...mergedExisting],
             };
+            saveDatabase(nextState);
+            return nextState;
           });
 
-          updatesById.forEach((item) => {
-            syncUpdateDeliverable(item);
-          });
+          if (createdSpace) {
+            setActiveSpaceId((prev) => prev || createdSpace.id);
+          }
+
+          // Persist to Supabase and record any write errors in diagnostic log
+          const updatePromises = Array.from(updatesById.values()).map((item) =>
+            syncUpdateDeliverable(item)
+          );
+          const updateResults = await Promise.all(updatePromises);
+          for (const res of updateResults) {
+            if (!res.ok && res.error) {
+              supabaseWriteErrors += 1;
+              diagnosticErrors.push(res.error);
+            }
+          }
+
           if (created.length > 0) {
-            syncCreateDeliverablesBatch(created);
+            const batchRes = await syncCreateDeliverablesBatch(created);
+            if (!batchRes.ok && batchRes.error) {
+              supabaseWriteErrors += batchRes.failedCount || 1;
+              diagnosticErrors.push(batchRes.error);
+            }
           }
         }
 
-        if (manual) {
+        const totalErrors = Math.max(
+          skippedOrErrorCount + supabaseWriteErrors,
+          diagnosticErrors.length
+        );
+        const firstWriteErr = diagnosticErrors[0] || null;
+        setCalendarSyncError(firstWriteErr);
+        setCalendarSyncLog({
+          timestamp: new Date().toISOString(),
+          mode,
+          calendarsScanned,
+          fetchedCount,
+          createdCount: created.length,
+          updatedCount: updated.length,
+          pushedCount: pushedUpdates.length,
+          errorCount: totalErrors,
+          autoCreatedSpaceName: createdSpace
+            ? `${createdSpace.name} (${createdSpace.code})`
+            : null,
+          errors: diagnosticErrors,
+          needsReconnect,
+        });
+
+        if (manual || forceFullPull) {
           const parts: string[] = [];
           if (pushedUpdates.length > 0) parts.push(`đẩy ${pushedUpdates.length} lịch`);
           if (created.length > 0) parts.push(`nhận ${created.length} lịch mới`);
           if (updated.length > 0) parts.push(`cập nhật ${updated.length} lịch`);
-          showToast(
-            parts.length > 0
-              ? `Đồng bộ 2 chiều hoàn tất: ${parts.join(', ')}.`
-              : 'Đồng bộ 2 chiều hoàn tất — mọi lịch đã khớp.'
-          );
+          if (firstWriteErr) {
+            showToast(
+              parts.length > 0
+                ? `Đã nạp ${parts.join(', ')} lên lịch web (có cảnh báo lưu Supabase — xem nhật ký).`
+                : firstWriteErr
+            );
+          } else {
+            showToast(
+              parts.length > 0
+                ? `Đồng bộ hoàn tất: ${parts.join(', ')}.`
+                : fetchedCount > 0
+                  ? `Đã quét ${fetchedCount} sự kiện từ Google Calendar — mọi lịch đã khớp.`
+                  : 'Không tìm thấy sự kiện mới nào trong khung -14 ngày → +60 ngày.'
+            );
+          }
         }
       } catch (err) {
         const errMsg =
           err instanceof Error ? err.message : 'Đồng bộ Lịch gặp lỗi mạng — tạm dừng 60s.';
         syncBackoffUntilRef.current = Date.now() + 60_000;
         setCalendarSyncError(errMsg);
+        setCalendarSyncLog({
+          timestamp: new Date().toISOString(),
+          mode,
+          calendarsScanned: 0,
+          fetchedCount: 0,
+          createdCount: 0,
+          updatedCount: 0,
+          pushedCount: 0,
+          errorCount: 1,
+          errors: [errMsg],
+        });
         if (lastSyncWarnRef.current !== errMsg) {
           lastSyncWarnRef.current = errMsg;
           console.warn(`[CalendarSync] Tạm dừng tự động đồng bộ 60s: ${errMsg}`);
         }
-        if (manual) showToast(errMsg);
+        if (manual || forceFullPull) showToast(errMsg);
       } finally {
         isSyncingRef.current = false;
         setCalendarSyncBusy(false);
@@ -576,6 +726,10 @@ export default function App() {
     },
     [showToast]
   );
+
+  const handleFetchGoogleCalendars = useCallback(async () => {
+    return fetchGoogleCalendarList(calendarSyncSettingsRef.current);
+  }, []);
 
   // Automatic background pull: on app load, every 60s when visible, and on tab focus/visibilitychange
   useEffect(() => {
@@ -2256,6 +2410,7 @@ export default function App() {
           isConnected={calendarSyncConnected}
           isSyncing={calendarSyncBusy}
           syncError={calendarSyncError}
+          diagnosticLog={calendarSyncLog}
           spaces={db.spaces}
           workspaces={db.workspaces}
           activeWorkspaceId={activeWorkspace.id}
@@ -2263,6 +2418,8 @@ export default function App() {
           onConnectGoogle={handleConnectGoogleCalendar}
           onDisconnectGoogle={handleDisconnectGoogleCalendar}
           onSyncNow={() => runCalendarSyncPass({ manual: true })}
+          onForceFullPull={() => runCalendarSyncPass({ manual: true, forceFullPull: true })}
+          onFetchCalendars={handleFetchGoogleCalendars}
           onUpdateSettings={handleUpdateCalendarSettings}
           onRegenerateFeedToken={handleRegenerateCalendarFeedToken}
           onDownloadLocalIcs={handleDownloadScopedIcs}

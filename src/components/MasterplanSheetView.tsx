@@ -74,7 +74,7 @@ function getPicStyle(name: string) {
 
 function classifyStageBucket(stage: PipelineStage): Exclude<StatusBucket, 'all'> {
   if (isDeliverableDone(stage)) return 'done';
-  if (stage === 'Chưa bắt đầu') return 'not_started';
+  if (stage === 'Chưa bắt đầu' || stage === 'not_started') return 'not_started';
   if (
     stage === 'Đã qua AI Audit' ||
     stage === 'Đã qua AI QA' ||
