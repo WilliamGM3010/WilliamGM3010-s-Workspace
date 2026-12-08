@@ -57,6 +57,7 @@ import {
   saveDatabase,
   syncCreateAuditSession,
   syncCreateDeliverable,
+  fetchDeliverablesFromSupabase,
   syncCreateDeliverablesBatch,
   syncCreateDocument,
   syncCreateNote,
@@ -87,6 +88,7 @@ import { runWeeklyReview } from './services/ai';
 import {
   captureProviderTokensFromSession,
   connectGoogleCalendarOAuth,
+  deduplicateDeliverablesList,
   deleteDeliverableFromGoogleCalendar,
   disconnectGoogleCalendar,
   fetchGoogleCalendarList,
@@ -97,6 +99,7 @@ import {
   loadCalendarSyncSettingsLocal,
   pullFromGoogleCalendar,
   pushDeliverableToGoogleCalendar,
+  reclassifySyncedDeliverables,
   runFullTwoWaySync,
   saveCalendarSyncSettingsToSupabase,
 } from './services/calendarTwoWaySync';
@@ -589,7 +592,7 @@ export default function App() {
         syncBackoffUntilRef.current = 0;
         lastSyncWarnRef.current = null;
 
-        // Apply newly auto-created space & remote/linked deliverables immediately to state (instant 2-week calendar & Eisenhower refresh)
+        // 1. Persist updates (.update) and genuinely new items (.insert) to Supabase first
         const hasStateChanges =
           Boolean(createdSpace) ||
           pushedUpdates.length > 0 ||
@@ -598,47 +601,14 @@ export default function App() {
 
         let supabaseWriteErrors = 0;
 
+        const updatesById = new Map<string, Deliverable>();
+        for (const item of pushedUpdates) updatesById.set(item.id, item);
+        for (const item of updated) updatesById.set(item.id, item);
+
         if (hasStateChanges) {
-          const updatesById = new Map<string, Deliverable>();
-          for (const item of pushedUpdates) updatesById.set(item.id, item);
-          for (const item of updated) updatesById.set(item.id, item);
-
-          setDb((prev) => {
-            const nextSpaces =
-              createdSpace && !prev.spaces.some((s) => s.id === createdSpace.id)
-                ? [createdSpace, ...prev.spaces]
-                : prev.spaces;
-
-            const existingIds = new Set(prev.deliverables.map((d) => d.id));
-            const existingGoogleIds = new Set(
-              prev.deliverables
-                .map((d) => d.google_event_id)
-                .filter((id): id is string => Boolean(id))
-            );
-            const mergedExisting = prev.deliverables.map((d) => updatesById.get(d.id) || d);
-            const freshCreated = created.filter(
-              (c) =>
-                !existingIds.has(c.id) &&
-                (!c.google_event_id || !existingGoogleIds.has(c.google_event_id))
-            );
-            const nextState: DatabaseState = {
-              ...prev,
-              spaces: nextSpaces,
-              deliverables: [...freshCreated, ...mergedExisting],
-            };
-            saveDatabase(nextState);
-            return nextState;
-          });
-
-          if (createdSpace) {
-            setActiveSpaceId((prev) => prev || createdSpace.id);
-          }
-
-          // Persist to Supabase and record any write errors in diagnostic log
-          const updatePromises = Array.from(updatesById.values()).map((item) =>
-            syncUpdateDeliverable(item)
+          const updateResults = await Promise.all(
+            Array.from(updatesById.values()).map((item) => syncUpdateDeliverable(item))
           );
-          const updateResults = await Promise.all(updatePromises);
           for (const res of updateResults) {
             if (!res.ok && res.error) {
               supabaseWriteErrors += 1;
@@ -653,6 +623,55 @@ export default function App() {
               diagnosticErrors.push(batchRes.error);
             }
           }
+        }
+
+        // 2. Clean replacement of deliverables state & localStorage directly from Supabase (no array concatenation)
+        const latestSpaces =
+          createdSpace && !dbRef.current.spaces.some((s) => s.id === createdSpace.id)
+            ? [createdSpace, ...dbRef.current.spaces]
+            : dbRef.current.spaces;
+
+        const freshRemoteRes = await fetchDeliverablesFromSupabase(
+          latestSpaces,
+          dbRef.current.deliverables
+        );
+
+        if (freshRemoteRes.ok) {
+          const cleanDeliverables = deduplicateDeliverablesList(freshRemoteRes.deliverables);
+          setDb((prev) => {
+            const nextSpaces =
+              createdSpace && !prev.spaces.some((s) => s.id === createdSpace.id)
+                ? [createdSpace, ...prev.spaces]
+                : prev.spaces;
+            const nextState: DatabaseState = {
+              ...prev,
+              spaces: nextSpaces,
+              deliverables: cleanDeliverables,
+            };
+            saveDatabase(nextState);
+            return nextState;
+          });
+        } else if (hasStateChanges) {
+          // Offline fallback when Supabase is unreachable: cleanly deduplicate before replacing
+          setDb((prev) => {
+            const nextSpaces =
+              createdSpace && !prev.spaces.some((s) => s.id === createdSpace.id)
+                ? [createdSpace, ...prev.spaces]
+                : prev.spaces;
+            const replaced = prev.deliverables.map((d) => updatesById.get(d.id) || d);
+            const cleanDeliverables = deduplicateDeliverablesList([...replaced, ...created]);
+            const nextState: DatabaseState = {
+              ...prev,
+              spaces: nextSpaces,
+              deliverables: cleanDeliverables,
+            };
+            saveDatabase(nextState);
+            return nextState;
+          });
+        }
+
+        if (createdSpace) {
+          setActiveSpaceId((prev) => prev || createdSpace.id);
         }
 
         const totalErrors = Math.max(
@@ -730,6 +749,32 @@ export default function App() {
   const handleFetchGoogleCalendars = useCallback(async () => {
     return fetchGoogleCalendarList(calendarSyncSettingsRef.current);
   }, []);
+
+  const handleReclassifySyncedCalendarItems = useCallback(async () => {
+    const currentDeliverables = dbRef.current.deliverables;
+    const { updated, scannedCount, deadlineCount, eventCount } =
+      reclassifySyncedDeliverables(currentDeliverables);
+
+    if (scannedCount === 0) {
+      showToast('Chưa có sự kiện nào được đồng bộ từ Google Calendar để phân loại.');
+      return;
+    }
+
+    if (updated.length > 0) {
+      const updatedMap = new Map(updated.map((item) => [item.id, item]));
+      setDb((prev) => {
+        const nextDeliverables = prev.deliverables.map((d) => updatedMap.get(d.id) || d);
+        const nextState: DatabaseState = { ...prev, deliverables: nextDeliverables };
+        saveDatabase(nextState);
+        return nextState;
+      });
+      await Promise.all(updated.map((item) => syncUpdateDeliverable(item)));
+    }
+
+    showToast(
+      `Đã phân loại lại ${scannedCount} mục đồng bộ: ${deadlineCount} deadline · ${eventCount} sự kiện (cập nhật ${updated.length} mục).`
+    );
+  }, [showToast]);
 
   // Automatic background pull: on app load, every 60s when visible, and on tab focus/visibilitychange
   useEffect(() => {
@@ -2419,6 +2464,7 @@ export default function App() {
           onDisconnectGoogle={handleDisconnectGoogleCalendar}
           onSyncNow={() => runCalendarSyncPass({ manual: true })}
           onForceFullPull={() => runCalendarSyncPass({ manual: true, forceFullPull: true })}
+          onReclassifySynced={handleReclassifySyncedCalendarItems}
           onFetchCalendars={handleFetchGoogleCalendars}
           onUpdateSettings={handleUpdateCalendarSettings}
           onRegenerateFeedToken={handleRegenerateCalendarFeedToken}

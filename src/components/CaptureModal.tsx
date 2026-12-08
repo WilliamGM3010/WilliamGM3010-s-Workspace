@@ -249,6 +249,7 @@ export function CaptureModal({
             ...d,
             id: generateId('draft-del'),
             selected: true,
+            item_type: d.item_type || 'deadline',
           }))
         );
         setUpdateDrafts(
@@ -523,6 +524,7 @@ export function CaptureModal({
         id: generateId('del'),
         space_id: d.space_id || spaces[0]?.id || '',
         title: d.title.trim(),
+        item_type: d.item_type || 'deadline',
         due_at: d.due_at,
         channel: d.channel || (isWork ? 'Email / Slack' : 'LMS'),
         submission_url: '',
@@ -974,7 +976,7 @@ export function CaptureModal({
                                     className="mt-1 accent-[#1E3A5F]"
                                   />
                                 </td>
-                                <td className="py-2 px-3 min-w-[200px]">
+                                <td className="py-2 px-3 min-w-[200px] space-y-1.5">
                                   <input
                                     type="text"
                                     value={del.title}
@@ -985,8 +987,35 @@ export function CaptureModal({
                                         )
                                       )
                                     }
-                                    className="w-full px-2 py-1 text-xs font-medium bg-white border border-[#E2DFD7] rounded"
+                                    className="w-full px-2 py-1 text-xs font-medium bg-white border border-[#E4E4E7] rounded"
                                   />
+                                  <div className="inline-flex items-center rounded border border-[#E4E4E7] bg-[#F9F9F9] p-0.5">
+                                    {(
+                                      [
+                                        { key: 'deadline', label: 'Deadline' },
+                                        { key: 'event', label: 'Sự kiện' },
+                                      ] as const
+                                    ).map((opt) => (
+                                      <button
+                                        key={opt.key}
+                                        type="button"
+                                        onClick={() =>
+                                          setDeliverableDrafts((prev) =>
+                                            prev.map((x) =>
+                                              x.id === del.id ? { ...x, item_type: opt.key } : x
+                                            )
+                                          )
+                                        }
+                                        className={`px-2 py-0.5 text-[10px] font-medium rounded-[3px] transition-colors cursor-pointer ${
+                                          (del.item_type || 'deadline') === opt.key
+                                            ? 'bg-[#111111] text-[#FFFFFF]'
+                                            : 'text-[#71717A] hover:text-[#111111]'
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
                                 </td>
                                 <td className="py-2 px-3">
                                   <select
@@ -1054,18 +1083,47 @@ export function CaptureModal({
                               className="mt-1 accent-[#1E3A5F]"
                             />
                             <div className="flex-1 space-y-2">
-                              <input
-                                type="text"
-                                value={del.title}
-                                onChange={(e) =>
-                                  setDeliverableDrafts((prev) =>
-                                    prev.map((x) =>
-                                      x.id === del.id ? { ...x, title: e.target.value } : x
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={del.title}
+                                  onChange={(e) =>
+                                    setDeliverableDrafts((prev) =>
+                                      prev.map((x) =>
+                                        x.id === del.id ? { ...x, title: e.target.value } : x
+                                      )
                                     )
-                                  )
-                                }
-                                className="w-full px-2.5 py-1.5 text-sm font-medium bg-white border border-[#E2DFD7] rounded"
-                              />
+                                  }
+                                  className="flex-1 min-w-[180px] px-2.5 py-1.5 text-sm font-medium bg-white border border-[#E4E4E7] rounded"
+                                />
+                                <div className="inline-flex items-center rounded-md border border-[#E4E4E7] bg-[#F9F9F9] p-0.5 shrink-0">
+                                  {(
+                                    [
+                                      { key: 'deadline', label: 'Deadline' },
+                                      { key: 'event', label: 'Sự kiện' },
+                                    ] as const
+                                  ).map((opt) => (
+                                    <button
+                                      key={opt.key}
+                                      type="button"
+                                      onClick={() =>
+                                        setDeliverableDrafts((prev) =>
+                                          prev.map((x) =>
+                                            x.id === del.id ? { ...x, item_type: opt.key } : x
+                                          )
+                                        )
+                                      }
+                                      className={`px-2.5 py-1 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer ${
+                                        (del.item_type || 'deadline') === opt.key
+                                          ? 'bg-[#111111] text-[#FFFFFF]'
+                                          : 'text-[#71717A] hover:text-[#111111]'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <select
                                   value={del.space_id}

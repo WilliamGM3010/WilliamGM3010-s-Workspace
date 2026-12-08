@@ -186,11 +186,14 @@ export type DeliverableColorTag = 'ink' | 'amber' | 'crimson' | 'forest' | 'slat
 
 export type DeliverableOutputType = 'sheet' | 'doc' | 'slides' | 'design' | 'link';
 
+export type DeliverableItemType = 'deadline' | 'event';
+
 export interface Deliverable {
   id: string;
   space_id: string;
   workspace_id?: string;
   title: string;
+  item_type?: DeliverableItemType;
   start_at?: string | null;
   due_at: string;
   channel: string;

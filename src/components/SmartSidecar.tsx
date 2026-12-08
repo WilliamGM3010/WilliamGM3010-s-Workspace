@@ -29,6 +29,7 @@ import type {
   AuditSession,
   Deliverable,
   DeliverableColorTag,
+  DeliverableItemType,
   DocumentChunk,
   DocumentFileType,
   DocumentItem,
@@ -42,16 +43,19 @@ import type {
 } from '../types/schema';
 import type { SpaceTabKey } from './SpaceWorkspace';
 import { generateId } from '../services/storage';
+import { deduplicateDeliverablesList } from '../services/calendarTwoWaySync';
 import {
   formatVnDateShort,
   formatVnDateTime,
   formatVnDayMonth,
+  formatVnTimeHm,
   getAuditStatusMeta,
   getDeadlineUrgency,
   getPipelineStages,
   getSeverityMeta,
   highlightMatchedSegments,
   isDeliverableDone,
+  resolveDeliverableItemType,
   resolveDeliverableQuadrant,
   toVnDateKey,
 } from '../utils/format';
@@ -225,12 +229,14 @@ export function SmartSidecar({
   // Quick-add form inside Selected Calendar Day panel
   const [dayNewTitle, setDayNewTitle] = useState('');
   const [dayNewSpaceId, setDayNewSpaceId] = useState('');
+  const [dayNewItemType, setDayNewItemType] = useState<DeliverableItemType>('deadline');
   const [dayNewQuadrant, setDayNewQuadrant] = useState<EisenhowerQuadrant>('important');
   const [dayNewColor, setDayNewColor] = useState<DeliverableColorTag>('ink');
   const [dayNewStartDate, setDayNewStartDate] = useState('');
 
   // Editable state inside Selected Deliverable Inspector panel
   const [editTitle, setEditTitle] = useState('');
+  const [editItemType, setEditItemType] = useState<DeliverableItemType>('deadline');
   const [editStartDate, setEditStartDate] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
   const [editQuadrant, setEditQuadrant] = useState<EisenhowerQuadrant>('important');
@@ -253,10 +259,10 @@ export function SmartSidecar({
     return deliverables.find((d) => d.id === selectedDeliverableId) || null;
   }, [deliverables, selectedDeliverableId]);
 
-  // Deliverables spanning or due on selectedCalendarDate
+  // Deliverables spanning or due on selectedCalendarDate (deduplicated)
   const deliverablesOnSelectedDay = useMemo(() => {
     if (!selectedCalendarDate) return [];
-    return deliverables
+    return deduplicateDeliverablesList(deliverables)
       .filter((d) => {
         const dueKey = toVnDateKey(d.due_at);
         const startKey = d.start_at ? toVnDateKey(d.start_at) : dueKey;
@@ -275,6 +281,7 @@ export function SmartSidecar({
   useEffect(() => {
     if (!selectedHomeDeliverable) return;
     setEditTitle(selectedHomeDeliverable.title);
+    setEditItemType(resolveDeliverableItemType(selectedHomeDeliverable));
     const dueKey = toVnDateKey(selectedHomeDeliverable.due_at);
     const startKey = selectedHomeDeliverable.start_at
       ? toVnDateKey(selectedHomeDeliverable.start_at)
@@ -400,6 +407,15 @@ export function SmartSidecar({
     });
   };
 
+  const handleQuickSwitchItemType = (del: Deliverable, nextType: DeliverableItemType) => {
+    if (resolveDeliverableItemType(del) === nextType) return;
+    setEditItemType(nextType);
+    onUpdateDeliverable({
+      ...del,
+      item_type: nextType,
+    });
+  };
+
   const handleSaveInspector = (e: FormEvent) => {
     e.preventDefault();
     if (!selectedHomeDeliverable || !editTitle.trim() || !editDueDate) return;
@@ -407,10 +423,14 @@ export function SmartSidecar({
     const startIso =
       editStartDate && editStartDate < editDueDate
         ? `${editStartDate}T08:00:00+07:00`
-        : null;
+        : selectedHomeDeliverable.start_at &&
+            toVnDateKey(selectedHomeDeliverable.start_at) === editDueDate
+          ? selectedHomeDeliverable.start_at
+          : null;
     onUpdateDeliverable({
       ...selectedHomeDeliverable,
       title: editTitle.trim(),
+      item_type: editItemType,
       start_at: startIso,
       due_at: dueIso,
       eisenhower_quadrant: editQuadrant,
@@ -432,6 +452,7 @@ export function SmartSidecar({
       id: generateId('del'),
       space_id: targetSpaceId,
       title: dayNewTitle.trim(),
+      item_type: dayNewItemType,
       start_at: startKey ? `${startKey}T08:00:00+07:00` : null,
       due_at: `${selectedCalendarDate}T23:59:00+07:00`,
       channel: isWork ? 'Email / Slack' : 'LMS',
@@ -731,17 +752,48 @@ export function SmartSidecar({
             }`}
           >
             {/* Completion toggle */}
-            <label className="flex items-center gap-2 pb-2.5 border-b border-[#E2DFD7] cursor-pointer">
+            <label className="flex items-center gap-2 pb-2.5 border-b border-[#E4E4E7] cursor-pointer">
               <input
                 type="checkbox"
                 checked={isDone}
                 onChange={() => handleToggleHomeDeliverableDone(selectedHomeDeliverable)}
-                className="accent-[#1E3A5F]"
+                className="accent-[#111111]"
               />
-              <span className={isDone ? 'text-[#166534] font-medium' : 'text-[#57534E]'}>
+              <span className={isDone ? 'text-[#166534] font-medium' : 'text-[#52525B]'}>
                 {isDone ? 'Đã hoàn thành đầu việc' : 'Đánh dấu hoàn thành ngay'}
               </span>
             </label>
+
+            {/* 1-Tap Instant Deadline <-> Event Switch */}
+            <div className="space-y-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+                Phân loại (chuyển nhanh 1 chạm)
+              </span>
+              <div className="inline-flex w-full rounded-md border border-[#E4E4E7] bg-[#F9F9F9] p-0.5">
+                {(
+                  [
+                    { key: 'deadline', label: 'Deadline' },
+                    { key: 'event', label: 'Sự kiện' },
+                  ] as const
+                ).map((opt) => {
+                  const active = editItemType === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => handleQuickSwitchItemType(selectedHomeDeliverable, opt.key)}
+                      className={`flex-1 py-1 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          : 'text-[#71717A] hover:text-[#111111]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <div>
               <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
@@ -920,22 +972,26 @@ export function SmartSidecar({
               {deliverablesOnSelectedDay.map((del) => {
                 const sp = allSpaceMap.get(del.space_id);
                 const done = isDeliverableDone(del.pipeline_stage);
-                const stripeHex =
-                  COLOR_HEX_MAP[del.color_tag || (isWork ? 'forest' : 'ink')];
+                const itemType = resolveDeliverableItemType(del);
+                const isEvent = itemType === 'event';
+                const timeHm = isEvent ? formatVnTimeHm(del.start_at || del.due_at) : '';
                 const shouldBlur =
                   privacyMode && (del.is_sensitive || sp?.is_sensitive || isWork);
                 return (
                   <div
                     key={del.id}
-                    className="p-3 flex items-start gap-2.5 hover:bg-[#F7F6F2] transition-colors"
-                    style={{ borderLeft: `2px solid ${stripeHex}` }}
+                    className={`p-3 flex items-start gap-2.5 transition-colors ${
+                      isEvent
+                        ? 'bg-[#F4F4F5]/70 hover:bg-[#F4F4F5]'
+                        : 'bg-[#FFFFFF] border-l-[3px] border-l-[#111111] hover:bg-[#F9F9F9]'
+                    }`}
                   >
                     <input
                       type="checkbox"
                       checked={done}
                       onChange={() => handleToggleHomeDeliverableDone(del)}
                       aria-label={`Đánh dấu hoàn thành ${del.title}`}
-                      className="mt-0.5 accent-[#1E3A5F] shrink-0 cursor-pointer"
+                      className="mt-0.5 accent-[#111111] shrink-0 cursor-pointer"
                     />
                     <button
                       type="button"
@@ -944,13 +1000,22 @@ export function SmartSidecar({
                         shouldBlur ? 'privacy-blur' : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-[#8A857C]">
-                        <span className="font-semibold text-[#57534E]">{sp?.code || 'TASK'}</span>
-                        <span>{del.pipeline_stage}</span>
+                      <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-[#71717A]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#52525B]">
+                          <span>{sp?.code || (isEvent ? 'CAL' : 'TASK')}</span>
+                          {timeHm && <span className="font-normal text-[#71717A]">{timeHm}</span>}
+                        </span>
+                        <span className="uppercase tracking-wider text-[9px] text-[#71717A]">
+                          {isEvent ? 'Sự kiện' : 'Deadline'}
+                        </span>
                       </div>
                       <div
-                        className={`text-xs font-medium leading-snug ${
-                          done ? 'line-through text-[#8A857C]' : 'text-[#18181B]'
+                        className={`text-xs leading-snug ${
+                          done
+                            ? 'line-through text-[#71717A]'
+                            : isEvent
+                              ? 'font-normal text-[#3F3F46]'
+                              : 'font-medium text-[#111111]'
                         }`}
                       >
                         {del.title}
@@ -965,18 +1030,45 @@ export function SmartSidecar({
           {/* Quick Add Task onto Selected Day */}
           <form
             onSubmit={handleQuickAddForSelectedDay}
-            className="bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-2.5 text-xs"
+            className="bg-white border border-[#E4E4E7] rounded-md p-3.5 space-y-2.5 text-xs"
           >
-            <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
-              Thêm việc nhanh vào ngày này
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+                Thêm nhanh vào ngày này
+              </div>
+              <div className="inline-flex items-center rounded border border-[#E4E4E7] bg-[#F9F9F9] p-0.5">
+                {(
+                  [
+                    { key: 'deadline', label: 'Deadline' },
+                    { key: 'event', label: 'Sự kiện' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setDayNewItemType(opt.key)}
+                    className={`px-2 py-0.5 text-[10px] font-medium rounded-[3px] transition-colors cursor-pointer ${
+                      dayNewItemType === opt.key
+                        ? 'bg-[#111111] text-[#FFFFFF]'
+                        : 'text-[#71717A] hover:text-[#111111]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <input
               type="text"
               required
               value={dayNewTitle}
               onChange={(e) => setDayNewTitle(e.target.value)}
-              placeholder="Tên bài nộp hoặc đầu việc..."
-              className="w-full px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+              placeholder={
+                dayNewItemType === 'event'
+                  ? 'Tên sự kiện, cuộc họp, lịch thi...'
+                  : 'Tên bài nộp hoặc deadline...'
+              }
+              className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
             />
             <div className="grid grid-cols-2 gap-2">
               <select

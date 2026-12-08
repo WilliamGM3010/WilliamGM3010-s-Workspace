@@ -367,10 +367,17 @@ function toDeliverableRow(
     direction: del.direction,
     proof_url: del.proof_url || '',
   };
+  const calendarMeta = {
+    ...(del.start_at !== undefined ? { start_at: del.start_at } : {}),
+    ...(del.item_type ? { item_type: del.item_type } : { item_type: 'deadline' }),
+    ...(del.google_event_id !== undefined ? { google_event_id: del.google_event_id } : {}),
+    ...(del.last_synced_at !== undefined ? { last_synced_at: del.last_synced_at } : {}),
+    ...(del.external_source !== undefined ? { external_source: del.external_source } : {}),
+  };
   if (includeExtended) {
     return {
       ...base,
-      ...(del.start_at !== undefined ? { start_at: del.start_at } : {}),
+      ...calendarMeta,
       ...(del.eisenhower_quadrant ? { eisenhower_quadrant: del.eisenhower_quadrant } : {}),
       ...(del.color_tag ? { color_tag: del.color_tag } : {}),
       ...(del.phase !== undefined ? { phase: del.phase } : {}),
@@ -381,15 +388,175 @@ function toDeliverableRow(
       ...(del.output_url !== undefined ? { output_url: del.output_url } : {}),
       ...(del.output_type !== undefined ? { output_type: del.output_type } : {}),
       ...(del.note !== undefined ? { note: del.note } : {}),
-      ...(del.google_event_id !== undefined ? { google_event_id: del.google_event_id } : {}),
-      ...(del.last_synced_at !== undefined ? { last_synced_at: del.last_synced_at } : {}),
-      ...(del.external_source !== undefined ? { external_source: del.external_source } : {}),
       ...(del.deadline_history_json && del.deadline_history_json.length > 0
         ? { deadline_history_json: del.deadline_history_json }
         : {}),
     };
   }
-  return base;
+  return {
+    ...base,
+    ...calendarMeta,
+  };
+}
+
+function toDeliverableCoreOnlyRow(del: Deliverable) {
+  return {
+    id: del.id,
+    space_id: del.space_id,
+    title: del.title,
+    due_at: del.due_at,
+    channel: del.channel,
+    submission_url: del.submission_url || '',
+    required_format: del.required_format || '',
+    naming_pattern: del.naming_pattern || '',
+    pipeline_stage: del.pipeline_stage,
+    direction: del.direction,
+    proof_url: del.proof_url || '',
+  };
+}
+
+export function hydrateDeliverableRows(
+  rows: Record<string, unknown>[],
+  spaces: Space[],
+  cachedDeliverables: Deliverable[] = []
+): Deliverable[] {
+  const spaceMap = new Map(spaces.map((s) => [s.id, s]));
+  const cachedDelivMap = new Map(cachedDeliverables.map((d) => [d.id, d]));
+  const validQuads: EisenhowerQuadrant[] = [
+    'urgent_important',
+    'important',
+    'urgent',
+    'later',
+  ];
+  const validColors: DeliverableColorTag[] = [
+    'ink',
+    'amber',
+    'crimson',
+    'forest',
+    'slate',
+  ];
+  const validOutputTypes: DeliverableOutputType[] = [
+    'sheet',
+    'doc',
+    'slides',
+    'design',
+    'link',
+  ];
+
+  return rows.map((row) => {
+    const id = String(row.id);
+    const spaceId = String(row.space_id || '');
+    const sp = spaceMap.get(spaceId);
+    const cached = cachedDelivMap.get(id);
+
+    const rowQuad = validQuads.includes(row.eisenhower_quadrant as EisenhowerQuadrant)
+      ? (row.eisenhower_quadrant as EisenhowerQuadrant)
+      : cached?.eisenhower_quadrant;
+    const rowColor = validColors.includes(row.color_tag as DeliverableColorTag)
+      ? (row.color_tag as DeliverableColorTag)
+      : cached?.color_tag;
+    const rowOutputType = validOutputTypes.includes(row.output_type as DeliverableOutputType)
+      ? (row.output_type as DeliverableOutputType)
+      : cached?.output_type;
+
+    return {
+      id,
+      space_id: spaceId,
+      workspace_id:
+        typeof row.workspace_id === 'string'
+          ? row.workspace_id
+          : sp?.workspace_id || cached?.workspace_id,
+      title: String(row.title || ''),
+      start_at:
+        typeof row.start_at === 'string'
+          ? row.start_at
+          : row.start_at === null
+            ? null
+            : cached?.start_at ?? null,
+      due_at: String(row.due_at || new Date().toISOString()),
+      channel: String(row.channel || ''),
+      submission_url: String(row.submission_url || ''),
+      required_format: String(row.required_format || ''),
+      naming_pattern: String(row.naming_pattern || ''),
+      pipeline_stage:
+        (row.pipeline_stage as Deliverable['pipeline_stage']) || 'Chưa bắt đầu',
+      direction: row.direction === 'waiting_for' ? 'waiting_for' : 'mine',
+      eisenhower_quadrant: rowQuad,
+      color_tag: rowColor,
+      phase: typeof row.phase === 'string' ? row.phase : cached?.phase,
+      task_group: typeof row.task_group === 'string' ? row.task_group : cached?.task_group,
+      sort_order: typeof row.sort_order === 'number' ? row.sort_order : cached?.sort_order,
+      pics: Array.isArray(row.pics)
+        ? (row.pics as string[]).map((p) => String(p))
+        : cached?.pics,
+      output_title:
+        typeof row.output_title === 'string' ? row.output_title : cached?.output_title,
+      output_url: typeof row.output_url === 'string' ? row.output_url : cached?.output_url,
+      output_type: rowOutputType,
+      note: typeof row.note === 'string' ? row.note : cached?.note,
+      item_type:
+        row.item_type === 'event'
+          ? 'event'
+          : row.item_type === 'deadline'
+            ? 'deadline'
+            : cached?.item_type || 'deadline',
+      proof_url: String(row.proof_url || ''),
+      proof_note: (row.proof_note as string) || cached?.proof_note || '',
+      deadline_history_json: Array.isArray(row.deadline_history_json)
+        ? (row.deadline_history_json as DeadlineHistoryEntry[])
+        : cached?.deadline_history_json || [],
+      google_event_id:
+        typeof row.google_event_id === 'string'
+          ? row.google_event_id
+          : row.google_event_id === null
+            ? null
+            : cached?.google_event_id ?? null,
+      last_synced_at:
+        typeof row.last_synced_at === 'string'
+          ? row.last_synced_at
+          : cached?.last_synced_at ?? null,
+      external_source:
+        row.external_source === 'google_calendar' || row.external_source === 'web'
+          ? row.external_source
+          : cached?.external_source ?? null,
+      is_sensitive: sp?.is_sensitive ?? false,
+      created_at: String(row.created_at || new Date().toISOString()),
+    };
+  });
+}
+
+export async function fetchDeliverablesFromSupabase(
+  spaces: Space[],
+  cachedDeliverables: Deliverable[] = []
+): Promise<{ ok: boolean; deliverables: Deliverable[]; error?: string }> {
+  if (!supabase) {
+    return { ok: false, deliverables: cachedDeliverables };
+  }
+  try {
+    const { data, error } = await supabase
+      .from('deliverables')
+      .select('*')
+      .order('due_at', { ascending: true });
+    if (error || !Array.isArray(data)) {
+      return {
+        ok: false,
+        deliverables: cachedDeliverables,
+        error: error?.message,
+      };
+    }
+    const hydrated = hydrateDeliverableRows(
+      data as Record<string, unknown>[],
+      spaces,
+      cachedDeliverables
+    );
+    return { ok: true, deliverables: hydrated };
+  } catch (err) {
+    return {
+      ok: false,
+      deliverables: cachedDeliverables,
+      error: err instanceof Error ? err.message : 'Lỗi mạng khi tải deliverables từ Supabase.',
+    };
+  }
 }
 
 function toSopTemplateRow(tpl: SopTemplate, ownerId: string) {
@@ -1226,6 +1393,12 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
               typeof row.output_url === 'string' ? row.output_url : cached?.output_url,
             output_type: rowOutputType,
             note: typeof row.note === 'string' ? row.note : cached?.note,
+            item_type:
+              row.item_type === 'event'
+                ? 'event'
+                : row.item_type === 'deadline'
+                  ? 'deadline'
+                  : cached?.item_type || 'deadline',
             proof_url: String(row.proof_url || ''),
             proof_note: (row.proof_note as string) || cached?.proof_note || '',
             deadline_history_json: Array.isArray(row.deadline_history_json)
@@ -1661,9 +1834,15 @@ export async function syncCreateDeliverable(
       if (!retryNoWs.error) return { ok: true };
     }
 
-    const retryCore = await supabase
+    // Preserve calendar sync columns (google_event_id, start_at, item_type, last_synced_at)
+    const retryCalMeta = await supabase
       .from('deliverables')
       .insert(toDeliverableRow(del, false, false));
+    if (!retryCalMeta.error) return { ok: true };
+
+    const retryCore = await supabase
+      .from('deliverables')
+      .insert(toDeliverableCoreOnlyRow(del));
     if (retryCore.error) {
       console.warn('[Supabase] insert deliverables:', retryCore.error.message);
       return { ok: false, error: retryCore.error.message };
@@ -1701,17 +1880,17 @@ export async function syncCreateDeliverablesBatch(
       }
     }
 
-    // Retry with core columns only if extended columns are not yet migrated
-    const coreTry = await supabase
+    // Retry preserving calendar sync columns (google_event_id, start_at, item_type, last_synced_at)
+    const calMetaTry = await supabase
       .from('deliverables')
       .insert(items.map((d) => toDeliverableRow(d, false, false)));
-    if (!coreTry.error) {
+    if (!calMetaTry.error) {
       return { ok: true, savedCount: items.length, failedCount: 0 };
     }
 
-    // If pipeline_stage CHECK rejects 'not_started' vs Vietnamese, retry with 'Chưa bắt đầu' as safe fallback
+    // If pipeline_stage CHECK rejects 'not_started' vs Vietnamese, retry with alternate stage while keeping calendar columns
     const stageConstraintErr = /pipeline_stage|check constraint/i.test(
-      `${firstTry.error.message} ${coreTry.error.message}`
+      `${firstTry.error.message} ${calMetaTry.error.message}`
     );
     if (stageConstraintErr) {
       const altStageItems = items.map((d) => ({
@@ -1726,9 +1905,23 @@ export async function syncCreateDeliverablesBatch(
       if (!altTry.error) {
         return { ok: true, savedCount: items.length, failedCount: 0 };
       }
+      const altCalTry = await supabase
+        .from('deliverables')
+        .insert(altStageItems.map((d) => toDeliverableRow(d, false, false)));
+      if (!altCalTry.error) {
+        return { ok: true, savedCount: items.length, failedCount: 0 };
+      }
     }
 
-    const finalMsg = coreTry.error.message || firstTry.error.message;
+    // Final fallback with core columns only if extended columns are not yet migrated
+    const coreTry = await supabase
+      .from('deliverables')
+      .insert(items.map((d) => toDeliverableCoreOnlyRow(d)));
+    if (!coreTry.error) {
+      return { ok: true, savedCount: items.length, failedCount: 0 };
+    }
+
+    const finalMsg = coreTry.error.message || calMetaTry.error.message || firstTry.error.message;
     console.warn('[Supabase] batch insert deliverables:', finalMsg);
     return {
       ok: false,
@@ -1754,10 +1947,17 @@ export async function syncUpdateDeliverable(
       .eq('id', del.id);
     if (!error) return { ok: true };
 
-    // Fallback if extended columns haven't been migrated yet
-    const { error: retryErr } = await supabase
+    // Fallback keeping calendar sync columns (google_event_id, start_at, item_type, last_synced_at)
+    const { error: calMetaErr } = await supabase
       .from('deliverables')
       .update(toDeliverableRow(del, false, false))
+      .eq('id', del.id);
+    if (!calMetaErr) return { ok: true };
+
+    // Final fallback if extended columns haven't been migrated yet
+    const { error: retryErr } = await supabase
+      .from('deliverables')
+      .update(toDeliverableCoreOnlyRow(del))
       .eq('id', del.id);
     if (retryErr) {
       console.warn('[Supabase] update deliverables:', retryErr.message);

@@ -4,13 +4,14 @@ import type {
   CalendarSyncScope,
   CalendarSyncSettings,
   Deliverable,
+  DeliverableItemType,
   GoogleCalendarListItem,
   Space,
   Workspace,
 } from '../types/schema';
-import { isDeliverableDone } from '../utils/format';
+import { isDeliverableDone, normalizeVietnamese, toVnDateKey } from '../utils/format';
 import { readAppSettingsRow, writeAppSettingsPatch } from './appSettings';
-import { generateId, syncCreateSpace } from './storage';
+import { fetchDeliverablesFromSupabase, generateId, syncCreateSpace } from './storage';
 
 const CALENDAR_SYNC_STORAGE_KEY = 'os_calendar_sync_settings_v1';
 const GOOGLE_CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3';
@@ -927,6 +928,232 @@ function stripSpacePrefix(summary: string, spaceCode?: string): string {
   return clean.trim() || summary.trim();
 }
 
+const DEADLINE_KEYWORDS_RAW = [
+  'deadline',
+  'ddl',
+  'hạn',
+  'nộp',
+  'biên bài',
+  'viết bài',
+  'thiết kế',
+  'design',
+  'chốt',
+  'gửi',
+  'hoàn thiện',
+  'báo cáo',
+  'tiểu luận',
+  'slide',
+  'script',
+  'booklet',
+  'viral',
+  'output',
+  'task',
+];
+
+const EVENT_KEYWORDS_RAW = [
+  'họp',
+  'meeting',
+  'tập huấn',
+  'sinh hoạt',
+  'quay phim',
+  'thi',
+  'cgv',
+  'xem phim',
+  'đi chơi',
+  'gặp',
+  'working hour',
+  'rehearsal',
+  'workshop',
+  'sự kiện',
+  'ăn',
+  'cafe',
+  'over9',
+];
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesKeywordPhrase(sourceLower: string, sourceNormalized: string, keyword: string): boolean {
+  const kwLower = keyword.toLowerCase().trim();
+  const kwNorm = normalizeVietnamese(kwLower);
+  if (!kwLower) return false;
+
+  // Match on whole-token boundaries (letters/digits, including Vietnamese diacritics)
+  const boundaryRe = (term: string) =>
+    new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegexLiteral(term)}(?:$|[^\\p{L}\\p{N}])`, 'iu');
+
+  if (boundaryRe(kwLower).test(sourceLower)) return true;
+  // Also allow unaccented match for multi-word or ASCII keywords (skip single short words like "an"/"thi"/"han" to avoid false positives)
+  if ((kwNorm.includes(' ') || kwNorm.length >= 4) && boundaryRe(kwNorm).test(sourceNormalized)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Automatically classifies a Google Calendar item as 'deadline' or 'event':
+ * - 'deadline' when title contains explicit task/submission keywords
+ * - 'event' for all other Google Calendar items (meetings, workshops, multi-day trips, cinema, etc.)
+ */
+export function classifyCalendarItemType(
+  title: string,
+  options?: { isMultiDay?: boolean }
+): DeliverableItemType {
+  const lower = (title || '').toLowerCase();
+  const norm = normalizeVietnamese(lower);
+
+  // 1. Explicit deadline / deliverable keywords take priority
+  for (const kw of DEADLINE_KEYWORDS_RAW) {
+    if (matchesKeywordPhrase(lower, norm, kw)) {
+      return 'deadline';
+    }
+  }
+
+  // 2. Multi-day events or explicit event keywords -> 'event'
+  if (options?.isMultiDay) return 'event';
+  for (const kw of EVENT_KEYWORDS_RAW) {
+    if (matchesKeywordPhrase(lower, norm, kw)) {
+      return 'event';
+    }
+  }
+
+  // 3. Remaining items pulled from Google Calendar default to 'event'
+  return 'event';
+}
+
+/**
+ * Bulk reclassifies previously synced Google Calendar deliverables using the latest keyword rules.
+ */
+export function reclassifySyncedDeliverables(deliverables: Deliverable[]): {
+  updated: Deliverable[];
+  scannedCount: number;
+  deadlineCount: number;
+  eventCount: number;
+} {
+  const updated: Deliverable[] = [];
+  let scannedCount = 0;
+  let deadlineCount = 0;
+  let eventCount = 0;
+
+  for (const del of deliverables) {
+    const isSyncedFromCalendar =
+      del.external_source === 'google_calendar' ||
+      Boolean(del.google_event_id) ||
+      del.channel === 'Google / Apple Calendar';
+    if (!isSyncedFromCalendar) continue;
+
+    scannedCount += 1;
+    const startKey = del.start_at ? toVnDateKey(del.start_at) : '';
+    const dueKey = toVnDateKey(del.due_at);
+    const isMultiDay = Boolean(startKey && dueKey && startKey < dueKey);
+    const nextType = classifyCalendarItemType(del.title, { isMultiDay });
+
+    if (nextType === 'deadline') deadlineCount += 1;
+    else eventCount += 1;
+
+    if (del.item_type !== nextType) {
+      updated.push({
+        ...del,
+        item_type: nextType,
+      });
+    }
+  }
+
+  return { updated, scannedCount, deadlineCount, eventCount };
+}
+
+/**
+ * Normalize a calendar event or deliverable title for 2-layer deduplication:
+ * strips optional [Xong]/[DONE]/[SPACE] prefixes, diacritics, punctuation, and extra spaces.
+ */
+export function normalizeCalendarMatchTitle(raw: string): string {
+  const cleaned = (raw || '')
+    .replace(/^\s*\[(xong|done)\]\s*/gi, '')
+    .replace(/^\s*\[[A-Za-z0-9_-]{2,16}\]\s*/, '')
+    .trim();
+  return normalizeVietnamese(cleaned)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildCalendarTitleDateKey(title: string, dueIso?: string | null): string {
+  const normTitle = normalizeCalendarMatchTitle(title);
+  const dueKey = dueIso ? toVnDateKey(dueIso) : '';
+  if (!normTitle || !dueKey) return '';
+  return `${normTitle}|${dueKey}`;
+}
+
+/**
+ * Deduplicate deliverables before rendering on 2-Week Calendar or persisting local cache.
+ * Priority: unique `id` -> unique `google_event_id` -> unique synced `(normalizedTitle + YYYY-MM-DD)`.
+ * When duplicates exist (e.g. 1 strikethrough + 1 normal), prefers the open/active record
+ * and the record carrying a linked `google_event_id`.
+ */
+export function deduplicateDeliverablesList(items: Deliverable[]): Deliverable[] {
+  const scoreDeliverable = (d: Deliverable): number => {
+    let score = 0;
+    if (!isDeliverableDone(d.pipeline_stage)) score += 100;
+    if (d.google_event_id) score += 40;
+    if (d.external_source === 'google_calendar') score += 10;
+    if (d.last_synced_at) score += 5;
+    return score;
+  };
+
+  // Pass 1: Deduplicate by primary `id`
+  const byId = new Map<string, Deliverable>();
+  for (const item of items) {
+    if (!item?.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev || scoreDeliverable(item) > scoreDeliverable(prev)) {
+      byId.set(item.id, item);
+    }
+  }
+
+  // Pass 2: Deduplicate by `google_event_id`
+  const byGoogleId = new Map<string, Deliverable>();
+  const withoutGoogleId: Deliverable[] = [];
+  for (const item of byId.values()) {
+    const gId = item.google_event_id?.trim();
+    if (!gId) {
+      withoutGoogleId.push(item);
+      continue;
+    }
+    const prev = byGoogleId.get(gId);
+    if (!prev || scoreDeliverable(item) > scoreDeliverable(prev)) {
+      byGoogleId.set(gId, item);
+    }
+  }
+
+  // Pass 3: Deduplicate calendar-synced items that share exact (normalizedTitle + YYYY-MM-DD)
+  // so an orphaned strikethrough copy without google_event_id never doubles next to the live copy.
+  const combined = [...byGoogleId.values(), ...withoutGoogleId];
+  const syncedByTitleDate = new Map<string, Deliverable>();
+  const finalResult: Deliverable[] = [];
+
+  for (const item of combined) {
+    const isCalendarItem = Boolean(
+      item.google_event_id ||
+        item.external_source === 'google_calendar' ||
+        item.channel === 'Google / Apple Calendar'
+    );
+    const titleDateKey = buildCalendarTitleDateKey(item.title, item.due_at);
+    if (!isCalendarItem || !titleDateKey) {
+      finalResult.push(item);
+      continue;
+    }
+    const prev = syncedByTitleDate.get(titleDateKey);
+    if (!prev) {
+      syncedByTitleDate.set(titleDateKey, item);
+    } else if (scoreDeliverable(item) > scoreDeliverable(prev)) {
+      syncedByTitleDate.set(titleDateKey, item);
+    }
+  }
+
+  return [...finalResult, ...syncedByTitleDate.values()];
+}
+
 export interface CalendarPullResult {
   created: Deliverable[];
   updated: Deliverable[];
@@ -1139,16 +1366,50 @@ export async function pullFromGoogleCalendar(params: {
       nextSyncToken = null;
     }
 
-    const byGoogleEventId = new Map<string, Deliverable>();
-    const byDeliverableId = new Map<string, Deliverable>();
-    for (const del of deliverables) {
-      if (del.google_event_id) byGoogleEventId.set(del.google_event_id, del);
-      byDeliverableId.set(del.id, del);
-    }
-
+    // 1. Authoritative pre-sync fetch from Supabase (open + completed) to prevent duplicates
     const workingSpaces = [...spaces];
     const spaceMap = new Map(workingSpaces.map((s) => [s.id, s]));
     const workspaceMap = new Map(workspaces.map((w) => [w.id, w]));
+
+    const remoteDeliverablesRes = await fetchDeliverablesFromSupabase(workingSpaces, deliverables);
+    const authoritativeDeliverables = remoteDeliverablesRes.ok
+      ? remoteDeliverablesRes.deliverables
+      : deliverables;
+
+    const byGoogleEventId = new Map<string, Deliverable>();
+    const byDeliverableId = new Map<string, Deliverable>();
+    const byTitleDateKey = new Map<string, Deliverable[]>();
+
+    const indexTitleDate = (del: Deliverable) => {
+      const sp = spaceMap.get(del.space_id);
+      const keys = new Set<string>();
+      const k1 = buildCalendarTitleDateKey(del.title, del.due_at);
+      if (k1) keys.add(k1);
+      if (sp?.code) {
+        const k2 = buildCalendarTitleDateKey(stripSpacePrefix(del.title, sp.code), del.due_at);
+        if (k2) keys.add(k2);
+      }
+      for (const key of keys) {
+        const bucket = byTitleDateKey.get(key) || [];
+        bucket.push(del);
+        byTitleDateKey.set(key, bucket);
+      }
+    };
+
+    for (const del of authoritativeDeliverables) {
+      byDeliverableId.set(del.id, del);
+      if (del.google_event_id) {
+        const existingG = byGoogleEventId.get(del.google_event_id);
+        // Prefer an open record if historical duplicates share google_event_id
+        if (
+          !existingG ||
+          (isDeliverableDone(existingG.pipeline_stage) && !isDeliverableDone(del.pipeline_stage))
+        ) {
+          byGoogleEventId.set(del.google_event_id, del);
+        }
+      }
+      indexTitleDate(del);
+    }
 
     // Ensure a valid target space exists; auto-create "Lịch đồng bộ" ("CAL") in active workspace if empty
     const autoCreatedSpaceRef: { current: Space | null } = { current: null };
@@ -1198,6 +1459,8 @@ export async function pullFromGoogleCalendar(params: {
     const created: Deliverable[] = [];
     const updated: Deliverable[] = [];
     const seenEventIds = new Set<string>();
+    const processedDeliverableIds = new Set<string>();
+    const createdTitleDateKeys = new Set<string>();
     const nowIso = new Date().toISOString();
     let skippedOrErrorCount = 0;
 
@@ -1211,31 +1474,64 @@ export async function pullFromGoogleCalendar(params: {
       seenEventIds.add(evt.id);
 
       const privateDelId = evt.extendedProperties?.private?.os_deliverable_id;
-      const existing =
-        byGoogleEventId.get(evt.id) || (privateDelId ? byDeliverableId.get(privateDelId) : undefined);
+      const { startIso: parsedStart, dueIso: parsedEnd } = resolveGoogleEventBounds(evt);
+      const rawSummary = (evt.summary || '').trim();
+
+      // Layer 1 Deduplication: match by google_event_id or private deliverable id
+      let existing: Deliverable | undefined =
+        byGoogleEventId.get(evt.id) ||
+        (privateDelId ? byDeliverableId.get(privateDelId) : undefined);
+
+      // Layer 2 Deduplication: fallback match by (normalized title + same due_at YYYY-MM-DD)
+      if (!existing && evt.status !== 'cancelled' && rawSummary && parsedEnd) {
+        const lookupKey = buildCalendarTitleDateKey(rawSummary, parsedEnd);
+        const candidates = lookupKey ? byTitleDateKey.get(lookupKey) || [] : [];
+        if (candidates.length > 0) {
+          // Prefer: unprocessed & open & unlinked -> unprocessed & open -> unprocessed any
+          const sortedCandidates = [...candidates]
+            .filter((c) => !processedDeliverableIds.has(c.id))
+            .sort((a, b) => {
+              const aOpen = isDeliverableDone(a.pipeline_stage) ? 0 : 2;
+              const bOpen = isDeliverableDone(b.pipeline_stage) ? 0 : 2;
+              const aUnlinked = !a.google_event_id || a.google_event_id === evt.id ? 1 : 0;
+              const bUnlinked = !b.google_event_id || b.google_event_id === evt.id ? 1 : 0;
+              return bOpen + bUnlinked - (aOpen + aUnlinked);
+            });
+          existing = sortedCandidates[0];
+        }
+      }
 
       if (existing) {
+        if (processedDeliverableIds.has(existing.id)) {
+          continue;
+        }
+        processedDeliverableIds.add(existing.id);
+
         const sp = spaceMap.get(existing.space_id);
         const ws = sp ? workspaceMap.get(sp.workspace_id) : undefined;
         const isWork = ws?.type === 'work';
 
-        // Cancelled / deleted on Google or Apple Calendar
+        // ONLY mark cancelled/completed when Google API explicitly returns event.status === 'cancelled'.
+        // Keep google_event_id intact so the cancelled record stays linked and never spawns duplicates.
         if (evt.status === 'cancelled') {
           if (!isDeliverableDone(existing.pipeline_stage)) {
             const doneStage = isWork ? 'Đã nghiệm thu (Approved)' : 'Đã hoàn thành nộp bài';
             const nextDel: Deliverable = {
               ...existing,
               pipeline_stage: doneStage,
-              google_event_id: null,
+              google_event_id: evt.id,
               last_synced_at: evt.updated || nowIso,
             };
             updated.push(nextDel);
+            byGoogleEventId.set(evt.id, nextDel);
+            byDeliverableId.set(nextDel.id, nextDel);
           }
           continue;
         }
 
-        // Loop prevention: only skip remote update if NOT forced full pull and remoteUpdated <= localSynced + 2s
-        if (!shouldUseFullWindow) {
+        // Loop prevention: only skip remote update if NOT forced full pull, already linked to evt.id,
+        // and remoteUpdated <= localSynced + 2s
+        if (!shouldUseFullWindow && existing.google_event_id === evt.id) {
           const remoteUpdatedMs = evt.updated ? Date.parse(evt.updated) : 0;
           const localSyncedMs = existing.last_synced_at ? Date.parse(existing.last_synced_at) : 0;
           if (localSyncedMs > 0 && remoteUpdatedMs > 0 && remoteUpdatedMs <= localSyncedMs + 2000) {
@@ -1243,11 +1539,16 @@ export async function pullFromGoogleCalendar(params: {
           }
         }
 
-        const { startIso: parsedStart, dueIso: parsedEnd } = resolveGoogleEventBounds(evt);
-        const nextTitle = evt.summary ? stripSpacePrefix(evt.summary, sp?.code) : existing.title;
+        const nextTitle = rawSummary ? stripSpacePrefix(rawSummary, sp?.code) : existing.title;
         const nextDue = parsedEnd || existing.due_at;
+        const startKeyExisting = parsedStart ? toVnDateKey(parsedStart) : '';
+        const dueKeyExisting = nextDue ? toVnDateKey(nextDue) : '';
+        const isMultiDayExisting = Boolean(
+          startKeyExisting && dueKeyExisting && startKeyExisting < dueKeyExisting
+        );
+        const hasTimedStartExisting = Boolean(evt.start?.dateTime && parsedStart);
         const nextStart =
-          parsedStart && nextDue && Date.parse(parsedStart) < Date.parse(nextDue) - 45 * 60 * 1000
+          isMultiDayExisting || hasTimedStartExisting
             ? parsedStart
             : existing.start_at ?? null;
         const nextNote =
@@ -1263,7 +1564,7 @@ export async function pullFromGoogleCalendar(params: {
           existing.google_event_id !== evt.id;
 
         if (changed) {
-          updated.push({
+          const nextDel: Deliverable = {
             ...existing,
             title: nextTitle,
             due_at: nextDue,
@@ -1271,7 +1572,10 @@ export async function pullFromGoogleCalendar(params: {
             note: nextNote,
             google_event_id: evt.id,
             last_synced_at: evt.updated || nowIso,
-          });
+          };
+          updated.push(nextDel);
+          byGoogleEventId.set(evt.id, nextDel);
+          byDeliverableId.set(nextDel.id, nextDel);
         }
         continue;
       }
@@ -1279,9 +1583,14 @@ export async function pullFromGoogleCalendar(params: {
       // New event created directly on iPhone / Mac Apple Calendar / Google Calendar
       if (evt.status === 'cancelled') continue;
 
-      const { startIso: parsedStart, dueIso: parsedEnd } = resolveGoogleEventBounds(evt);
       if (!parsedEnd) {
         skippedOrErrorCount += 1;
+        continue;
+      }
+
+      const title = rawSummary || 'Sự kiện từ Google Calendar';
+      const newTitleDateKey = buildCalendarTitleDateKey(title, parsedEnd);
+      if (newTitleDateKey && createdTitleDateKeys.has(newTitleDateKey)) {
         continue;
       }
 
@@ -1292,19 +1601,20 @@ export async function pullFromGoogleCalendar(params: {
         continue;
       }
 
-      const startIfSpan =
-        parsedStart && Date.parse(parsedStart) < Date.parse(parsedEnd) - 45 * 60 * 1000
-          ? parsedStart
-          : null;
-
-      const title = (evt.summary || '').trim() || 'Sự kiện từ Google Calendar';
+      const startKey = parsedStart ? toVnDateKey(parsedStart) : '';
+      const dueKey = toVnDateKey(parsedEnd);
+      const isMultiDay = Boolean(startKey && dueKey && startKey < dueKey);
+      const hasTimedStart = Boolean(evt.start?.dateTime && parsedStart);
+      const startToSave = isMultiDay || hasTimedStart ? parsedStart : null;
+      const classifiedType = classifyCalendarItemType(title, { isMultiDay });
 
       const newDeliverable: Deliverable = {
         id: generateId('del'),
         space_id: targetSpace.id,
         workspace_id: targetSpace.workspace_id,
         title,
-        start_at: startIfSpan,
+        item_type: classifiedType,
+        start_at: startToSave,
         due_at: parsedEnd,
         channel: 'Google / Apple Calendar',
         submission_url: '',
@@ -1324,6 +1634,10 @@ export async function pullFromGoogleCalendar(params: {
       };
       created.push(newDeliverable);
       byGoogleEventId.set(evt.id, newDeliverable);
+      byDeliverableId.set(newDeliverable.id, newDeliverable);
+      processedDeliverableIds.add(newDeliverable.id);
+      if (newTitleDateKey) createdTitleDateKeys.add(newTitleDateKey);
+      indexTitleDate(newDeliverable);
     }
 
     const nextSettings: CalendarSyncSettings = {
@@ -1389,11 +1703,13 @@ export async function runFullTwoWaySync(params: {
   }
 
   try {
-    // Push unlinked open deliverables in scope (capped to 25 per manual pass for responsiveness)
+    // Push unlinked open web-origin deliverables in scope (never re-push items imported from Google Calendar)
     const unlinkedOpen = deliverables
       .filter(
         (d) =>
           !d.google_event_id &&
+          d.external_source !== 'google_calendar' &&
+          d.channel !== 'Google / Apple Calendar' &&
           Boolean(d.due_at) &&
           (settings.include_completed || !isDeliverableDone(d.pipeline_stage)) &&
           isDeliverableInSyncScope(d, spaces, workspaces, settings.sync_scope)

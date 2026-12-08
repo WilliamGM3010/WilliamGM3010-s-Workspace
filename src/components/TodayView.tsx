@@ -39,6 +39,7 @@ import type {
   Workspace,
 } from '../types/schema';
 import { generateId } from '../services/storage';
+import { deduplicateDeliverablesList } from '../services/calendarTwoWaySync';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import {
   addDaysToDateKey,
@@ -46,11 +47,13 @@ import {
   downloadIcsFile,
   formatVnDateTime,
   formatVnDayMonth,
+  formatVnTimeHm,
   getDeadlineUrgency,
   getMultiStageReminder,
   getVietnamYearProgress,
   isDeliverableDone,
   parseDateKeyToUtcNoon,
+  resolveDeliverableItemType,
   resolveDeliverableQuadrant,
   toVnDateKey,
 } from '../utils/format';
@@ -272,6 +275,8 @@ export function TodayView({
 
   const [showWaitingFor, setShowWaitingFor] = useState(true);
   const [showCompletedInMatrix, setShowCompletedInMatrix] = useState(false);
+  const [includeEventsInMatrix, setIncludeEventsInMatrix] = useState(false);
+  const [calendarTypeFilter, setCalendarTypeFilter] = useState<'all' | 'deadline' | 'event'>('all');
   const [showDeskSummary, setShowDeskSummary] = useState(false);
 
   const [activeReminderId, setActiveReminderId] = useState<string | null>(null);
@@ -311,15 +316,23 @@ export function TodayView({
     return `${weekday.charAt(0).toLowerCase()}${weekday.slice(1)}, ${dayMonth}`;
   }, [yearProgress.todayKey]);
 
+  const uniqueDeliverables = useMemo(
+    () => deduplicateDeliverablesList(deliverables),
+    [deliverables]
+  );
+
   const urgentOpenCount = useMemo(() => {
-    return deliverables.filter(
-      (d) => !isDeliverableDone(d.pipeline_stage) && resolveDeliverableQuadrant(d) === 'urgent_important'
+    return uniqueDeliverables.filter(
+      (d) =>
+        resolveDeliverableItemType(d) === 'deadline' &&
+        !isDeliverableDone(d.pipeline_stage) &&
+        resolveDeliverableQuadrant(d) === 'urgent_important'
     ).length;
-  }, [deliverables]);
+  }, [uniqueDeliverables]);
 
   const totalOpenCount = useMemo(() => {
-    return deliverables.filter((d) => !isDeliverableDone(d.pipeline_stage)).length;
-  }, [deliverables]);
+    return uniqueDeliverables.filter((d) => !isDeliverableDone(d.pipeline_stage)).length;
+  }, [uniqueDeliverables]);
 
   const isMacPlatform = useMemo(() => {
     if (typeof navigator === 'undefined') return true;
@@ -383,8 +396,10 @@ export function TodayView({
     const singleDayMap = new Map<string, Deliverable[]>();
     const dueCountByDay = new Map<string, number>();
     const inWindowIds = new Set<string>();
+    let deadlineCountInWindow = 0;
+    let eventCountInWindow = 0;
 
-    const sorted = [...deliverables].sort(
+    const sorted = [...uniqueDeliverables].sort(
       (a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime()
     );
 
@@ -399,9 +414,26 @@ export function TodayView({
       if (dueKey < startKey || effectiveStart > endKey) continue;
       inWindowIds.add(del.id);
 
-      // Count open deadlines landing on each due day for congestion radar
-      if (!isDeliverableDone(del.pipeline_stage) && dueKey >= startKey && dueKey <= endKey) {
+      const itemType = resolveDeliverableItemType(del);
+      if (itemType === 'event') {
+        eventCountInWindow += 1;
+      } else {
+        deadlineCountInWindow += 1;
+      }
+
+      // Count ONLY open deadlines landing on each due day for congestion radar
+      if (
+        itemType === 'deadline' &&
+        !isDeliverableDone(del.pipeline_stage) &&
+        dueKey >= startKey &&
+        dueKey <= endKey
+      ) {
         dueCountByDay.set(dueKey, (dueCountByDay.get(dueKey) || 0) + 1);
+      }
+
+      // Apply user calendar filter for visible bars/cells
+      if (calendarTypeFilter !== 'all' && itemType !== calendarTypeFilter) {
+        continue;
       }
 
       if (hasValidRange) {
@@ -441,11 +473,13 @@ export function TodayView({
       singleDayMap,
       dueCountByDay,
       totalInWindow: inWindowIds.size,
+      deadlineCountInWindow,
+      eventCountInWindow,
       congestedDays,
     };
-  }, [calendarWindow, deliverables]);
+  }, [calendarWindow, uniqueDeliverables, calendarTypeFilter]);
 
-  // Khối C: Eisenhower 4-Quadrant buckets (mine tasks; waiting_for stays available in Waiting-For drawer & also shown if user explicitly moved)
+  // Khối C: Eisenhower 4-Quadrant buckets (default: Deadline only; optional includeEventsInMatrix)
   const eisenhowerBuckets = useMemo(() => {
     const buckets: Record<
       EisenhowerQuadrant,
@@ -457,11 +491,14 @@ export function TodayView({
       later: { open: [], done: [] },
     };
 
-    const sorted = [...deliverables].sort(
+    const sorted = [...uniqueDeliverables].sort(
       (a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime()
     );
 
     for (const del of sorted) {
+      if (!includeEventsInMatrix && resolveDeliverableItemType(del) === 'event') {
+        continue;
+      }
       const quad = resolveDeliverableQuadrant(del);
       if (isDeliverableDone(del.pipeline_stage)) {
         buckets[quad].done.push(del);
@@ -471,7 +508,7 @@ export function TodayView({
     }
 
     return buckets;
-  }, [deliverables]);
+  }, [uniqueDeliverables, includeEventsInMatrix]);
 
   const waitingForDeliverables = useMemo(() => {
     return [...deliverables]
@@ -574,6 +611,7 @@ export function TodayView({
       id: generateId('del'),
       space_id: targetSpaceId,
       title: quickTitle.trim(),
+      item_type: 'deadline',
       start_at: null,
       due_at: dueIso,
       channel: isWork ? 'Email / Slack' : 'LMS',
@@ -1194,10 +1232,41 @@ export function TodayView({
                 type="button"
                 onClick={() => setWeekOffset((w) => w + 1)}
                 aria-label="Tuần sau"
-                className="p-1 text-[#57534E] hover:text-[#18181B] hover:bg-[#EFECE6] transition-colors cursor-pointer"
+                className="p-1 text-[#71717A] hover:text-[#111111] hover:bg-[#EFEFEF] transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
+            </div>
+
+            {/* Segmented Filter: Tất cả | Deadline | Sự kiện */}
+            <div
+              role="group"
+              aria-label="Lọc loại mục trên lịch 2 tuần"
+              className="inline-flex items-center border border-[#E4E4E7] rounded-md bg-[#F9F9F9] p-0.5"
+            >
+              {(
+                [
+                  { key: 'all', label: 'Tất cả' },
+                  { key: 'deadline', label: 'Deadline' },
+                  { key: 'event', label: 'Sự kiện' },
+                ] as const
+              ).map((opt) => {
+                const active = calendarTypeFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setCalendarTypeFilter(opt.key)}
+                    className={`px-2.5 py-0.5 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[#111111] text-[#FFFFFF]'
+                        : 'text-[#71717A] hover:text-[#111111]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1206,7 +1275,7 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() => onSelectCalendarDate(calendarData.congestedDays[0][0])}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[#B42318] bg-[#FEF3F2] border border-[#FECACA] rounded cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[#B91C1C] bg-[#FFFFFF] border border-[#B91C1C]/40 rounded cursor-pointer whitespace-nowrap"
               >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
                 Cảnh báo dồn lịch ({formatVnDayMonth(calendarData.congestedDays[0][0])}:{' '}
@@ -1216,8 +1285,15 @@ export function TodayView({
                 hạn)
               </button>
             )}
-            <span className="font-mono tabular-nums text-[11px] text-[#57534E] bg-[#F7F6F2] border border-[#E2DFD7] px-2.5 py-1 rounded">
-              {calendarData.totalInWindow} đầu việc
+            <span className="font-mono tabular-nums text-[11px] text-[#52525B] bg-[#F9F9F9] border border-[#E4E4E7] px-2.5 py-1 rounded">
+              <strong className="font-semibold text-[#111111]">
+                {calendarData.deadlineCountInWindow}
+              </strong>{' '}
+              hạn ·{' '}
+              <strong className="font-semibold text-[#111111]">
+                {calendarData.eventCountInWindow}
+              </strong>{' '}
+              sự kiện
             </span>
           </div>
         </div>
@@ -1249,11 +1325,15 @@ export function TodayView({
                 >
                   {/* Multi-day Spanning Bars Track (when deliverables have start_at < due_at) */}
                   {spanningBars.length > 0 && (
-                    <div className="bg-[#FAF9F6] border-b border-[#E2DFD7] px-0 py-1.5 space-y-1">
+                    <div className="bg-[#F9F9F9] border-b border-[#E4E4E7] px-0 py-1.5 space-y-1">
                       {spanningBars.map((seg) => {
-                        const meta = COLOR_TAG_META[seg.colorTag];
                         const sp = spaceMap.get(seg.deliverable.space_id);
                         const done = isDeliverableDone(seg.deliverable.pipeline_stage);
+                        const itemType = resolveDeliverableItemType(seg.deliverable);
+                        const isEvent = itemType === 'event';
+                        const dueKeySeg = toVnDateKey(seg.deliverable.due_at);
+                        const isOverdueDeadline =
+                          !isEvent && !done && Boolean(dueKeySeg && dueKeySeg < yearProgress.todayKey);
                         const shouldBlur =
                           privacyMode &&
                           (seg.deliverable.is_sensitive || sp?.is_sensitive || isWork);
@@ -1266,23 +1346,32 @@ export function TodayView({
                               onClick={() => onSelectDeliverable(seg.deliverable.id)}
                               style={{
                                 gridColumn: `${seg.startCol + 1} / span ${seg.spanCols}`,
-                                borderLeftColor: meta.barHex,
                               }}
-                              title={`${sp?.code || ''} · ${seg.deliverable.title}`}
-                              className={`text-left px-2 py-0.5 text-[11px] font-medium truncate border border-[#E2DFD7] border-l-[3px] transition-colors cursor-pointer ${
-                                meta.bgClass
-                              } ${meta.textClass} ${
+                              title={`${isEvent ? 'Sự kiện' : 'Deadline'} · ${sp?.code || ''} · ${seg.deliverable.title}`}
+                              className={`flex items-center gap-1.5 text-left px-2 py-0.5 text-[11px] truncate border transition-colors cursor-pointer ${
+                                isEvent
+                                  ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#3F3F46] font-normal hover:border-[#A1A1AA]'
+                                  : `bg-[#FFFFFF] border-[#E4E4E7] border-l-[3px] ${
+                                      isOverdueDeadline ? 'border-l-[#B91C1C]' : 'border-l-[#111111]'
+                                    } text-[#111111] font-medium hover:border-[#111111]`
+                              } ${
                                 seg.continuesLeft ? 'rounded-l-none' : 'rounded-l-[3px]'
                               } ${seg.continuesRight ? 'rounded-r-none' : 'rounded-r-[3px]'} ${
-                                isSelected ? 'ring-1 ring-[#18181B]' : ''
-                              } ${done ? 'opacity-60 line-through' : ''} ${
+                                isSelected ? 'ring-1 ring-[#111111]' : ''
+                              } ${done ? 'opacity-55 line-through' : ''} ${
                                 shouldBlur ? 'privacy-blur' : ''
                               }`}
                             >
-                              <span className="font-mono text-[10px] mr-1 opacity-80">
-                                {sp?.code || 'TASK'}
+                              {isEvent && (
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full border border-[#71717A] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="font-mono text-[10px] text-[#71717A] shrink-0">
+                                {sp?.code || (isEvent ? 'CAL' : 'TASK')}
                               </span>
-                              {seg.deliverable.title}
+                              <span className="truncate">{seg.deliverable.title}</span>
                             </button>
                           </div>
                         );
@@ -1339,13 +1428,21 @@ export function TodayView({
                               )}
                             </div>
 
-                            {/* Single-Day Task Bars (Max 2 visible + "+N") */}
+                            {/* Single-Day Task / Event Bars (Max 2 visible + "+N") */}
                             <div className="space-y-1">
                               {visibleItems.map((del) => {
-                                const colorTag = getEffectiveColorTag(del);
-                                const meta = COLOR_TAG_META[colorTag];
                                 const sp = spaceMap.get(del.space_id);
                                 const done = isDeliverableDone(del.pipeline_stage);
+                                const itemType = resolveDeliverableItemType(del);
+                                const isEvent = itemType === 'event';
+                                const dueKeyDel = toVnDateKey(del.due_at);
+                                const isOverdueDeadline =
+                                  !isEvent &&
+                                  !done &&
+                                  Boolean(dueKeyDel && dueKeyDel < yearProgress.todayKey);
+                                const eventTimeHm = isEvent
+                                  ? formatVnTimeHm(del.start_at || del.due_at)
+                                  : '';
                                 const shouldBlur =
                                   privacyMode && (del.is_sensitive || sp?.is_sensitive || isWork);
                                 const isSel = selectedDeliverableId === del.id;
@@ -1358,17 +1455,31 @@ export function TodayView({
                                       e.stopPropagation();
                                       onSelectDeliverable(del.id);
                                     }}
-                                    style={{ borderLeftColor: meta.barHex }}
-                                    title={`${sp?.code || ''} · ${del.title}`}
-                                    className={`w-full text-left px-1.5 py-0.5 text-[11px] leading-tight truncate rounded-[2px] border border-[#E2DFD7]/80 border-l-[2px] cursor-pointer ${
-                                      meta.bgClass
-                                    } ${meta.textClass} ${
-                                      isSel ? 'ring-1 ring-[#18181B]' : ''
-                                    } ${done ? 'opacity-55 line-through' : ''} ${
-                                      shouldBlur ? 'privacy-blur' : ''
-                                    }`}
+                                    title={`${isEvent ? 'Sự kiện' : 'Deadline'}${eventTimeHm ? ` (${eventTimeHm})` : ''} · ${sp?.code || ''} · ${del.title}`}
+                                    className={`w-full flex items-center gap-1 text-left px-1.5 py-0.5 text-[11px] leading-tight rounded-[2px] border transition-colors cursor-pointer ${
+                                      isEvent
+                                        ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#3F3F46] font-normal hover:border-[#A1A1AA]'
+                                        : `bg-[#FFFFFF] border-[#E4E4E7] border-l-[3px] ${
+                                            isOverdueDeadline
+                                              ? 'border-l-[#B91C1C]'
+                                              : 'border-l-[#111111]'
+                                          } text-[#111111] font-medium hover:border-[#111111]`
+                                    } ${isSel ? 'ring-1 ring-[#111111]' : ''} ${
+                                      done ? 'opacity-55 line-through' : ''
+                                    } ${shouldBlur ? 'privacy-blur' : ''}`}
                                   >
-                                    {del.title}
+                                    {isEvent &&
+                                      (eventTimeHm ? (
+                                        <span className="font-mono text-[10px] tabular-nums text-[#71717A] shrink-0">
+                                          {eventTimeHm}
+                                        </span>
+                                      ) : (
+                                        <span
+                                          className="w-1.5 h-1.5 rounded-full border border-[#71717A] shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                      ))}
+                                    <span className="truncate">{del.title}</span>
                                   </button>
                                 );
                               })}
@@ -1411,15 +1522,26 @@ export function TodayView({
               Phân loại 4 mức ưu tiên — tích hoàn thành tại chỗ hoặc chuyển nhanh ô, đồng bộ hai chiều với lịch.
             </p>
           </div>
-          <label className="inline-flex items-center gap-1.5 text-xs text-[#57534E] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={showCompletedInMatrix}
-              onChange={(e) => setShowCompletedInMatrix(e.target.checked)}
-              className="accent-[#1E3A5F]"
-            />
-            Hiện việc đã xong
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-1.5 text-xs text-[#52525B] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showCompletedInMatrix}
+                onChange={(e) => setShowCompletedInMatrix(e.target.checked)}
+                className="accent-[#111111]"
+              />
+              Hiện việc đã xong
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-[#52525B] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeEventsInMatrix}
+                onChange={(e) => setIncludeEventsInMatrix(e.target.checked)}
+                className="accent-[#111111]"
+              />
+              Gồm cả sự kiện
+            </label>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1584,10 +1706,15 @@ export function TodayView({
                             >
                               {del.title}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[10px] text-[#8A857C] mt-0.5">
-                              <span className="font-mono font-medium text-[#57534E]">
+                            <div className="flex items-center gap-1.5 text-[10px] text-[#71717A] mt-0.5">
+                              <span className="font-mono font-medium text-[#52525B]">
                                 {sp?.code || 'CHUNG'}
                               </span>
+                              {resolveDeliverableItemType(del) === 'event' && (
+                                <span className="font-mono text-[9px] uppercase tracking-wider px-1 py-0.2 bg-[#F4F4F5] border border-[#E4E4E7] rounded text-[#52525B]">
+                                  Sự kiện
+                                </span>
+                              )}
                               {del.direction === 'waiting_for' && (
                                 <>
                                   <span aria-hidden="true">·</span>

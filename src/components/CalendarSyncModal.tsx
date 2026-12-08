@@ -39,6 +39,7 @@ interface CalendarSyncModalProps {
   onDisconnectGoogle: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onForceFullPull: () => Promise<void>;
+  onReclassifySynced?: () => Promise<void>;
   onFetchCalendars: () => Promise<{
     calendars: GoogleCalendarListItem[];
     error?: string;
@@ -113,6 +114,7 @@ export function CalendarSyncModal({
   onDisconnectGoogle,
   onSyncNow,
   onForceFullPull,
+  onReclassifySynced,
   onFetchCalendars,
   onUpdateSettings,
   onRegenerateFeedToken,
@@ -124,6 +126,7 @@ export function CalendarSyncModal({
   const [copiedFeed, setCopiedFeed] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
+  const [reclassifying, setReclassifying] = useState(false);
   const [calendarList, setCalendarList] = useState<GoogleCalendarListItem[]>([]);
   const [calendarListLoading, setCalendarListLoading] = useState(false);
   const [calendarListError, setCalendarListError] = useState<string | null>(null);
@@ -212,6 +215,16 @@ export function CalendarSyncModal({
       await onRegenerateFeedToken();
     } finally {
       setRotatingToken(false);
+    }
+  };
+
+  const handleReclassifyClick = async () => {
+    if (!onReclassifySynced) return;
+    setReclassifying(true);
+    try {
+      await onReclassifySynced();
+    } finally {
+      setReclassifying(false);
     }
   };
 
@@ -351,6 +364,19 @@ export function CalendarSyncModal({
                   <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Kéo lại toàn bộ lịch (30 ngày)
                 </button>
+
+                {onReclassifySynced && (
+                  <button
+                    type="button"
+                    disabled={isSyncing || reclassifying}
+                    onClick={() => void handleReclassifyClick()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {reclassifying
+                      ? 'Đang phân loại...'
+                      : 'Tự động phân loại lại lịch đã đồng bộ'}
+                  </button>
+                )}
               </div>
             )}
           </div>

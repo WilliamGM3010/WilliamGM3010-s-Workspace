@@ -45,6 +45,7 @@ export interface CaptureDeliverableDraft {
   required_format: string;
   naming_pattern: string;
   direction: 'mine' | 'waiting_for';
+  item_type?: 'deadline' | 'event';
 }
 
 export interface CaptureDeadlineUpdateDraft {

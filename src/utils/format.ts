@@ -439,5 +439,26 @@ export function resolveDeliverableQuadrant(del: {
   return 'later';
 }
 
+export function resolveDeliverableItemType(del?: {
+  item_type?: 'deadline' | 'event' | null;
+} | null): 'deadline' | 'event' {
+  return del?.item_type === 'event' ? 'event' : 'deadline';
+}
+
+export function formatVnTimeHm(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const formatted = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+  // Hide sentinel 23:59 (default all-day due time) so all-day events show clean dot instead of 23:59
+  if (formatted === '23:59' || formatted === '00:00') return '';
+  return formatted;
+}
+
 
 
