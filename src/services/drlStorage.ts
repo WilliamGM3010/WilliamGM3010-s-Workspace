@@ -12,25 +12,45 @@ import {
   DRL_CATEGORY_META,
   formatDrlScore,
 } from '../utils/drlCalculator';
-import { generateId } from './storage';
 
 const DRL_STORAGE_KEY = 'os_drl_tracker_v1';
+
+const DRL_SEMESTER_COLUMNS =
+  'id, owner_id, semester_name, gpa_4, is_financial_aid, v_2_1_count, v_2_2_count, v_4_1_count, discipline_level, created_at, updated_at';
+
+const DRL_ACTIVITY_COLUMNS =
+  'id, semester_id, owner_id, title, activity_date, category_code, is_media_share, is_violation, raw_points, organizer, proof_url, ai_reasoning, created_at';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface DrlStoreState {
   semesters: DrlSemester[];
   activities: DrlActivity[];
 }
 
-function createInitialDrlState(): DrlStoreState {
-  const nowIso = new Date().toISOString();
-  const semId = '77777777-0000-4000-8000-000000000001';
+export function isValidUuid(val: unknown): val is string {
+  return typeof val === 'string' && UUID_REGEX.test(val.trim());
+}
 
-  const defaultSemester: DrlSemester = {
-    id: semId,
-    owner_id: SEED_OWNER_ID,
-    name: 'HK1 2026–2027',
-    academic_year: '2026–2027',
-    gpa_4: 3.45,
+export function generateDrlUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function createDefaultDrlSemester(ownerId?: string): DrlSemester {
+  const nowIso = new Date().toISOString();
+  return {
+    id: generateDrlUuid(),
+    owner_id: isValidUuid(ownerId) ? ownerId : SEED_OWNER_ID,
+    semester_name: 'HK1 2026-2027',
+    gpa_4: 3.6,
     is_financial_aid: false,
     v_2_1_count: 0,
     v_2_2_count: 0,
@@ -39,6 +59,34 @@ function createInitialDrlState(): DrlStoreState {
     created_at: nowIso,
     updated_at: nowIso,
   };
+}
+
+function createInitialDrlState(includeSampleActivities: boolean): DrlStoreState {
+  const nowIso = new Date().toISOString();
+  const semId = includeSampleActivities
+    ? '77777777-0000-4000-8000-000000000001'
+    : generateDrlUuid();
+
+  const defaultSemester: DrlSemester = {
+    id: semId,
+    owner_id: SEED_OWNER_ID,
+    semester_name: 'HK1 2026-2027',
+    gpa_4: 3.6,
+    is_financial_aid: false,
+    v_2_1_count: 0,
+    v_2_2_count: 0,
+    v_4_1_count: 0,
+    discipline_level: 'none',
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  if (!includeSampleActivities) {
+    return {
+      semesters: [defaultSemester],
+      activities: [],
+    };
+  }
 
   const defaultActivities: DrlActivity[] = [
     {
@@ -53,7 +101,6 @@ function createInitialDrlState(): DrlStoreState {
       organizer: 'Nhà trường / Hội đồng thi',
       activity_date: '2026-09-18',
       proof_url: '',
-      proof_note: 'Bản scan chứng chỉ IELTS 7.0',
       ai_reasoning: 'Chứng chỉ ngoại ngữ IELTS ≥ 6.5 thuộc Mục 1.1 (+5đ).',
       created_at: nowIso,
     },
@@ -69,7 +116,6 @@ function createInitialDrlState(): DrlStoreState {
       organizer: 'Ban Học thuật / Đoàn Trường',
       activity_date: '2026-10-05',
       proof_url: '',
-      proof_note: 'Giấy xác nhận tham dự',
       ai_reasoning: 'Hội thảo học thuật thuộc Mục 1.1 (+2đ).',
       created_at: nowIso,
     },
@@ -85,7 +131,6 @@ function createInitialDrlState(): DrlStoreState {
       organizer: 'Đoàn Thanh niên',
       activity_date: '2026-10-14',
       proof_url: '',
-      proof_note: '',
       ai_reasoning: 'Hoạt động VH-VN-TT & tư vấn tuyển sinh thuộc Mục 3.1 (+2đ).',
       created_at: nowIso,
     },
@@ -101,7 +146,6 @@ function createInitialDrlState(): DrlStoreState {
       organizer: 'Đoàn Thanh niên / Nhà trường',
       activity_date: '2026-10-22',
       proof_url: '',
-      proof_note: 'Hoàn thành bài trắc nghiệm 100%',
       ai_reasoning: 'Tuần lễ ATGT & Pháp luật thuộc Mục 3.3 (+5đ).',
       created_at: nowIso,
     },
@@ -117,7 +161,6 @@ function createInitialDrlState(): DrlStoreState {
       organizer: 'Hội Chữ thập đỏ / Hội Sinh viên',
       activity_date: '2026-11-02',
       proof_url: '',
-      proof_note: 'Giấy chứng nhận hiến máu 350ml',
       ai_reasoning: 'Hiến máu nhân đạo thuộc Mục 4.2 (+5đ).',
       created_at: nowIso,
     },
@@ -133,7 +176,6 @@ function createInitialDrlState(): DrlStoreState {
       organizer: 'CLB Học thuật',
       activity_date: '2026-09-01',
       proof_url: '',
-      proof_note: 'Quyết định bổ nhiệm Ban Chủ nhiệm CLB',
       ai_reasoning: 'Trưởng Ban CLB thuộc Mục 5.1 (+4đ).',
       created_at: nowIso,
     },
@@ -143,69 +185,6 @@ function createInitialDrlState(): DrlStoreState {
     semesters: [defaultSemester],
     activities: defaultActivities,
   };
-}
-
-export function loadDrlLocal(): DrlStoreState {
-  const sampleCleared = (() => {
-    try {
-      return window.localStorage.getItem('os_sample_data_cleared') === 'true';
-    } catch {
-      return false;
-    }
-  })();
-
-  try {
-    const raw = window.localStorage.getItem(DRL_STORAGE_KEY);
-    if (!raw) {
-      if (sampleCleared) {
-        return { semesters: [], activities: [] };
-      }
-      const init = createInitialDrlState();
-      window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(init));
-      return init;
-    }
-    const parsed = JSON.parse(raw) as Partial<DrlStoreState>;
-    if (!parsed || !Array.isArray(parsed.semesters)) {
-      if (sampleCleared) {
-        return { semesters: [], activities: [] };
-      }
-      const init = createInitialDrlState();
-      window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(init));
-      return init;
-    }
-    if (parsed.semesters.length === 0) {
-      if (sampleCleared) {
-        return { semesters: [], activities: [] };
-      }
-      const init = createInitialDrlState();
-      window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(init));
-      return init;
-    }
-    return {
-      semesters: parsed.semesters,
-      activities: Array.isArray(parsed.activities) ? parsed.activities : [],
-    };
-  } catch {
-    return sampleCleared ? { semesters: [], activities: [] } : createInitialDrlState();
-  }
-}
-
-export function saveDrlLocal(state: DrlStoreState): void {
-  try {
-    window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.warn('[DRL] Failed to persist localStorage:', err);
-  }
-}
-
-async function resolveOwnerId(): Promise<string> {
-  if (!supabase) return SEED_OWNER_ID;
-  try {
-    const { data } = await supabase.auth.getUser();
-    return data?.user?.id || SEED_OWNER_ID;
-  } catch {
-    return SEED_OWNER_ID;
-  }
 }
 
 function normalizeDiscipline(val: unknown): DrlDisciplineLevel {
@@ -229,48 +208,144 @@ function normalizeCategoryCode(val: unknown): DrlCategoryCode {
 }
 
 function mapSemesterFromRow(row: Record<string, unknown>): DrlSemester {
+  const nowIso = new Date().toISOString();
+  const rawName = row.semester_name ?? row.name;
+  const semesterName =
+    typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'HK1 2026-2027';
+  const rawGpa = Number(row.gpa_4);
+  const safeGpa = Number.isFinite(rawGpa)
+    ? Math.min(4, Math.max(0, Math.round(rawGpa * 100) / 100))
+    : 3.6;
+
   return {
-    id: String(row.id || generateId('drl_sem')),
-    owner_id: String(row.owner_id || row.user_id || SEED_OWNER_ID),
-    name: String(row.name || 'Học kỳ mới'),
-    academic_year: String(row.academic_year || ''),
-    gpa_4: Number.isFinite(Number(row.gpa_4)) ? Number(row.gpa_4) : 3.2,
+    id: isValidUuid(row.id) ? row.id.trim() : generateDrlUuid(),
+    owner_id: isValidUuid(row.owner_id) ? row.owner_id.trim() : SEED_OWNER_ID,
+    semester_name: semesterName,
+    gpa_4: safeGpa,
     is_financial_aid: Boolean(row.is_financial_aid),
-    v_2_1_count: Math.max(0, Number(row.v_2_1_count) || 0),
-    v_2_2_count: Math.max(0, Number(row.v_2_2_count) || 0),
-    v_4_1_count: Math.max(0, Number(row.v_4_1_count) || 0),
+    v_2_1_count: Math.max(0, Math.floor(Number(row.v_2_1_count) || 0)),
+    v_2_2_count: Math.max(0, Math.floor(Number(row.v_2_2_count) || 0)),
+    v_4_1_count: Math.max(0, Math.floor(Number(row.v_4_1_count) || 0)),
     discipline_level: normalizeDiscipline(row.discipline_level),
-    created_at: String(row.created_at || new Date().toISOString()),
-    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    created_at: typeof row.created_at === 'string' && row.created_at ? row.created_at : nowIso,
+    updated_at: typeof row.updated_at === 'string' && row.updated_at ? row.updated_at : nowIso,
   };
 }
 
 function mapActivityFromRow(row: Record<string, unknown>): DrlActivity {
+  const nowIso = new Date().toISOString();
+  const rawPts = Number(row.raw_points);
   return {
-    id: String(row.id || generateId('drl_act')),
-    semester_id: String(row.semester_id || ''),
-    owner_id: String(row.owner_id || row.user_id || SEED_OWNER_ID),
-    title: String(row.title || ''),
+    id: isValidUuid(row.id) ? row.id.trim() : generateDrlUuid(),
+    semester_id: typeof row.semester_id === 'string' ? row.semester_id.trim() : '',
+    owner_id: isValidUuid(row.owner_id) ? row.owner_id.trim() : SEED_OWNER_ID,
+    title: typeof row.title === 'string' ? row.title : '',
+    activity_date: typeof row.activity_date === 'string' ? row.activity_date : '',
     category_code: normalizeCategoryCode(row.category_code),
-    raw_points: Number.isFinite(Number(row.raw_points)) ? Number(row.raw_points) : 0,
     is_media_share: Boolean(row.is_media_share),
     is_violation: Boolean(row.is_violation),
-    organizer: String(row.organizer || ''),
-    activity_date: String(row.activity_date || ''),
-    proof_url: String(row.proof_url || ''),
-    proof_note: String(row.proof_note || ''),
-    ai_reasoning: String(row.ai_reasoning || ''),
-    created_at: String(row.created_at || new Date().toISOString()),
-    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    raw_points: Number.isFinite(rawPts) ? Math.max(0, rawPts) : 0,
+    organizer: typeof row.organizer === 'string' ? row.organizer : '',
+    proof_url: typeof row.proof_url === 'string' ? row.proof_url : '',
+    ai_reasoning: typeof row.ai_reasoning === 'string' ? row.ai_reasoning : '',
+    created_at: typeof row.created_at === 'string' && row.created_at ? row.created_at : nowIso,
   };
 }
 
+/**
+ * Loads DRL state from localStorage.
+ * Always guarantees at least 1 valid default semester (`HK1 2026-2027`, `gpa_4 = 3.60`)
+ * so the ĐRL tab can NEVER render an empty/blank screen.
+ */
+export function loadDrlLocal(): DrlStoreState {
+  const sampleCleared = (() => {
+    try {
+      return window.localStorage.getItem('os_sample_data_cleared') === 'true';
+    } catch {
+      return false;
+    }
+  })();
+
+  try {
+    const raw = window.localStorage.getItem(DRL_STORAGE_KEY);
+    if (!raw) {
+      const init = createInitialDrlState(!sampleCleared);
+      saveDrlLocal(init);
+      return init;
+    }
+    const parsed = JSON.parse(raw) as Partial<DrlStoreState>;
+    if (!parsed || !Array.isArray(parsed.semesters) || parsed.semesters.length === 0) {
+      const init = createInitialDrlState(!sampleCleared);
+      saveDrlLocal(init);
+      return init;
+    }
+
+    const normalizedSemesters = parsed.semesters
+      .filter((s): s is DrlSemester => Boolean(s && typeof s === 'object'))
+      .map((s) => mapSemesterFromRow(s as unknown as Record<string, unknown>));
+
+    if (normalizedSemesters.length === 0) {
+      const init = createInitialDrlState(!sampleCleared);
+      saveDrlLocal(init);
+      return init;
+    }
+
+    const normalizedActivities = Array.isArray(parsed.activities)
+      ? parsed.activities
+          .filter((a): a is DrlActivity => Boolean(a && typeof a === 'object'))
+          .map((a) => mapActivityFromRow(a as unknown as Record<string, unknown>))
+      : [];
+
+    return {
+      semesters: normalizedSemesters,
+      activities: normalizedActivities,
+    };
+  } catch {
+    const fallback = createInitialDrlState(!sampleCleared);
+    saveDrlLocal(fallback);
+    return fallback;
+  }
+}
+
+export function saveDrlLocal(state: DrlStoreState): void {
+  try {
+    window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn('[DRL] Failed to persist localStorage:', err);
+  }
+}
+
+async function resolveOwnerId(fallbackOwnerId?: string): Promise<string> {
+  if (supabase) {
+    try {
+      const { data } = await supabase.auth.getUser();
+      if (data?.user?.id && isValidUuid(data.user.id)) {
+        return data.user.id;
+      }
+    } catch {
+      // ignore auth lookup error
+    }
+  }
+  return isValidUuid(fallbackOwnerId) ? fallbackOwnerId : SEED_OWNER_ID;
+}
+
+/**
+ * Hydrates DRL semesters & activities from Supabase.
+ * If `drl_semesters` has 0 rows on Supabase, automatically initializes & persists
+ * 1 default semester (`HK1 2026-2027`, `gpa_4 = 3.60`) to both Supabase and localStorage.
+ */
 export async function bootstrapDrlFromSupabase(): Promise<DrlStoreState | null> {
   if (!supabase) return null;
   try {
     const [semRes, actRes] = await Promise.all([
-      supabase.from('drl_semesters').select('*').order('created_at', { ascending: false }),
-      supabase.from('drl_activities').select('*').order('created_at', { ascending: false }),
+      supabase
+        .from('drl_semesters')
+        .select(DRL_SEMESTER_COLUMNS)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('drl_activities')
+        .select(DRL_ACTIVITY_COLUMNS)
+        .order('created_at', { ascending: false }),
     ]);
 
     if (semRes.error) {
@@ -279,14 +354,25 @@ export async function bootstrapDrlFromSupabase(): Promise<DrlStoreState | null> 
     }
 
     const semesters = (semRes.data || []).map((r) =>
-      mapSemesterFromRow(r as Record<string, unknown>)
+      mapSemesterFromRow(r as unknown as Record<string, unknown>)
     );
     const activities = actRes.error
       ? []
-      : (actRes.data || []).map((r) => mapActivityFromRow(r as Record<string, unknown>));
+      : (actRes.data || []).map((r) =>
+          mapActivityFromRow(r as unknown as Record<string, unknown>)
+        );
 
     if (semesters.length === 0) {
-      return null;
+      // Automatically create and persist a clean default semester (HK1 2026-2027, gpa_4 = 3.60)
+      const ownerId = await resolveOwnerId();
+      const defaultSem = createDefaultDrlSemester(ownerId);
+      const inserted = await syncInsertDrlSemester(defaultSem);
+      const state: DrlStoreState = {
+        semesters: [inserted || defaultSem],
+        activities: [],
+      };
+      saveDrlLocal(state);
+      return state;
     }
 
     const state: DrlStoreState = { semesters, activities };
@@ -298,31 +384,72 @@ export async function bootstrapDrlFromSupabase(): Promise<DrlStoreState | null> 
   }
 }
 
+/**
+ * Inserts a brand-new semester row on Supabase using strict schema columns and valid UUID.
+ */
+export async function syncInsertDrlSemester(semester: DrlSemester): Promise<DrlSemester | null> {
+  if (!supabase) return null;
+  try {
+    const ownerId = await resolveOwnerId(semester.owner_id);
+    const nowIso = new Date().toISOString();
+    const safeId = isValidUuid(semester.id) ? semester.id : generateDrlUuid();
+    const payload = {
+      id: safeId,
+      owner_id: ownerId,
+      semester_name: semester.semester_name.trim() || 'HK1 2026-2027',
+      gpa_4: Number.isFinite(semester.gpa_4) ? semester.gpa_4 : 3.6,
+      is_financial_aid: Boolean(semester.is_financial_aid),
+      v_2_1_count: Math.max(0, Math.floor(semester.v_2_1_count || 0)),
+      v_2_2_count: Math.max(0, Math.floor(semester.v_2_2_count || 0)),
+      v_4_1_count: Math.max(0, Math.floor(semester.v_4_1_count || 0)),
+      discipline_level: normalizeDiscipline(semester.discipline_level),
+      created_at: semester.created_at || nowIso,
+      updated_at: nowIso,
+    };
+
+    const { data, error } = await supabase
+      .from('drl_semesters')
+      .insert(payload)
+      .select(DRL_SEMESTER_COLUMNS)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('[Supabase] syncInsertDrlSemester error:', error.message);
+      return null;
+    }
+    return data ? mapSemesterFromRow(data as unknown as Record<string, unknown>) : null;
+  } catch (err) {
+    console.warn('[Supabase] syncInsertDrlSemester network error:', err);
+    return null;
+  }
+}
+
 export async function syncUpsertDrlSemester(semester: DrlSemester): Promise<void> {
   if (!supabase) return;
   try {
-    const ownerId = await resolveOwnerId();
+    const ownerId = await resolveOwnerId(semester.owner_id);
+    const nowIso = new Date().toISOString();
+    const safeId = isValidUuid(semester.id) ? semester.id : generateDrlUuid();
     const payload = {
-      id: semester.id,
-      owner_id: semester.owner_id || ownerId,
-      name: semester.name,
-      academic_year: semester.academic_year || '',
-      gpa_4: semester.gpa_4,
-      is_financial_aid: semester.is_financial_aid,
-      v_2_1_count: semester.v_2_1_count,
-      v_2_2_count: semester.v_2_2_count,
-      v_4_1_count: semester.v_4_1_count,
-      discipline_level: semester.discipline_level,
-      created_at: semester.created_at,
-      updated_at: new Date().toISOString(),
+      id: safeId,
+      owner_id: ownerId,
+      semester_name: semester.semester_name.trim() || 'HK1 2026-2027',
+      gpa_4: Number.isFinite(semester.gpa_4) ? semester.gpa_4 : 3.6,
+      is_financial_aid: Boolean(semester.is_financial_aid),
+      v_2_1_count: Math.max(0, Math.floor(semester.v_2_1_count || 0)),
+      v_2_2_count: Math.max(0, Math.floor(semester.v_2_2_count || 0)),
+      v_4_1_count: Math.max(0, Math.floor(semester.v_4_1_count || 0)),
+      discipline_level: normalizeDiscipline(semester.discipline_level),
+      created_at: semester.created_at || nowIso,
+      updated_at: nowIso,
     };
-    const { error } = await supabase.from('drl_semesters').upsert(payload, { onConflict: 'id' });
+
+    const { error } = await supabase
+      .from('drl_semesters')
+      .upsert(payload, { onConflict: 'id' });
+
     if (error) {
-      // Retry with user_id alias if table schema uses user_id instead of owner_id
-      const { owner_id: _omitted, ...rest } = payload;
-      await supabase
-        .from('drl_semesters')
-        .upsert({ ...rest, user_id: ownerId }, { onConflict: 'id' });
+      console.warn('[Supabase] syncUpsertDrlSemester error:', error.message);
     }
   } catch (err) {
     console.warn('[Supabase] syncUpsertDrlSemester network error:', err);
@@ -330,7 +457,7 @@ export async function syncUpsertDrlSemester(semester: DrlSemester): Promise<void
 }
 
 export async function syncDeleteDrlSemester(semesterId: string): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || !isValidUuid(semesterId)) return;
   try {
     await supabase.from('drl_activities').delete().eq('semester_id', semesterId);
     await supabase.from('drl_semesters').delete().eq('id', semesterId);
@@ -341,30 +468,32 @@ export async function syncDeleteDrlSemester(semesterId: string): Promise<void> {
 
 export async function syncUpsertDrlActivity(activity: DrlActivity): Promise<void> {
   if (!supabase) return;
+  if (!isValidUuid(activity.semester_id)) return;
   try {
-    const ownerId = await resolveOwnerId();
+    const ownerId = await resolveOwnerId(activity.owner_id);
+    const safeId = isValidUuid(activity.id) ? activity.id : generateDrlUuid();
     const payload = {
-      id: activity.id,
+      id: safeId,
       semester_id: activity.semester_id,
-      owner_id: activity.owner_id || ownerId,
-      title: activity.title,
-      category_code: activity.category_code,
-      raw_points: activity.raw_points,
-      is_media_share: activity.is_media_share,
-      is_violation: activity.is_violation,
+      owner_id: ownerId,
+      title: activity.title.trim(),
+      activity_date: activity.activity_date ? activity.activity_date : null,
+      category_code: normalizeCategoryCode(activity.category_code),
+      is_media_share: Boolean(activity.is_media_share),
+      is_violation: Boolean(activity.is_violation),
+      raw_points: Number.isFinite(activity.raw_points) ? Math.max(0, activity.raw_points) : 0,
       organizer: activity.organizer || '',
-      activity_date: activity.activity_date || null,
       proof_url: activity.proof_url || '',
-      proof_note: activity.proof_note || '',
       ai_reasoning: activity.ai_reasoning || '',
-      created_at: activity.created_at,
+      created_at: activity.created_at || new Date().toISOString(),
     };
-    const { error } = await supabase.from('drl_activities').upsert(payload, { onConflict: 'id' });
+
+    const { error } = await supabase
+      .from('drl_activities')
+      .upsert(payload, { onConflict: 'id' });
+
     if (error) {
-      const { owner_id: _omitted, ...rest } = payload;
-      await supabase
-        .from('drl_activities')
-        .upsert({ ...rest, user_id: ownerId }, { onConflict: 'id' });
+      console.warn('[Supabase] syncUpsertDrlActivity error:', error.message);
     }
   } catch (err) {
     console.warn('[Supabase] syncUpsertDrlActivity network error:', err);
@@ -372,7 +501,7 @@ export async function syncUpsertDrlActivity(activity: DrlActivity): Promise<void
 }
 
 export async function syncDeleteDrlActivity(activityId: string): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || !isValidUuid(activityId)) return;
   try {
     await supabase.from('drl_activities').delete().eq('id', activityId);
   } catch (err) {
@@ -413,10 +542,20 @@ export function exportDrlSemesterCsv(semester: DrlSemester, activities: DrlActiv
   const calc = calculateDrl(semester, activities);
   const rows: Array<Array<string | number>> = [
     ['BẢNG KÊ KHAI ĐIỂM RÈN LUYỆN SINH VIÊN (CHUẨN 1554/HD-CSII)'],
-    ['Học kỳ', semester.name, 'Năm học', semester.academic_year || '—'],
-    ['GPA hệ 4', semester.gpa_4.toFixed(2), 'Đối tượng vượt khó', semester.is_financial_aid ? 'Có' : 'Không'],
-    ['Kỷ luật', DISCIPLINE_LABELS[semester.discipline_level], 'Tổng điểm chốt', `${formatDrlScore(calc.finalTotal)} / 100`],
-    ['Xếp loại', calc.rank, 'Ghi chú trần', calc.capReason || 'Không bị khống chế trần'],
+    ['Học kỳ', semester.semester_name, 'GPA hệ 4', semester.gpa_4.toFixed(2)],
+    [
+      'Đối tượng vượt khó',
+      semester.is_financial_aid ? 'Có' : 'Không',
+      'Kỷ luật',
+      DISCIPLINE_LABELS[semester.discipline_level],
+    ],
+    [
+      'Tổng điểm chốt',
+      `${formatDrlScore(calc.finalTotal)} / 100`,
+      'Xếp loại',
+      calc.rank,
+    ],
+    ['Ghi chú trần', calc.capReason || 'Không bị khống chế trần'],
     [],
     ['TỔNG HỢP 5 MỤC LỚN'],
     ['Mục', 'Nội dung', 'Điểm gốc', 'Điểm dư nhận', 'Điểm chốt', 'Trần điểm'],
@@ -439,7 +578,7 @@ export function exportDrlSemesterCsv(semester: DrlSemester, activities: DrlActiv
     ['Mục 5', 'Tổng Mục 5 (Cán bộ & Thành tích)', '', '', formatDrlScore(calc.section5), 10],
     [],
     ['CHI TIẾT HOẠT ĐỘNG ĐÃ KÊ KHAI'],
-    ['STT', 'Mục', 'Tên hoạt động', 'Điểm', 'Truyền thông', 'Đơn vị tổ chức', 'Ngày', 'Minh chứng', 'Ghi chú'],
+    ['STT', 'Mục', 'Tên hoạt động', 'Điểm', 'Truyền thông', 'Đơn vị tổ chức', 'Ngày', 'Minh chứng', 'Căn cứ phân loại'],
     ...activities.map((a, idx) => [
       idx + 1,
       a.category_code,
@@ -449,7 +588,7 @@ export function exportDrlSemesterCsv(semester: DrlSemester, activities: DrlActiv
       a.organizer || '',
       a.activity_date || '',
       a.proof_url || '',
-      a.proof_note || a.ai_reasoning || '',
+      a.ai_reasoning || '',
     ]),
   ];
 
@@ -457,7 +596,7 @@ export function exportDrlSemesterCsv(semester: DrlSemester, activities: DrlActiv
     '\uFEFF' + rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
-  const safeName = semester.name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const safeName = semester.semester_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = `Bang_Ke_Khai_DRL_${safeName}.csv`;

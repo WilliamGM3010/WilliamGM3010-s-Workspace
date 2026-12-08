@@ -293,40 +293,52 @@ export async function classifyDrlActivity(rawText: string): Promise<DrlClassific
     return classifyDrlActivityLocal('');
   }
 
+  let timeoutId: number | undefined;
   try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller && typeof window !== 'undefined') {
+      timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+    }
+
     const resp = await fetch('/api/drl/classify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: clean }),
+      signal: controller?.signal,
     });
 
     if (resp.ok) {
-      const data = (await resp.json()) as Partial<DrlClassificationResult>;
-      const cat =
-        data.category_code && VALID_CATEGORIES.has(data.category_code)
-          ? data.category_code
-          : '3.1';
-      const pts =
-        typeof data.raw_points === 'number' && Number.isFinite(data.raw_points)
-          ? data.raw_points
-          : 2;
+      const data = (await resp.json().catch(() => null)) as Partial<DrlClassificationResult> | null;
+      if (data && data.category_code && VALID_CATEGORIES.has(data.category_code)) {
+        const cat = data.category_code;
+        const pts =
+          typeof data.raw_points === 'number' &&
+          Number.isFinite(data.raw_points) &&
+          data.raw_points >= 0
+            ? Math.min(20, Math.round(data.raw_points * 10) / 10)
+            : 2;
 
-      return {
-        category_code: cat,
-        raw_points: pts,
-        is_media_share: Boolean(data.is_media_share),
-        is_violation: Boolean(data.is_violation),
-        organizer: typeof data.organizer === 'string' ? data.organizer : '',
-        ai_reasoning:
-          typeof data.ai_reasoning === 'string' && data.ai_reasoning.trim()
-            ? data.ai_reasoning.trim()
-            : `Phân loại vào Mục ${cat} (+${pts}đ) theo 1554/HD-CSII.`,
-        engine: 'gemini',
-        engine_note: data.engine_note || 'Phân loại bằng Gemini (gemini-2.5-flash)',
-      };
+        return {
+          category_code: cat,
+          raw_points: pts,
+          is_media_share: Boolean(data.is_media_share),
+          is_violation: Boolean(data.is_violation),
+          organizer: typeof data.organizer === 'string' ? data.organizer : '',
+          ai_reasoning:
+            typeof data.ai_reasoning === 'string' && data.ai_reasoning.trim()
+              ? data.ai_reasoning.trim()
+              : `Phân loại vào Mục ${cat} (+${pts}đ) theo 1554/HD-CSII.`,
+          engine: 'gemini',
+          engine_note: data.engine_note || 'Phân loại bằng Gemini (gemini-2.5-flash)',
+        };
+      }
     }
   } catch {
-    // Offline or server unavailable -> deterministic local fallback
+    // Offline, missing API key, quota limit, timeout, or network error -> deterministic local fallback
+  } finally {
+    if (timeoutId !== undefined && typeof window !== 'undefined') {
+      window.clearTimeout(timeoutId);
+    }
   }
 
   return classifyDrlActivityLocal(clean);

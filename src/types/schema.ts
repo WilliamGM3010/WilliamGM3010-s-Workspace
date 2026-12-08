@@ -420,8 +420,7 @@ export type DrlCategoryCode = '1.1' | '3.1' | '3.2' | '3.3' | '4.2' | '5.1' | '5
 export interface DrlSemester {
   id: string;
   owner_id: string;
-  name: string;
-  academic_year: string;
+  semester_name: string;
   gpa_4: number;
   is_financial_aid: boolean;
   v_2_1_count: number;
@@ -429,7 +428,7 @@ export interface DrlSemester {
   v_4_1_count: number;
   discipline_level: DrlDisciplineLevel;
   created_at: string;
-  updated_at?: string;
+  updated_at: string;
 }
 
 export interface DrlActivity {
@@ -437,17 +436,15 @@ export interface DrlActivity {
   semester_id: string;
   owner_id: string;
   title: string;
+  activity_date: string;
   category_code: DrlCategoryCode;
-  raw_points: number;
   is_media_share: boolean;
   is_violation: boolean;
+  raw_points: number;
   organizer: string;
-  activity_date: string;
   proof_url: string;
-  proof_note: string;
   ai_reasoning: string;
   created_at: string;
-  updated_at?: string;
 }
 
 // ============================================================================
