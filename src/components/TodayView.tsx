@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Calendar,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   FileText,
@@ -45,17 +46,20 @@ interface TodayViewProps {
   notes: NoteItem[];
   documents: DocumentItem[];
   privacyMode: boolean;
+  sectionMode?: 'runway' | 'contacts';
   onOpenCapture: () => void;
-  onSelectSpace: (spaceId: string, tab?: 'notes' | 'documents' | 'rules' | 'deliverables') => void;
+  onSelectSpace: (
+    spaceId: string,
+    tab?: 'notes' | 'documents' | 'rules' | 'deliverables'
+  ) => void;
   onOpenAuditor: (deliverableId?: string) => void;
   onOpenRepository: () => void;
+  onUpdateDeliverable: (deliverable: Deliverable) => void;
   onCreateStakeholder: (stakeholder: Stakeholder) => void;
   onUpdateStakeholder: (stakeholder: Stakeholder) => void;
   onDeleteStakeholder: (stakeholderId: string) => void;
   onUpdateSpace: (space: Space) => void;
 }
-
-type RunwayTab = 'mine' | 'waiting_for';
 
 function buildPoliteReminderMessage(params: {
   deliverable: Deliverable;
@@ -105,20 +109,22 @@ export function TodayView({
   notes,
   documents,
   privacyMode,
+  sectionMode = 'runway',
   onOpenCapture,
   onSelectSpace,
   onOpenAuditor,
   onOpenRepository,
+  onUpdateDeliverable,
   onCreateStakeholder,
   onUpdateStakeholder,
   onDeleteStakeholder,
   onUpdateSpace,
 }: TodayViewProps) {
-  // 100% Hooks declared unconditionally at top
-  const [runwayTab, setRunwayTab] = useState<RunwayTab>('mine');
+  // === 100% React Hooks declared unconditionally at top ===
   const [activeReminderId, setActiveReminderId] = useState<string | null>(null);
   const [reminderDrafts, setReminderDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showLaterAndDone, setShowLaterAndDone] = useState(true);
 
   // Stakeholder Mini-CRM state
   const [showStakeholderForm, setShowStakeholderForm] = useState(false);
@@ -144,39 +150,46 @@ export function TodayView({
     });
   }, [deliverables]);
 
-  const mineDeliverables = useMemo(
-    () => sortedDeliverables.filter((d) => d.direction !== 'waiting_for'),
-    [sortedDeliverables]
-  );
+  // 3 Swiss Editorial Action Runway Groups + Remaining Upcoming/Completed
+  const runwayGroups = useMemo(() => {
+    const now = Date.now();
+    const overdueAndToday: Deliverable[] = [];
+    const nextThreeDays: Deliverable[] = [];
+    const waitingFor: Deliverable[] = [];
+    const laterAndDone: Deliverable[] = [];
 
-  const waitingDeliverables = useMemo(
-    () => sortedDeliverables.filter((d) => d.direction === 'waiting_for'),
-    [sortedDeliverables]
-  );
+    for (const d of sortedDeliverables) {
+      const done = isDeliverableDone(d.pipeline_stage);
+      if (done) {
+        laterAndDone.push(d);
+        continue;
+      }
+      if (d.direction === 'waiting_for') {
+        waitingFor.push(d);
+        continue;
+      }
+      const diffHours = (new Date(d.due_at).getTime() - now) / (1000 * 60 * 60);
+      if (diffHours <= 24) {
+        overdueAndToday.push(d);
+      } else if (diffHours <= 72) {
+        nextThreeDays.push(d);
+      } else {
+        laterAndDone.push(d);
+      }
+    }
 
-  const displayedDeliverables = runwayTab === 'mine' ? mineDeliverables : waitingDeliverables;
+    return { overdueAndToday, nextThreeDays, waitingFor, laterAndDone };
+  }, [sortedDeliverables]);
 
   const openCount = useMemo(
     () => deliverables.filter((d) => !isDeliverableDone(d.pipeline_stage)).length,
     [deliverables]
   );
 
-  const waitingOpenCount = useMemo(
-    () =>
-      deliverables.filter(
-        (d) => d.direction === 'waiting_for' && !isDeliverableDone(d.pipeline_stage)
-      ).length,
-    [deliverables]
-  );
-
   const urgentCount = useMemo(
     () =>
-      deliverables.filter((d) => {
-        if (isDeliverableDone(d.pipeline_stage)) return false;
-        const diffDays = (new Date(d.due_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
-        return diffDays <= 3;
-      }).length,
-    [deliverables]
+      runwayGroups.overdueAndToday.length + runwayGroups.nextThreeDays.length,
+    [runwayGroups]
   );
 
   const recentNotes = useMemo(() => {
@@ -199,6 +212,19 @@ export function TodayView({
   const accentBtn = isWork
     ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
     : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+  const accentText = isWork ? 'text-[#1B4332]' : 'text-[#1E3A5F]';
+
+  const handleToggleDone = (del: Deliverable) => {
+    const currentlyDone = isDeliverableDone(del.pipeline_stage);
+    const nextStage = currentlyDone
+      ? isWork
+        ? 'Dự thảo (Draft)'
+        : 'Đang soạn thảo'
+      : isWork
+        ? 'Đã nghiệm thu (Approved)'
+        : 'Đã hoàn thành nộp bài';
+    onUpdateDeliverable({ ...del, pipeline_stage: nextStage });
+  };
 
   const handleDownloadSingleIcs = (del: Deliverable) => {
     const sp = spaceMap.get(del.space_id);
@@ -271,7 +297,7 @@ export function TodayView({
         setCopiedId((curr) => (curr === delId ? null : curr));
       }, 2000);
     } catch {
-      // Clipboard blocked in restricted context — ignore safely
+      // Clipboard blocked in restricted context
     }
   };
 
@@ -315,7 +341,6 @@ export function TodayView({
       onCreateStakeholder(payload);
     }
 
-    // Sync Space links
     for (const sp of spaces) {
       const shouldBeLinked = stLinkedSpaceIds.includes(sp.id);
       if (shouldBeLinked && sp.stakeholder_id !== stakeholderId) {
@@ -335,568 +360,654 @@ export function TodayView({
     );
   };
 
-  return (
-    <div className="max-w-5xl mx-auto px-6 py-8 space-y-10">
-      {/* Header & Single Focal Action */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E2DFD7]">
+  const renderDeliverableRow = (del: Deliverable) => {
+    const space = spaceMap.get(del.space_id);
+    const linkedStakeholder = space?.stakeholder_id
+      ? stakeholderMap.get(space.stakeholder_id) || null
+      : null;
+    const done = isDeliverableDone(del.pipeline_stage);
+    const urgency = getDeadlineUrgency(del.due_at, done);
+    const reminder = getMultiStageReminder(del.due_at, done);
+    const linkedRuleCount = rules.filter((r) => r.space_id === del.space_id).length;
+    const shouldBlur = privacyMode && (del.is_sensitive || space?.is_sensitive || isWork);
+    const isReminderOpen = activeReminderId === del.id;
+
+    const urgencyColor =
+      urgency.tone === 'error'
+        ? 'text-[#B42318] font-medium'
+        : urgency.tone === 'warning'
+          ? 'text-[#B54708] font-medium'
+          : urgency.tone === 'pass'
+            ? 'text-[#166534] font-medium'
+            : 'text-[#57534E]';
+
+    const reminderColor =
+      reminder.tone === 'error'
+        ? 'text-[#B42318]'
+        : reminder.tone === 'warning'
+          ? 'text-[#B54708]'
+          : reminder.tone === 'pass'
+            ? 'text-[#166534]'
+            : 'text-[#8A857C]';
+
+    return (
+      <div
+        key={del.id}
+        className="px-4 sm:px-5 py-3.5 space-y-3 hover:bg-[#F7F6F2]/70 transition-colors"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className={`min-w-0 flex-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#57534E]">
+              <span className="font-mono font-semibold text-[#18181B]">
+                {space?.code || 'CHUNG'}
+              </span>
+              <span aria-hidden="true" className="text-[#8A857C]">
+                ·
+              </span>
+              <span className="truncate">{space?.name || 'Không gian mặc định'}</span>
+              {linkedStakeholder && (
+                <>
+                  <span aria-hidden="true" className="text-[#8A857C]">
+                    ·
+                  </span>
+                  <span>{linkedStakeholder.name}</span>
+                </>
+              )}
+              <span aria-hidden="true" className="text-[#8A857C]">
+                ·
+              </span>
+              <span>{del.channel}</span>
+              <span aria-hidden="true" className="text-[#8A857C]">
+                ·
+              </span>
+              <span className="font-mono tabular-nums text-[#8A857C]">
+                {linkedRuleCount} quy tắc
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectSpace(del.space_id, 'deliverables')}
+              className={`mt-1 text-left text-sm font-medium hover:underline cursor-pointer ${
+                done ? 'line-through text-[#8A857C]' : 'text-[#18181B]'
+              }`}
+            >
+              {del.title}
+            </button>
+
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#57534E]">
+                <Clock className="w-3.5 h-3.5 text-[#8A857C]" strokeWidth={1.5} />
+                {formatVnDateTime(del.due_at)}
+              </span>
+              <span aria-hidden="true" className="text-[#8A857C]">
+                ·
+              </span>
+              <span className={`font-mono tabular-nums ${urgencyColor}`}>{urgency.label}</span>
+              <span aria-hidden="true" className="text-[#8A857C]">
+                ·
+              </span>
+              <span className={`font-mono text-[11px] ${reminderColor}`}>
+                {reminder.label}
+              </span>
+            </div>
+          </div>
+
+          {/* Crisp 1px Action Buttons */}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {del.direction === 'waiting_for' ? (
+              <button
+                type="button"
+                onClick={() => handleToggleReminder(del)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border transition-colors whitespace-nowrap cursor-pointer ${
+                  isReminderOpen
+                    ? `${accentBtn} border-transparent`
+                    : 'text-[#18181B] bg-white hover:bg-[#F0EEE8] border-[#E2DFD7]'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {isReminderOpen ? 'Đóng mẫu nhắc' : 'Nhắc lịch sự'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenAuditor(del.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#18181B] bg-white hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.5} />
+                Kiểm duyệt AI
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleDownloadSingleIcs(del)}
+              title="Tải tệp lịch (.ics) gồm 3 mốc nhắc: 3 ngày, 24h và 2h trước hạn"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#57534E] hover:text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Tải lịch .ics
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleToggleDone(del)}
+              title={done ? 'Mở lại đầu việc' : 'Đánh dấu hoàn thành'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border transition-colors whitespace-nowrap cursor-pointer ${
+                done
+                  ? 'bg-[#F0FDF4] text-[#166534] border-[#BBF7D0]'
+                  : 'bg-white text-[#57534E] hover:text-[#166534] hover:border-[#166534] border-[#E2DFD7]'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              {done ? 'Đã xong' : 'Hoàn thành'}
+            </button>
+          </div>
+        </div>
+
+        {/* Polite Follow-up Message Drawer for Waiting-For items */}
+        {del.direction === 'waiting_for' && isReminderOpen && (
+          <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#18181B]">
+                Mẫu tin nhắn nhắc tiến độ lịch sự
+                {linkedStakeholder ? ` — gửi ${linkedStakeholder.name}` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopyReminder(del.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#18181B] bg-white border border-[#E2DFD7] rounded hover:bg-[#F0EEE8] cursor-pointer"
+              >
+                {copiedId === del.id ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#166534]" strokeWidth={1.5} />
+                    Đã sao chép
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Sao chép tin nhắn
+                  </>
+                )}
+              </button>
+            </div>
+            <textarea
+              rows={5}
+              value={reminderDrafts[del.id] || ''}
+              onChange={(e) =>
+                setReminderDrafts((prev) => ({
+                  ...prev,
+                  [del.id]: e.target.value,
+                }))
+              }
+              className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-[#E2DFD7] rounded text-[#18181B] focus:outline-none focus:border-[#1E3A5F]"
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderStakeholderSection = () => (
+    <section className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="text-xs text-[#5C5A54] font-mono tabular-nums">{todayFormatted}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#1A1A1A]">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#57534E]" strokeWidth={1.5} />
+            <h2 className="text-base font-semibold tracking-tight text-[#18181B]">
+              Danh bạ &amp; Quy ước làm việc (Stakeholder Mini-CRM)
+            </h2>
+          </div>
+          <p className="text-xs text-[#57534E] mt-0.5">
+            Lưu thông tin liên hệ và quy ước phi chính thức của{' '}
+            {isWork ? 'Khách hàng, Quản lý & Đối tác' : 'Giảng viên & Trợ giảng'}, gắn trực tiếp với từng không gian.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreateStakeholder}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F0EEE8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <UserPlus className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.5} />
+          Thêm liên hệ mới
+        </button>
+      </div>
+
+      {showStakeholderForm && (
+        <form
+          onSubmit={handleSaveStakeholder}
+          className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-2.5">
+            <span className="text-xs font-semibold text-[#18181B]">
+              {editingStakeholderId
+                ? 'Cập nhật thông tin liên hệ'
+                : 'Thêm người phụ trách / đối tác mới'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowStakeholderForm(false)}
+              className="text-[#57534E] hover:text-[#18181B] cursor-pointer"
+            >
+              <X className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Họ và tên *
+              </label>
+              <input
+                type="text"
+                required
+                value={stName}
+                onChange={(e) => setStName(e.target.value)}
+                placeholder={
+                  isWork ? 'VD: Chị Lan Anh (Client Director)' : 'VD: TS. Nguyễn Minh Quân'
+                }
+                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Vai trò / Chức vụ
+              </label>
+              <input
+                type="text"
+                value={stRole}
+                onChange={(e) => setStRole(e.target.value)}
+                placeholder={
+                  isWork ? 'Account Director · NovaRetail' : 'Giảng viên phụ trách học phần'
+                }
+                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Phương thức liên lạc (Email, Zalo, Slack, Khung giờ tiếp nhận)
+              </label>
+              <input
+                type="text"
+                value={stContact}
+                onChange={(e) => setStContact(e.target.value)}
+                placeholder="VD: email@company.vn · Slack #client-q4 (phản hồi 9h–17h)"
+                className="w-full px-3 py-2 text-xs font-mono bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Quy ước làm việc phi chính thức (Unspoken Rules)
+              </label>
+              <textarea
+                rows={2}
+                value={stUnspokenRules}
+                onChange={(e) => setStUnspokenRules(e.target.value)}
+                placeholder="VD: Tiêu đề email bắt buộc có [Mã dự án], luôn xuất file PDF, không gửi tin sau 20h..."
+                className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
+              />
+            </div>
+
+            {spaces.length > 0 && (
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-[#57534E] mb-1.5">
+                  Gắn với {isWork ? 'Dự án / Khách hàng' : 'Môn học'}
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {spaces.map((sp) => {
+                    const checked = stLinkedSpaceIds.includes(sp.id);
+                    return (
+                      <label
+                        key={sp.id}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border cursor-pointer ${
+                          checked
+                            ? 'bg-[#F0EEE8] border-[#18181B] text-[#18181B] font-medium'
+                            : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#57534E]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleLinkedSpace(sp.id)}
+                          className="accent-[#1E3A5F]"
+                        />
+                        <span className="font-mono">{sp.code}</span>
+                        <span>{sp.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2DFD7]">
+            <button
+              type="button"
+              onClick={() => setShowStakeholderForm(false)}
+              className="px-3 py-1.5 text-xs text-[#57534E] hover:text-[#18181B] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className={`px-4 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+            >
+              {editingStakeholderId ? 'Lưu thay đổi' : 'Lưu liên hệ'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {stakeholders.length === 0 ? (
+        <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center space-y-2.5">
+          <p className="text-xs text-[#57534E]">
+            Chưa có danh bạ bên liên quan nào trong không gian này.
+          </p>
+          <button
+            type="button"
+            onClick={openCreateStakeholder}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+          >
+            + Thêm liên hệ đầu tiên
+          </button>
+        </div>
+      ) : (
+        <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+          {stakeholders.map((st) => {
+            const linkedSpaces = spaces.filter((sp) => sp.stakeholder_id === st.id);
+            const shouldBlur = privacyMode && isWork;
+            return (
+              <div
+                key={st.id}
+                className="px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+              >
+                <div className={`min-w-0 flex-1 space-y-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-semibold text-[#18181B] text-sm">{st.name}</span>
+                    <span aria-hidden="true" className="text-[#8A857C]">
+                      ·
+                    </span>
+                    <span className="text-[#57534E]">{st.role}</span>
+                    {linkedSpaces.length > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-[#8A857C]">
+                          ·
+                        </span>
+                        <span className="font-mono text-[#18181B]">
+                          {linkedSpaces.map((sp) => sp.code).join(', ')}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {st.contact_info && (
+                    <div className="text-xs font-mono text-[#57534E]">{st.contact_info}</div>
+                  )}
+                  {st.unspoken_rules_text && (
+                    <p className="text-xs text-[#18181B] leading-relaxed pt-1">
+                      <span className="text-[#57534E] font-medium">Quy ước: </span>
+                      {st.unspoken_rules_text}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditStakeholder(st)}
+                    aria-label={`Chỉnh sửa ${st.name}`}
+                    className="p-1.5 text-[#57534E] hover:text-[#18181B] hover:bg-[#F0EEE8] rounded cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteStakeholder(st.id)}
+                    aria-label={`Xóa ${st.name}`}
+                    className="p-1.5 text-[#57534E] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
+  // Dedicated Contacts / Unspoken Rules view (accessible from Work Mode sidebar)
+  if (sectionMode === 'contacts') {
+    return (
+      <div className="max-w-4xl mx-auto px-5 sm:px-8 py-7 space-y-6">
+        <div className="pb-5 border-b border-[#E2DFD7]">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+            {workspace.name}
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B]">
+            Danh bạ &amp; Quy ước đối tác
+          </h1>
+        </div>
+        {renderStakeholderSection()}
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto px-5 sm:px-8 py-7 space-y-8">
+      {/* Header & Single Focal Action */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E2DFD7]">
+        <div>
+          <p className="text-xs text-[#8A857C] font-mono tabular-nums">{todayFormatted}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B]">
             Đường băng hôm nay
           </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
             <span>{workspace.name}</span>
             {isWork && (
               <>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-[#8A857C]">
+                  ·
+                </span>
                 <span className="inline-flex items-center gap-1 text-[#1B4332] font-medium">
-                  <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  Chế độ riêng tư tuyệt đối (khóa chia sẻ công khai)
+                  <Lock className="w-3 h-3" strokeWidth={1.5} />
+                  Riêng tư tuyệt đối · Khóa chia sẻ
                 </span>
               </>
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenCapture}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${accentBtn}`}
-        >
-          <Plus className="w-4 h-4" strokeWidth={1.5} />
-          Nạp tin nhắn / Giao việc (Ctrl + K)
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {sortedDeliverables.length > 0 && (
+            <button
+              type="button"
+              onClick={handleDownloadAllIcs}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#F0EEE8] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.5} />
+              Xuất lịch (.ics)
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenCapture}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${accentBtn}`}
+          >
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Nạp nhanh (Ctrl + K)
+          </button>
+        </div>
       </div>
 
-      {/* Compact Numeric Strip — No card sandwiches, hairline dividers */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-y-4 border-b border-[#E2DFD7] pb-6">
+      {/* Compact Metric Strip — Flat hairline grid, zero nested cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-y-4 pb-5 border-b border-[#E2DFD7]">
         <div className="pr-4 md:border-r border-[#E2DFD7]">
-          <div className="text-xs text-[#5C5A54]">Đầu việc đang mở</div>
-          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#1A1A1A]">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+            Đầu việc mở
+          </div>
+          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#18181B]">
             {openCount}
           </div>
-          <div className="mt-0.5 text-xs text-[#5C5A54] tabular-nums">
-            {urgentCount > 0
-              ? `${urgentCount} mục sắp đến hạn (≤ 3 ngày)`
-              : waitingOpenCount > 0
-                ? `${waitingOpenCount} mục chờ phản hồi`
-                : 'Không có mục quá gấp'}
+          <div className="mt-0.5 text-xs text-[#57534E] tabular-nums">
+            {urgentCount > 0 ? `${urgentCount} mục trong 3 ngày tới` : 'Đúng nhịp độ'}
           </div>
         </div>
 
         <div className="md:px-5 md:border-r border-[#E2DFD7]">
-          <div className="text-xs text-[#5C5A54]">
-            {isWork ? 'Dự án / Khách hàng' : 'Môn học hiện hành'}
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+            {isWork ? 'Dự án' : 'Môn học'}
           </div>
-          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#1A1A1A]">
+          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#18181B]">
             {spaces.length}
           </div>
-          <div className="mt-0.5 text-xs text-[#5C5A54] tabular-nums">
+          <div className="mt-0.5 text-xs text-[#57534E] tabular-nums">
             {notes.length} ghi chép · {stakeholders.length} liên hệ
           </div>
         </div>
 
         <div className="pr-4 md:px-5 md:border-r border-[#E2DFD7]">
-          <div className="text-xs text-[#5C5A54]">Quy tắc kiểm duyệt</div>
-          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#1A1A1A]">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+            Quy tắc
+          </div>
+          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#18181B]">
             {rules.length}
           </div>
-          <div className="mt-0.5 text-xs text-[#5C5A54] tabular-nums">
-            {rules.filter((r) => r.check_mode === 'auto').length} tự động ·{' '}
-            {rules.filter((r) => r.check_mode === 'manual').length} thủ công
+          <div className="mt-0.5 text-xs text-[#57534E] tabular-nums">
+            {rules.filter((r) => r.check_mode === 'auto').length} auto ·{' '}
+            {rules.filter((r) => r.check_mode === 'manual').length} manual
           </div>
         </div>
 
         <div className="md:pl-5">
-          <div className="text-xs text-[#5C5A54]">Tài liệu đã lập chỉ mục</div>
-          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#1A1A1A]">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+            Kho tài liệu
+          </div>
+          <div className="mt-1 text-2xl font-semibold font-mono tabular-nums text-[#18181B]">
             {documents.length}
           </div>
           <button
             type="button"
             onClick={onOpenRepository}
-            className="mt-0.5 text-xs text-[#1E3A5F] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            className={`mt-0.5 text-xs hover:underline inline-flex items-center gap-1 cursor-pointer ${accentText}`}
           >
-            Mở Kho tài liệu
+            Tra cứu ngữ nghĩa
             <ArrowRight className="w-3 h-3" strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      {/* Main Runway: My Deliverables vs Waiting-For Tracker */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-[#1A1A1A]">
-              Đường băng Hạn nộp &amp; Hàng chờ bàn giao
-            </h2>
-            <p className="text-xs text-[#5C5A54] mt-0.5">
-              Lời nhắc đa chặng (3 ngày · 24h · 2h), đồng bộ lịch .ics và theo dõi phản hồi bên thứ ba.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {sortedDeliverables.length > 0 && (
-              <button
-                type="button"
-                onClick={handleDownloadAllIcs}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Calendar className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
-                Tải lịch (.ics)
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onOpenAuditor()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
-              Mở AI Kiểm duyệt
-            </button>
-          </div>
-        </div>
-
-        {/* 2-Tab Runway Switcher */}
-        <div className="flex items-center gap-6 border-b border-[#E2DFD7]">
+      {/* 3-Group Swiss Editorial Action Runway */}
+      {sortedDeliverables.length === 0 ? (
+        <div className="bg-white border border-[#E2DFD7] rounded-md p-9 text-center space-y-3">
+          <p className="text-sm font-medium text-[#18181B]">
+            Đường băng hôm nay đang trống
+          </p>
+          <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+            Dán tin nhắn Zalo, Email giao việc hoặc đề cương môn học qua{' '}
+            <span className="font-mono text-[#18181B]">Ctrl + K</span> để tự động tạo lộ trình nộp bài và quy tắc kiểm duyệt.
+          </p>
           <button
             type="button"
-            onClick={() => setRunwayTab('mine')}
-            className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-              runwayTab === 'mine'
-                ? isWork
-                  ? 'border-[#1B4332] text-[#1A1A1A] font-semibold'
-                  : 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
-            }`}
+            onClick={onOpenCapture}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
           >
-            Việc của tôi{' '}
-            <span className="font-mono tabular-nums text-[#5C5A54]">
-              ({mineDeliverables.length})
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRunwayTab('waiting_for')}
-            className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-              runwayTab === 'waiting_for'
-                ? isWork
-                  ? 'border-[#1B4332] text-[#1A1A1A] font-semibold'
-                  : 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
-            }`}
-          >
-            Đang chờ phản hồi{' '}
-            <span className="font-mono tabular-nums text-[#5C5A54]">
-              ({waitingDeliverables.length})
-            </span>
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Dán tin nhắn giao việc bằng Ctrl + K
           </button>
         </div>
-
-        {displayedDeliverables.length === 0 ? (
-          <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center">
-            <p className="text-sm text-[#5C5A54]">
-              {runwayTab === 'waiting_for'
-                ? 'Hiện chưa có hạng mục nào đang chờ phản hồi từ đối tác hoặc thành viên khác.'
-                : 'Chưa có đầu việc nộp bài hoặc bàn giao nào trong không gian này.'}
-            </p>
-            <button
-              type="button"
-              onClick={onOpenCapture}
-              className="mt-3 px-4 py-2 text-xs font-medium text-[#1A1A1A] bg-[#EFECE6] hover:bg-[#E2DFD7] rounded-md transition-colors cursor-pointer"
-            >
-              Dán tin nhắn giao việc bằng Ctrl + K
-            </button>
-          </div>
-        ) : (
-          <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
-            {displayedDeliverables.map((del) => {
-              const space = spaceMap.get(del.space_id);
-              const linkedStakeholder = space?.stakeholder_id
-                ? stakeholderMap.get(space.stakeholder_id) || null
-                : null;
-              const done = isDeliverableDone(del.pipeline_stage);
-              const urgency = getDeadlineUrgency(del.due_at, done);
-              const reminder = getMultiStageReminder(del.due_at, done);
-              const linkedRuleCount = rules.filter((r) => r.space_id === del.space_id).length;
-              const shouldBlur = privacyMode && (del.is_sensitive || space?.is_sensitive || isWork);
-              const isReminderOpen = activeReminderId === del.id;
-
-              const urgencyColor =
-                urgency.tone === 'error'
-                  ? 'text-[#B42318] font-medium'
-                  : urgency.tone === 'warning'
-                    ? 'text-[#B54708] font-medium'
-                    : urgency.tone === 'pass'
-                      ? 'text-[#166534] font-medium'
-                      : 'text-[#5C5A54]';
-
-              const reminderColor =
-                reminder.tone === 'error'
-                  ? 'text-[#B42318]'
-                  : reminder.tone === 'warning'
-                    ? 'text-[#B54708]'
-                    : reminder.tone === 'pass'
-                      ? 'text-[#166534]'
-                      : 'text-[#5C5A54]';
-
-              return (
-                <div key={del.id} className="px-5 py-4 space-y-3 hover:bg-[#F7F6F2]/60 transition-colors">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className={`min-w-0 flex-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
-                        <span className="font-mono font-medium text-[#1A1A1A]">
-                          {space?.code || 'CHUNG'}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="truncate">{space?.name || 'Không gian mặc định'}</span>
-                        {linkedStakeholder && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{linkedStakeholder.name}</span>
-                          </>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span>{del.channel}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums">{linkedRuleCount} quy tắc</span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onSelectSpace(del.space_id, 'deliverables')}
-                        className={`mt-1 text-left text-sm font-medium hover:underline cursor-pointer ${
-                          done ? 'line-through text-[#5C5A54]' : 'text-[#1A1A1A]'
-                        }`}
-                      >
-                        {del.title}
-                      </button>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5A54]">
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                          <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          {formatVnDateTime(del.due_at)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className={urgencyColor}>{urgency.label}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>Trạng thái: {del.pipeline_stage}</span>
-                      </div>
-
-                      <div className={`mt-1 text-[11px] font-mono ${reminderColor}`}>
-                        Nhắc việc: {reminder.label}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSingleIcs(del)}
-                        title="Tải tệp lịch (.ics) gồm 3 mốc nhắc: 3 ngày, 24h và 2h trước hạn"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#5C5A54] hover:text-[#1A1A1A] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        .ics
-                      </button>
-
-                      {del.direction === 'waiting_for' ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleReminder(del)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                            isReminderOpen
-                              ? accentBtn
-                              : 'text-[#1A1A1A] bg-white hover:bg-[#EFECE6] border border-[#E2DFD7]'
-                          }`}
-                        >
-                          <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          {isReminderOpen ? 'Đóng mẫu nhắc' : 'Tạo tin nhắn nhắc lịch sự'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onOpenAuditor(del.id)}
-                          className="px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white hover:bg-[#EFECE6] border border-[#E2DFD7] rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          Kiểm duyệt bản nháp
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onSelectSpace(del.space_id, 'deliverables')}
-                        className="px-3 py-1.5 text-xs font-medium text-[#5C5A54] hover:text-[#1A1A1A] bg-[#F7F6F2] hover:bg-[#EFECE6] border border-[#E2DFD7] rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Chi tiết
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Polite Follow-up Message Drawer for Waiting-For items */}
-                  {del.direction === 'waiting_for' && isReminderOpen && (
-                    <div className="bg-[#F7F6F2] border border-[#E2DFD7] rounded-md p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#1A1A1A]">
-                          Mẫu tin nhắn nhắc tiến độ lịch sự
-                          {linkedStakeholder ? ` — gửi ${linkedStakeholder.name}` : ''}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyReminder(del.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] cursor-pointer"
-                        >
-                          {copiedId === del.id ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-[#166534]" strokeWidth={1.5} />
-                              Đã sao chép
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
-                              Sao chép tin nhắn
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <textarea
-                        rows={5}
-                        value={reminderDrafts[del.id] || ''}
-                        onChange={(e) =>
-                          setReminderDrafts((prev) => ({
-                            ...prev,
-                            [del.id]: e.target.value,
-                          }))
-                        }
-                        className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-[#E2DFD7] rounded text-[#1A1A1A] focus:outline-none focus:border-[#1E3A5F]"
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Stakeholder Mini-CRM (FR-06.4) */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#5C5A54]" strokeWidth={1.5} />
-              <h2 className="text-base font-semibold text-[#1A1A1A]">
-                Danh bạ bên liên quan (Stakeholder Mini-CRM)
+      ) : (
+        <div className="space-y-6">
+          {/* Group 1: QUÁ HẠN & HÔM NAY */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#B42318]">
+                QUÁ HẠN &amp; HÔM NAY ({runwayGroups.overdueAndToday.length})
               </h2>
+              <span className="text-[11px] font-mono text-[#8A857C]">≤ 24 giờ</span>
             </div>
-            <p className="text-xs text-[#5C5A54] mt-0.5">
-              Lưu thông tin liên hệ và quy ước làm việc phi chính thức của{' '}
-              {isWork ? 'Khách hàng, Quản lý & Đối tác' : 'Giảng viên & Trợ giảng'}, gắn trực tiếp với từng không gian.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={openCreateStakeholder}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
-            Thêm liên hệ mới
-          </button>
-        </div>
+            {runwayGroups.overdueAndToday.length === 0 ? (
+              <div className="bg-white border border-[#E2DFD7] rounded-md px-5 py-3.5 text-xs text-[#8A857C]">
+                Không có đầu việc nào quá hạn hoặc đến hạn trong hôm nay.
+              </div>
+            ) : (
+              <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+                {runwayGroups.overdueAndToday.map(renderDeliverableRow)}
+              </div>
+            )}
+          </section>
 
-        {showStakeholderForm && (
-          <form
-            onSubmit={handleSaveStakeholder}
-            className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-2.5">
-              <span className="text-xs font-semibold text-[#1A1A1A]">
-                {editingStakeholderId ? 'Cập nhật thông tin liên hệ' : 'Thêm người phụ trách / đối tác mới'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowStakeholderForm(false)}
-                className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
-              >
-                <X className="w-4 h-4" strokeWidth={1.5} />
-              </button>
+          {/* Group 2: 3 NGÀY TỚI */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#B54708]">
+                3 NGÀY TỚI ({runwayGroups.nextThreeDays.length})
+              </h2>
+              <span className="text-[11px] font-mono text-[#8A857C]">24h – 72h</span>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
-                  Họ và tên *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={stName}
-                  onChange={(e) => setStName(e.target.value)}
-                  placeholder={isWork ? 'VD: Chị Lan Anh (Client Director)' : 'VD: TS. Nguyễn Minh Quân'}
-                  className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
-                />
+            {runwayGroups.nextThreeDays.length === 0 ? (
+              <div className="bg-white border border-[#E2DFD7] rounded-md px-5 py-3.5 text-xs text-[#8A857C]">
+                Không có đầu việc cần nộp trong 3 ngày tới.
               </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
-                  Vai trò / Chức vụ
-                </label>
-                <input
-                  type="text"
-                  value={stRole}
-                  onChange={(e) => setStRole(e.target.value)}
-                  placeholder={isWork ? 'Account Director · NovaRetail' : 'Giảng viên phụ trách học phần'}
-                  className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
-                />
+            ) : (
+              <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+                {runwayGroups.nextThreeDays.map(renderDeliverableRow)}
               </div>
+            )}
+          </section>
 
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
-                  Phương thức liên lạc (Email, Zalo, Slack, Khung giờ tiếp nhận)
-                </label>
-                <input
-                  type="text"
-                  value={stContact}
-                  onChange={(e) => setStContact(e.target.value)}
-                  placeholder="VD: email@company.vn · Slack #client-q4 (phản hồi 9h–17h)"
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
-                />
+          {/* Group 3: ĐANG CHỜ PHẢN HỒI - WAITING FOR */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+                ĐANG CHỜ PHẢN HỒI — WAITING FOR ({runwayGroups.waitingFor.length})
+              </h2>
+              <span className="text-[11px] text-[#8A857C]">Phụ thuộc bên thứ ba</span>
+            </div>
+            {runwayGroups.waitingFor.length === 0 ? (
+              <div className="bg-white border border-[#E2DFD7] rounded-md px-5 py-3.5 text-xs text-[#8A857C]">
+                Không có hạng mục nào đang chờ phản hồi từ đối tác hoặc thành viên nhóm.
               </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
-                  Quy ước làm việc phi chính thức (Unspoken Rules)
-                </label>
-                <textarea
-                  rows={2}
-                  value={stUnspokenRules}
-                  onChange={(e) => setStUnspokenRules(e.target.value)}
-                  placeholder="VD: Tiêu đề email bắt buộc có [Mã dự án], luôn xuất file PDF, không gửi tin sau 20h..."
-                  className="w-full px-3 py-2 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded-md focus:outline-none focus:bg-white focus:border-[#1E3A5F]"
-                />
+            ) : (
+              <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+                {runwayGroups.waitingFor.map(renderDeliverableRow)}
               </div>
+            )}
+          </section>
 
-              {spaces.length > 0 && (
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-[#5C5A54] mb-1.5">
-                    Gắn với {isWork ? 'Dự án / Khách hàng' : 'Môn học'}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {spaces.map((sp) => {
-                      const checked = stLinkedSpaceIds.includes(sp.id);
-                      return (
-                        <label
-                          key={sp.id}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border cursor-pointer ${
-                            checked
-                              ? 'bg-[#EFECE6] border-[#1A1A1A] text-[#1A1A1A] font-medium'
-                              : 'bg-[#F7F6F2] border-[#E2DFD7] text-[#5C5A54]'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleLinkedSpace(sp.id)}
-                            className="accent-[#1E3A5F]"
-                          />
-                          <span className="font-mono">{sp.code}</span>
-                          <span>{sp.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+          {/* Remaining Upcoming (> 3 days) & Completed */}
+          {runwayGroups.laterAndDone.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setShowLaterAndDone((v) => !v)}
+                  className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] hover:text-[#18181B] cursor-pointer"
+                >
+                  LỊCH SẮP TỚI &amp; ĐÃ HOÀN THÀNH ({runwayGroups.laterAndDone.length}){' '}
+                  {showLaterAndDone ? '▾' : '▸'}
+                </button>
+              </div>
+              {showLaterAndDone && (
+                <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+                  {runwayGroups.laterAndDone.map(renderDeliverableRow)}
                 </div>
               )}
-            </div>
+            </section>
+          )}
+        </div>
+      )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2DFD7]">
-              <button
-                type="button"
-                onClick={() => setShowStakeholderForm(false)}
-                className="px-3 py-1.5 text-xs text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className={`px-4 py-1.5 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
-              >
-                {editingStakeholderId ? 'Lưu thay đổi' : 'Lưu liên hệ'}
-              </button>
-            </div>
-          </form>
-        )}
+      {/* Stakeholder Mini-CRM */}
+      <div className="pt-2">{renderStakeholderSection()}</div>
 
-        {stakeholders.length === 0 ? (
-          <div className="bg-white border border-[#E2DFD7] rounded-md p-6 text-center text-xs text-[#5C5A54]">
-            Chưa có danh bạ bên liên quan nào trong không gian này.
-          </div>
-        ) : (
-          <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
-            {stakeholders.map((st) => {
-              const linkedSpaces = spaces.filter((sp) => sp.stakeholder_id === st.id);
-              const shouldBlur = privacyMode && isWork;
-              return (
-                <div
-                  key={st.id}
-                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                >
-                  <div className={`min-w-0 flex-1 space-y-1 ${shouldBlur ? 'privacy-blur' : ''}`}>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-semibold text-[#1A1A1A] text-sm">{st.name}</span>
-                      <span aria-hidden="true" className="text-[#5C5A54]">
-                        ·
-                      </span>
-                      <span className="text-[#5C5A54]">{st.role}</span>
-                      {linkedSpaces.length > 0 && (
-                        <>
-                          <span aria-hidden="true" className="text-[#5C5A54]">
-                            ·
-                          </span>
-                          <span className="font-mono text-[#1A1A1A]">
-                            {linkedSpaces.map((sp) => sp.code).join(', ')}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    {st.contact_info && (
-                      <div className="text-xs font-mono text-[#5C5A54]">{st.contact_info}</div>
-                    )}
-                    {st.unspoken_rules_text && (
-                      <p className="text-xs text-[#1A1A1A] leading-relaxed pt-1">
-                        <span className="text-[#5C5A54] font-medium">Quy ước: </span>
-                        {st.unspoken_rules_text}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditStakeholder(st)}
-                      aria-label={`Chỉnh sửa ${st.name}`}
-                      className="p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteStakeholder(st.id)}
-                      aria-label={`Xóa ${st.name}`}
-                      className="p-1.5 text-[#5C5A54] hover:text-[#B42318] hover:bg-[#FEF3F2] rounded cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Secondary Row: Spaces Quick Access + Recent Notes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-2">
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-[#1A1A1A]">
+      {/* Quick Spaces & Recent Notes */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+        <section className="space-y-2.5">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
             {isWork ? 'Dự án đang vận hành' : 'Môn học trong học kỳ'}
           </h2>
           <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
@@ -909,34 +1020,39 @@ export function TodayView({
                   key={sp.id}
                   type="button"
                   onClick={() => onSelectSpace(sp.id, 'notes')}
-                  className="w-full text-left px-4 py-3.5 hover:bg-[#F7F6F2] transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full text-left px-4 py-3 hover:bg-[#F7F6F2] transition-colors flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className={`min-w-0 ${shouldBlur ? 'privacy-blur' : ''}`}>
                     <div className="flex items-center gap-2">
-                      <FolderOpen className="w-4 h-4 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
-                      <span className="font-mono text-xs font-medium text-[#5C5A54]">
+                      <FolderOpen
+                        className="w-3.5 h-3.5 text-[#8A857C] shrink-0"
+                        strokeWidth={1.5}
+                      />
+                      <span className="font-mono text-xs font-medium text-[#57534E]">
                         {sp.code}
                       </span>
-                      <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                      <span className="text-sm font-medium text-[#18181B] truncate">
                         {sp.name}
                       </span>
                     </div>
-                    <div className="mt-1 pl-6 text-xs text-[#5C5A54] tabular-nums">
+                    <div className="mt-0.5 pl-5.5 text-xs text-[#8A857C] tabular-nums">
                       {sp.semester_or_client} · {spDocs} tài liệu · {spRules} quy tắc
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-[#5C5A54] shrink-0" strokeWidth={1.5} />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#8A857C] shrink-0" strokeWidth={1.5} />
                 </button>
               );
             })}
           </div>
         </section>
 
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-[#1A1A1A]">Ghi chép cập nhật gần đây</h2>
+        <section className="space-y-2.5">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+            Ghi chép cập nhật gần đây
+          </h2>
           <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
             {recentNotes.length === 0 ? (
-              <div className="p-5 text-xs text-[#5C5A54]">Chưa có ghi chép nào.</div>
+              <div className="p-5 text-xs text-[#57534E]">Chưa có ghi chép nào.</div>
             ) : (
               recentNotes.map((note) => {
                 const space = spaceMap.get(note.space_id);
@@ -946,10 +1062,10 @@ export function TodayView({
                     key={note.id}
                     type="button"
                     onClick={() => onSelectSpace(note.space_id, 'notes')}
-                    className="w-full text-left px-4 py-3.5 hover:bg-[#F7F6F2] transition-colors flex items-start justify-between gap-3 cursor-pointer"
+                    className="w-full text-left px-4 py-3 hover:bg-[#F7F6F2] transition-colors flex items-start justify-between gap-3 cursor-pointer"
                   >
                     <div className={`min-w-0 ${shouldBlur ? 'privacy-blur' : ''}`}>
-                      <div className="flex items-center gap-2 text-xs text-[#5C5A54]">
+                      <div className="flex items-center gap-2 text-xs text-[#8A857C]">
                         <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
                         <span className="font-mono">{space?.code || 'NOTE'}</span>
                         <span aria-hidden="true">·</span>
@@ -957,7 +1073,7 @@ export function TodayView({
                           {formatVnDateTime(note.updated_at)}
                         </span>
                       </div>
-                      <div className="mt-1 text-sm font-medium text-[#1A1A1A] truncate">
+                      <div className="mt-0.5 text-sm font-medium text-[#18181B] truncate">
                         {note.title}
                       </div>
                     </div>

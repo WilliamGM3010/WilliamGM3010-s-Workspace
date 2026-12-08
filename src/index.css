@@ -4,14 +4,22 @@
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
+  /* 3-Surface Paper Architecture */
+  --color-tray: #F0EEE8;
   --color-paper: #F7F6F2;
   --color-surface: #FFFFFF;
-  --color-stone-subtle: #EFECE6;
   --color-hairline: #E2DFD7;
-  --color-ink: #1A1A1A;
-  --color-ink-muted: #5C5A54;
+
+  /* Ink Hierarchy */
+  --color-ink: #18181B;
+  --color-ink-secondary: #57534E;
+  --color-ink-label: #8A857C;
+
+  /* Workspace Cognitive Accents */
   --color-accent-study: #1E3A5F;
   --color-accent-work: #1B4332;
+
+  /* Semantic Status Tones */
   --color-status-error: #B42318;
   --color-status-warning: #B54708;
   --color-status-pass: #166534;
@@ -22,7 +30,7 @@
   body {
     font-family: var(--font-sans);
     background-color: #F7F6F2;
-    color: #1A1A1A;
+    color: #18181B;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 

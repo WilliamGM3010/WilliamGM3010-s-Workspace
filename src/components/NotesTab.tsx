@@ -52,6 +52,9 @@ interface NotesTabProps {
   documentChunks: DocumentChunk[];
   deliverables: Deliverable[];
   rules: AtomicRule[];
+  externalRuleInsert?: { id: number; text: string } | null;
+  externalTimerTrigger?: number;
+  onOpenCapture?: () => void;
   onCreateNote: (note: NoteItem) => void;
   onUpdateNote: (note: NoteItem) => void;
   onDeleteNote: (noteId: string) => void;
@@ -74,6 +77,9 @@ export function NotesTab({
   documentChunks,
   deliverables,
   rules,
+  externalRuleInsert,
+  externalTimerTrigger,
+  onOpenCapture,
   onCreateNote,
   onUpdateNote,
   onDeleteNote,
@@ -82,6 +88,8 @@ export function NotesTab({
 }: NotesTabProps) {
   // === 100% React Hooks unconditionally at top ===
   const [activeNoteId, setActiveNoteId] = useState<string>(notes[0]?.id || '');
+  const lastInsertedIdRef = useRef<number>(0);
+  const lastTimerTriggerRef = useRef<number>(0);
   const [selectedText, setSelectedText] = useState('');
   const [extractDraft, setExtractDraft] = useState<{
     mode: 'rule' | 'deliverable';
@@ -216,6 +224,29 @@ export function NotesTab({
     }, 1000);
     return () => window.clearInterval(id);
   }, [timerRunning]);
+
+  // Listen to SmartSidecar "Insert Rule into Note" trigger
+  useEffect(() => {
+    if (!externalRuleInsert || externalRuleInsert.id === lastInsertedIdRef.current) return;
+    lastInsertedIdRef.current = externalRuleInsert.id;
+    if (!activeNote) return;
+    const body = activeNote.content_json.body;
+    const prefix = body.length > 0 && !body.endsWith('\n') ? '\n' : '';
+    onUpdateNote({
+      ...activeNote,
+      content_json: { body: `${body}${prefix}- [Quy tắc] ${externalRuleInsert.text}` },
+      updated_at: new Date().toISOString(),
+    });
+    setFeedbackBanner('Đã chèn quy tắc từ ngăn phụ vào bài ghi hiện tại.');
+    window.setTimeout(() => setFeedbackBanner(null), 2400);
+  }, [externalRuleInsert, activeNote, onUpdateNote]);
+
+  // Listen to SmartSidecar "Open Rehearsal Timer" trigger
+  useEffect(() => {
+    if (!externalTimerTrigger || externalTimerTrigger === lastTimerTriggerRef.current) return;
+    lastTimerTriggerRef.current = externalTimerTrigger;
+    setTimerOpen(true);
+  }, [externalTimerTrigger]);
 
   const showToast = (msg: string) => {
     setFeedbackBanner(msg);
@@ -700,17 +731,33 @@ export function NotesTab({
 
           {!activeNote ? (
             <div className="bg-white border border-[#E2DFD7] rounded-md p-10 text-center space-y-3">
-              <FileText className="w-6 h-6 text-[#5C5A54] mx-auto" strokeWidth={1.5} />
-              <p className="text-sm text-[#5C5A54]">
-                Tạo bài ghi chép đầu tiên để bắt đầu viết và sử dụng công cụ tác chiến trực tiếp.
-              </p>
-              <button
-                type="button"
-                onClick={() => handleNewNote(workspaceType === 'work' ? 'meeting' : 'lecture')}
-                className={`px-4 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
-              >
-                Tạo ghi chép mới
-              </button>
+              <FileText className="w-6 h-6 text-[#8A857C] mx-auto" strokeWidth={1.5} />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-[#18181B]">
+                  Chưa có bài ghi chép nào trong {space.code}
+                </p>
+                <p className="text-xs text-[#57534E] max-w-md mx-auto">
+                  Tạo bài ghi mới để dùng Split-Screen, Audio Bookmark &amp; lệnh <span className="font-mono text-[#18181B]">/luuy</span>, hoặc dán đề cương qua <span className="font-mono text-[#18181B]">Ctrl + K</span>.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleNewNote(workspaceType === 'work' ? 'meeting' : 'lecture')}
+                  className={`px-4 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+                >
+                  + Tạo ghi chép đầu tiên
+                </button>
+                {onOpenCapture && (
+                  <button
+                    type="button"
+                    onClick={onOpenCapture}
+                    className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+                  >
+                    Mở Ctrl + K
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
@@ -1169,9 +1216,9 @@ export function NotesTab({
         </div>
       </div>
 
-      {/* V2.2: Compact Floating Agenda & Rehearsal Timer */}
+      {/* V2.2: Compact Floating Agenda & Rehearsal Timer (Solid Paper, zero blur) */}
       {timerOpen && (
-        <div className="fixed bottom-5 right-5 z-40 w-64 bg-white/95 backdrop-blur-md border border-[#E2DFD7] rounded-md p-4 space-y-3">
+        <div className="fixed bottom-5 right-5 z-40 w-64 bg-white border border-[#E2DFD7] rounded-md p-4 space-y-3">
           <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A1A1A]">
               <Timer className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />

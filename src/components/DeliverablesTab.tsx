@@ -46,6 +46,9 @@ interface DeliverablesTabProps {
   notes: NoteItem[];
   documents: DocumentItem[];
   studyPacks: StudyPack[];
+  selectedAuditDeliverableId?: string | null;
+  onSelectDeliverableForSidecar?: (deliverableId: string) => void;
+  onOpenCapture?: () => void;
   onAddDeliverable: (d: Deliverable) => void;
   onUpdateDeliverable: (d: Deliverable) => void;
   onDeleteDeliverable: (id: string) => void;
@@ -66,6 +69,9 @@ export function DeliverablesTab({
   notes,
   documents,
   studyPacks,
+  selectedAuditDeliverableId,
+  onSelectDeliverableForSidecar,
+  onOpenCapture,
   onAddDeliverable,
   onUpdateDeliverable,
   onDeleteDeliverable,
@@ -404,8 +410,31 @@ export function DeliverablesTab({
 
           {/* Deliverables List */}
           {sortedDeliverables.length === 0 ? (
-            <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center text-sm text-[#5C5A54]">
-              Chưa có đầu việc nộp bài nào cho không gian này.
+            <div className="bg-white border border-[#E2DFD7] rounded-md p-9 text-center space-y-3">
+              <p className="text-sm font-medium text-[#18181B]">
+                Chưa có đầu việc nộp bài nào cho {space.code}
+              </p>
+              <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+                Dán đề cương qua <span className="font-mono text-[#18181B]">Ctrl + K</span> để tự động tạo lộ trình nộp bài và quy tắc kiểm duyệt cho không gian này.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {onOpenCapture && (
+                  <button
+                    type="button"
+                    onClick={onOpenCapture}
+                    className={`px-3.5 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+                  >
+                    Dán đề cương qua Ctrl + K
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(true)}
+                  className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+                >
+                  + Thêm đầu việc thủ công
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
@@ -441,20 +470,28 @@ export function DeliverablesTab({
                         ? 'text-[#166534]'
                         : 'text-[#5C5A54]';
 
+                const isSelectedForSidecar = selectedAuditDeliverableId === del.id;
                 return (
                   <div
                     key={del.id}
-                    className="bg-white border border-[#E2DFD7] rounded-md p-5 space-y-4"
+                    onClick={() => onSelectDeliverableForSidecar?.(del.id)}
+                    className={`bg-white border rounded-md p-5 space-y-4 transition-colors ${
+                      isSelectedForSidecar
+                        ? isWork
+                          ? 'border-[#1B4332]'
+                          : 'border-[#1E3A5F]'
+                        : 'border-[#E2DFD7] hover:border-[#B8B3A8]'
+                    }`}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
                           <span>
                             {del.direction === 'waiting_for' ? 'Chờ phản hồi' : del.channel}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#1A1A1A]">
-                            <Clock className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#18181B]">
+                            <Clock className="w-3.5 h-3.5 text-[#8A857C]" strokeWidth={1.5} />
                             {formatVnDateTime(del.due_at)}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -462,14 +499,21 @@ export function DeliverablesTab({
                           {latestAudit && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="font-mono tabular-nums text-[#1A1A1A]">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectDeliverableForSidecar?.(del.id);
+                                }}
+                                className="font-mono tabular-nums font-medium text-[#18181B] underline underline-offset-2 cursor-pointer"
+                              >
                                 AI Audit v{latestAudit.version_number}: {latestAudit.readiness_score}%
-                              </span>
+                              </button>
                             </>
                           )}
                         </div>
 
-                        <h3 className="text-base font-semibold text-[#1A1A1A]">{del.title}</h3>
+                        <h3 className="text-base font-semibold text-[#18181B]">{del.title}</h3>
 
                         <div className={`text-[11px] font-mono ${reminderClass}`}>
                           Nhắc việc đa chặng: {reminder.label}

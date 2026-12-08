@@ -63,6 +63,10 @@ interface DocumentRepositoryProps {
   initialPreviewDocId?: string | null;
   initialHighlightPage?: number | null;
   onClearInitialPreview?: () => void;
+  externalSidecarPreview?: boolean;
+  selectedPreviewDocId?: string | null;
+  onSelectPreviewDoc?: (docId: string | null, page: number | null, query: string) => void;
+  onOpenCapture?: () => void;
   onAddDocument: (doc: DocumentItem, chunks?: DocumentChunk[]) => void;
   onDeleteDocument: (docId: string) => void;
   onCreateStudyPack: (pack: StudyPack) => void;
@@ -119,6 +123,10 @@ export function DocumentRepository({
   initialPreviewDocId,
   initialHighlightPage,
   onClearInitialPreview,
+  externalSidecarPreview = false,
+  selectedPreviewDocId,
+  onSelectPreviewDoc,
+  onOpenCapture,
   onAddDocument,
   onDeleteDocument,
   onCreateStudyPack,
@@ -191,11 +199,22 @@ export function DocumentRepository({
   // Handle jump-to-document from Ctrl+K
   useEffect(() => {
     if (initialPreviewDocId) {
-      setPreviewDocId(initialPreviewDocId);
-      setHighlightPage(initialHighlightPage ?? null);
+      if (externalSidecarPreview && onSelectPreviewDoc) {
+        onSelectPreviewDoc(initialPreviewDocId, initialHighlightPage ?? null, query);
+      } else {
+        setPreviewDocId(initialPreviewDocId);
+        setHighlightPage(initialHighlightPage ?? null);
+      }
       onClearInitialPreview?.();
     }
-  }, [initialPreviewDocId, initialHighlightPage, onClearInitialPreview]);
+  }, [
+    initialPreviewDocId,
+    initialHighlightPage,
+    onClearInitialPreview,
+    externalSidecarPreview,
+    onSelectPreviewDoc,
+    query,
+  ]);
 
   // Auto-scroll right preview drawer directly to the matched page chunk
   useEffect(() => {
@@ -431,8 +450,12 @@ export function DocumentRepository({
       setNewContent('');
       setSelectedFile(null);
       setShowAddForm(false);
-      setPreviewDocId(doc.id);
-      setHighlightPage(indexedChunks[0]?.page_number ?? null);
+      if (externalSidecarPreview && onSelectPreviewDoc) {
+        onSelectPreviewDoc(doc.id, indexedChunks[0]?.page_number ?? null, '');
+      } else {
+        setPreviewDocId(doc.id);
+        setHighlightPage(indexedChunks[0]?.page_number ?? null);
+      }
     } finally {
       setUploading(false);
       setIndexingStatus(null);
@@ -887,25 +910,53 @@ export function DocumentRepository({
 
         {/* Document List Table */}
         {displayedHits.length === 0 ? (
-          <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center">
-            <p className="text-sm text-[#5C5A54]">
-              Không tìm thấy tài liệu nào khớp với truy vấn và bộ lọc hiện tại.
+          <div className="bg-white border border-[#E2DFD7] rounded-md p-9 text-center space-y-3">
+            <p className="text-sm font-medium text-[#18181B]">
+              {query || activePackId
+                ? 'Không tìm thấy tài liệu nào khớp với truy vấn hiện tại'
+                : 'Kho tài liệu đang trống'}
             </p>
-            {(query || activePackId) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setPhaseFilter('all');
-                  setTypeFilter('all');
-                  setActivePackId(null);
-                  if (!fixedSpaceId) setSpaceFilter('all');
-                }}
-                className="mt-3 px-3.5 py-1.5 text-xs font-medium text-[#1A1A1A] bg-[#EFECE6] hover:bg-[#E2DFD7] rounded-md cursor-pointer"
-              >
-                Đặt lại bộ lọc
-              </button>
-            )}
+            <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+              {query || activePackId
+                ? 'Thử xóa bộ lọc hoặc mở rộng tìm kiếm sang toàn hệ thống.'
+                : 'Tải lên slide, đề cương PDF/DOCX hoặc dán đề cương qua Ctrl + K để tự động lập chỉ mục tìm kiếm ngữ nghĩa.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {query || activePackId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setPhaseFilter('all');
+                    setTypeFilter('all');
+                    setActivePackId(null);
+                    if (!fixedSpaceId) setSpaceFilter('all');
+                  }}
+                  className="px-3.5 py-1.5 text-xs font-medium text-[#18181B] bg-[#F0EEE8] hover:bg-[#E2DFD7] rounded-md cursor-pointer"
+                >
+                  Đặt lại bộ lọc
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(true)}
+                    className={`px-3.5 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+                  >
+                    + Tải tài liệu đầu tiên
+                  </button>
+                  {onOpenCapture && (
+                    <button
+                      type="button"
+                      onClick={onOpenCapture}
+                      className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+                    >
+                      Dán đề cương qua Ctrl + K
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         ) : (
           <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
@@ -913,31 +964,38 @@ export function DocumentRepository({
               const doc = hit.document;
               const space = spaceMap.get(doc.space_id);
               const ws = workspaceMap.get(doc.workspace_id);
-              const isSelectedForPreview = previewDocId === doc.id;
+              const isSelectedForPreview = externalSidecarPreview
+                ? selectedPreviewDocId === doc.id
+                : previewDocId === doc.id;
               const isChecked = selectedDocIds.includes(doc.id);
               const docIsWork = ws?.type === 'work' || workspaceType === 'work';
               const shouldBlur =
                 privacyMode && (doc.is_sensitive || space?.is_sensitive || docIsWork);
               const chunkCount = chunkCountByDoc.get(doc.id) || 0;
 
+              const openDoc = () => {
+                if (externalSidecarPreview && onSelectPreviewDoc) {
+                  onSelectPreviewDoc(doc.id, hit.pageNumber ?? null, query);
+                } else {
+                  setPreviewDocId(doc.id);
+                  setHighlightPage(hit.pageNumber ?? null);
+                }
+              };
+
               return (
                 <div
                   key={doc.id}
-                  onClick={() => {
-                    setPreviewDocId(doc.id);
-                    setHighlightPage(hit.pageNumber ?? null);
-                  }}
+                  onClick={openDoc}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setPreviewDocId(doc.id);
-                      setHighlightPage(hit.pageNumber ?? null);
+                      openDoc();
                     }
                   }}
                   className={`px-5 py-3.5 transition-colors cursor-pointer ${
-                    isSelectedForPreview ? 'bg-[#EFECE6]/75' : 'hover:bg-[#F7F6F2]'
+                    isSelectedForPreview ? 'bg-[#F0EEE8]/85' : 'hover:bg-[#F7F6F2]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -1092,9 +1150,9 @@ export function DocumentRepository({
         )}
       </div>
 
-      {/* Floating Bottom Study Pack Bundler Bar (visible when >=1 document selected) */}
+      {/* Floating Bottom Study Pack Bundler Bar (Solid Paper, zero blur) */}
       {selectedDocIds.length > 0 && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl bg-white/95 backdrop-blur-md border border-[#E2DFD7] rounded-md px-4 py-3">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl bg-white border border-[#E2DFD7] rounded-md px-4 py-3">
           <form
             onSubmit={handleBundleStudyPack}
             className="flex flex-col sm:flex-row sm:items-center gap-2.5"
@@ -1140,8 +1198,8 @@ export function DocumentRepository({
         </div>
       )}
 
-      {/* Right Slide-Over Preview Drawer with Exact Page Chunk Highlight */}
-      {previewDoc && (
+      {/* Right Slide-Over Preview Drawer (only when NOT using SmartSidecar) */}
+      {!externalSidecarPreview && previewDoc && (
         <div className="fixed inset-y-0 right-0 z-40 w-full max-w-lg bg-white border-l border-[#E2DFD7] flex flex-col">
           <div className="px-5 py-4 border-b border-[#E2DFD7] flex items-start justify-between gap-3 bg-[#F7F6F2]">
             <div className="min-w-0">

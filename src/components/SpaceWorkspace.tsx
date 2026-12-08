@@ -49,6 +49,13 @@ interface SpaceWorkspaceProps {
   initialPreviewDocId?: string | null;
   initialHighlightPage?: number | null;
   onClearInitialPreview?: () => void;
+  selectedPreviewDocId?: string | null;
+  onSelectPreviewDoc?: (docId: string | null, page: number | null, query: string) => void;
+  selectedAuditDeliverableId?: string | null;
+  onSelectDeliverableForSidecar?: (deliverableId: string) => void;
+  externalRuleInsert?: { id: number; text: string } | null;
+  externalTimerTrigger?: number;
+  onOpenCapture?: () => void;
   onChangeTab: (tab: SpaceTabKey) => void;
   onUpdateSpace: (space: Space) => void;
   onCreateNote: (note: NoteItem) => void;
@@ -91,6 +98,13 @@ export function SpaceWorkspace({
   initialPreviewDocId,
   initialHighlightPage,
   onClearInitialPreview,
+  selectedPreviewDocId,
+  onSelectPreviewDoc,
+  selectedAuditDeliverableId,
+  onSelectDeliverableForSidecar,
+  externalRuleInsert,
+  externalTimerTrigger,
+  onOpenCapture,
   onChangeTab,
   onUpdateSpace,
   onCreateNote,
@@ -148,27 +162,27 @@ export function SpaceWorkspace({
   ];
 
   const activeUnderline = isWork
-    ? 'border-[#1B4332] text-[#1A1A1A] font-semibold'
-    : 'border-[#1E3A5F] text-[#1A1A1A] font-semibold';
+    ? 'border-[#1B4332] text-[#18181B] font-semibold'
+    : 'border-[#1E3A5F] text-[#18181B] font-semibold';
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-7 space-y-6">
+    <div className="max-w-4xl mx-auto px-5 sm:px-8 py-6 space-y-5">
       {/* Space Header */}
       <div className="space-y-3">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className={shouldBlurHeader ? 'privacy-blur' : ''}>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A54]">
-              <span className="font-mono font-semibold text-[#1A1A1A]">{space.code}</span>
-              <span aria-hidden="true">·</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+              <span className="font-mono font-semibold text-[#18181B]">{space.code}</span>
+              <span aria-hidden="true" className="text-[#8A857C]">·</span>
               <span>{space.semester_or_client}</span>
               {stakeholder && (
                 <>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true" className="text-[#8A857C]">·</span>
                   <span>{stakeholder.name}</span>
                 </>
               )}
             </div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#1A1A1A]">
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B]">
               {space.name}
             </h1>
           </div>
@@ -333,6 +347,9 @@ export function SpaceWorkspace({
             documentChunks={documentChunks}
             deliverables={deliverables}
             rules={rules}
+            externalRuleInsert={externalRuleInsert}
+            externalTimerTrigger={externalTimerTrigger}
+            onOpenCapture={onOpenCapture}
             onCreateNote={onCreateNote}
             onUpdateNote={onUpdateNote}
             onDeleteNote={onDeleteNote}
@@ -358,6 +375,10 @@ export function SpaceWorkspace({
             initialPreviewDocId={initialPreviewDocId}
             initialHighlightPage={initialHighlightPage}
             onClearInitialPreview={onClearInitialPreview}
+            externalSidecarPreview
+            selectedPreviewDocId={selectedPreviewDocId}
+            onSelectPreviewDoc={onSelectPreviewDoc}
+            onOpenCapture={onOpenCapture}
             onAddDocument={onAddDocument}
             onDeleteDocument={onDeleteDocument}
             onCreateStudyPack={(pack) => onSaveStudyPack(pack, true)}
@@ -372,6 +393,7 @@ export function SpaceWorkspace({
             space={space}
             workspaceType={workspaceType}
             rules={rules}
+            onOpenCapture={onOpenCapture}
             onAddRule={onAddRule}
             onUpdateRule={onUpdateRule}
             onDeleteRule={onDeleteRule}
@@ -389,6 +411,9 @@ export function SpaceWorkspace({
             notes={notes}
             documents={documents}
             studyPacks={studyPacks}
+            selectedAuditDeliverableId={selectedAuditDeliverableId}
+            onSelectDeliverableForSidecar={onSelectDeliverableForSidecar}
+            onOpenCapture={onOpenCapture}
             onAddDeliverable={onAddDeliverable}
             onUpdateDeliverable={onUpdateDeliverable}
             onDeleteDeliverable={onDeleteDeliverable}

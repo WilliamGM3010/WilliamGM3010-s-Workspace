@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Briefcase,
   CalendarClock,
+  Clock,
   Eye,
   EyeOff,
-  FileText,
   FolderKanban,
   FolderOpen,
   GraduationCap,
@@ -12,11 +12,13 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
-  Radio,
   RotateCcw,
   Search,
   ShieldCheck,
+  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -65,41 +67,18 @@ import {
   syncUpdateStakeholder,
   syncUpdateStudyPack,
 } from './services/storage';
-import { isDeliverableDone } from './utils/format';
+import { getDeadlineUrgency, isDeliverableDone } from './utils/format';
 import { TodayView } from './components/TodayView';
 import { DocumentRepository } from './components/DocumentRepository';
 import { SpaceWorkspace, type SpaceTabKey } from './components/SpaceWorkspace';
 import { CaptureModal } from './components/CaptureModal';
 import { AuditorView } from './components/AuditorView';
+import { SmartSidecar, type SidecarMainView } from './components/SmartSidecar';
 
-type MainView = 'today' | 'repository' | 'auditor' | 'space';
-
-function getVnClockNow(): { timeLabel: string; weekdayVi: string; hour: number } {
-  const now = new Date();
-  const timeLabel = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(now);
-  const weekdayVi = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    weekday: 'short',
-  }).format(now);
-  const hourStr = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    hour12: false,
-  }).format(now);
-  return {
-    timeLabel,
-    weekdayVi,
-    hour: Number(hourStr) || 9,
-  };
-}
+type MainView = SidecarMainView;
 
 export default function App() {
-  // 100% Hooks unconditionally declared at top
+  // === 100% React Hooks unconditionally declared at top ===
   const [db, setDb] = useState<DatabaseState>(() => loadDatabase());
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(
     () =>
@@ -113,22 +92,40 @@ export default function App() {
   );
   const [activeSpaceTab, setActiveSpaceTab] = useState<SpaceTabKey>('notes');
 
+  // 3-Pane Spatial Desk toggles
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidecarOpen, setSidecarOpen] = useState(true);
+  const [mobileSidecarOpen, setMobileSidecarOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [privacyMode, setPrivacyMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Modals & Auditor launch states
   const [captureOpen, setCaptureOpen] = useState(false);
   const [auditorDeliverableId, setAuditorDeliverableId] = useState<string | undefined>(
     undefined
   );
+  const [auditorRecheckSessionId, setAuditorRecheckSessionId] = useState<string | null>(null);
   const [auditorPrefillDoc, setAuditorPrefillDoc] = useState<DocumentItem | null>(null);
 
-  // Document jump preview state (from Ctrl+K semantic search)
+  // SmartSidecar shared preview & inspector states
+  const [sidecarDocId, setSidecarDocId] = useState<string | null>(null);
+  const [sidecarDocPage, setSidecarDocPage] = useState<number | null>(null);
+  const [sidecarDocQuery, setSidecarDocQuery] = useState<string>('');
+  const [sidecarAuditDeliverableId, setSidecarAuditDeliverableId] = useState<string | null>(
+    null
+  );
+
+  // Cross-pane triggers from SmartSidecar -> NotesTab
+  const [pendingRuleInsert, setPendingRuleInsert] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
+  const [timerTriggerCount, setTimerTriggerCount] = useState(0);
+
+  // Document jump state from Ctrl+K
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [previewHighlightPage, setPreviewHighlightPage] = useState<number | null>(null);
-
-  // Live Session Cockpit state (Asia/Ho_Chi_Minh real-time clock + manual override)
-  const [vnClock, setVnClock] = useState(() => getVnClockNow());
-  const [manualLiveSpaceId, setManualLiveSpaceId] = useState<string>('');
 
   // Create new Space modal
   const [showNewSpaceModal, setShowNewSpaceModal] = useState(false);
@@ -137,19 +134,21 @@ export default function App() {
   const [newSpaceSubtitle, setNewSpaceSubtitle] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Tick every 60s so 24h/48h deadline indicators remain accurate in real time
+  const [clockTick, setClockTick] = useState(() => Date.now());
+
   useEffect(() => {
     saveDatabase(db);
   }, [db]);
 
-  // Update Vietnam clock every minute for Live Session Cockpit
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setVnClock(getVnClockNow());
+      setClockTick(Date.now());
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // Hydrate from Supabase if configured (automatically seeds once when workspaces is empty; falls back to localStorage on error)
+  // Hydrate from Supabase if configured (falls back to localStorage safely)
   useEffect(() => {
     let cancelled = false;
     void bootstrapDatabaseFromSupabase().then((remoteDb) => {
@@ -179,7 +178,7 @@ export default function App() {
     }, 3000);
   }, []);
 
-  // Global keyboard shortcuts: Ctrl+K / Cmd+K, Escape, Ctrl+\
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K, Ctrl+\, Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -191,6 +190,8 @@ export default function App() {
       } else if (e.key === 'Escape') {
         setCaptureOpen(false);
         setShowNewSpaceModal(false);
+        setMobileSidecarOpen(false);
+        setMobileMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -257,38 +258,78 @@ export default function App() {
     return db.stakeholders.find((st) => st.id === currentSpace.stakeholder_id) || null;
   }, [db.stakeholders, currentSpace]);
 
-  // Live Session Cockpit detection: manual override > calendar_keyword match > space with nearest open deliverable > first space
-  const liveSessionSpace = useMemo(() => {
-    if (workspaceSpaces.length === 0) return null;
-    if (manualLiveSpaceId) {
-      const manualMatch = workspaceSpaces.find((s) => s.id === manualLiveSpaceId);
-      if (manualMatch) return manualMatch;
+  // 48h Deadline Indicator Map per Space (shows subtle dot ONLY when a space has deadline <= 48h)
+  const spaceDeadlineStatusMap = useMemo(() => {
+    const map = new Map<string, 'critical' | 'soon'>();
+    for (const del of workspaceDeliverables) {
+      if (isDeliverableDone(del.pipeline_stage)) continue;
+      const diffHours = (new Date(del.due_at).getTime() - clockTick) / (1000 * 60 * 60);
+      if (diffHours <= 24) {
+        map.set(del.space_id, 'critical');
+      } else if (diffHours <= 48 && map.get(del.space_id) !== 'critical') {
+        map.set(del.space_id, 'soon');
+      }
     }
+    return map;
+  }, [workspaceDeliverables, clockTick]);
 
-    // Match space with calendar_keyword or nearest upcoming deliverable
-    const upcomingDeliverable = [...workspaceDeliverables]
+  // Live Session Cockpit: Most urgent deliverable within 24h (or nearest open deliverable)
+  const cockpitDeliverable = useMemo(() => {
+    const open = [...workspaceDeliverables]
       .filter((d) => !isDeliverableDone(d.pipeline_stage))
-      .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime())[0];
+      .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime());
+    if (open.length === 0) return null;
+    const nearest = open[0];
+    const diffHours = (new Date(nearest.due_at).getTime() - clockTick) / (1000 * 60 * 60);
+    const space = workspaceSpaces.find((s) => s.id === nearest.space_id) || null;
+    return {
+      deliverable: nearest,
+      space,
+      isWithin24h: diffHours <= 24,
+      urgency: getDeadlineUrgency(nearest.due_at, false),
+    };
+  }, [workspaceDeliverables, workspaceSpaces, clockTick]);
 
-    if (upcomingDeliverable) {
-      const sp = workspaceSpaces.find((s) => s.id === upcomingDeliverable.space_id);
-      if (sp) return sp;
+  const selectedSidecarDoc = useMemo(
+    () => (sidecarDocId ? db.documents.find((d) => d.id === sidecarDocId) || null : null),
+    [db.documents, sidecarDocId]
+  );
+
+  const openDeliverableCount = useMemo(
+    () => workspaceDeliverables.filter((d) => !isDeliverableDone(d.pipeline_stage)).length,
+    [workspaceDeliverables]
+  );
+
+  const isWork = activeWorkspace.type === 'work';
+  const accentActiveBtn = isWork
+    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+    : 'bg-[#1E3A5F] text-white border-[#1E3A5F]';
+
+  const breadcrumbText = useMemo(() => {
+    const wsLabel = isWork ? 'My Work Mode' : 'Study Mode';
+    if (activeView === 'today') return `${wsLabel} / Hôm nay`;
+    if (activeView === 'repository') return `${wsLabel} / Kho tài liệu tổng`;
+    if (activeView === 'auditor') return `${wsLabel} / AI Kiểm duyệt`;
+    if (activeView === 'contacts') return `${wsLabel} / Danh bạ & Quy ước`;
+    if (activeView === 'space' && currentSpace) {
+      return `${wsLabel} / ${currentSpace.code}`;
     }
+    return wsLabel;
+  }, [isWork, activeView, currentSpace]);
 
-    const withKeyword = workspaceSpaces.find((s) => Boolean(s.calendar_keyword?.trim()));
-    return withKeyword || workspaceSpaces[0];
-  }, [workspaceSpaces, workspaceDeliverables, manualLiveSpaceId]);
-
+  // === Handlers ===
   const handleSwitchWorkspace = (type: WorkspaceType) => {
     const target = db.workspaces.find((w) => w.type === type);
     if (!target) return;
     setActiveWorkspaceId(target.id);
     const firstSpace = db.spaces.find((s) => s.workspace_id === target.id);
     if (firstSpace) setActiveSpaceId(firstSpace.id);
-    setManualLiveSpaceId('');
     setActiveView('today');
     setAuditorDeliverableId(undefined);
+    setAuditorRecheckSessionId(null);
     setAuditorPrefillDoc(null);
+    setSidecarDocId(null);
+    setSidecarAuditDeliverableId(null);
     setMobileMenuOpen(false);
   };
 
@@ -303,17 +344,47 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  const handleOpenAuditor = (deliverableId?: string, prefillDoc?: DocumentItem) => {
+  const handleOpenAuditor = (
+    deliverableId?: string,
+    prefillDoc?: DocumentItem,
+    recheckSessionId?: string | null
+  ) => {
     setAuditorDeliverableId(deliverableId);
+    setAuditorRecheckSessionId(recheckSessionId || null);
     setAuditorPrefillDoc(prefillDoc || null);
     setActiveView('auditor');
     setMobileMenuOpen(false);
   };
 
+  const handleSelectPreviewDoc = useCallback(
+    (docId: string | null, page: number | null, query: string) => {
+      setSidecarDocId(docId);
+      setSidecarDocPage(page);
+      setSidecarDocQuery(query);
+      if (docId) {
+        if (!focusMode) setSidecarOpen(true);
+        if (window.innerWidth < 1280) {
+          setMobileSidecarOpen(true);
+        }
+      }
+    },
+    [focusMode]
+  );
+
+  const handleSelectDeliverableForSidecar = useCallback(
+    (deliverableId: string) => {
+      setSidecarAuditDeliverableId(deliverableId);
+      if (!focusMode) setSidecarOpen(true);
+      if (window.innerWidth < 1280) {
+        setMobileSidecarOpen(true);
+      }
+    },
+    [focusMode]
+  );
+
   const handleCreateSpace = (e: FormEvent) => {
     e.preventDefault();
     if (!newSpaceName.trim()) return;
-    const isWork = activeWorkspace.type === 'work';
     const created: Space = {
       id: generateId('sp'),
       workspace_id: activeWorkspace.id,
@@ -361,6 +432,10 @@ export default function App() {
       documents: prev.documents.filter((d) => d.id !== docId),
       document_chunks: prev.document_chunks.filter((c) => c.document_id !== docId),
     }));
+    if (sidecarDocId === docId) {
+      setSidecarDocId(null);
+      setSidecarDocPage(null);
+    }
     void syncDeleteDocument(docId);
     showToast('Đã xóa tài liệu khỏi kho.');
   };
@@ -421,6 +496,14 @@ export default function App() {
     void syncDeleteStakeholder(stakeholderId);
     affectedSpaces.forEach((sp) => void syncUpdateSpace(sp));
     showToast('Đã xóa liên hệ khỏi danh bạ.');
+  };
+
+  const handleUpdateDeliverable = (del: Deliverable) => {
+    setDb((prev) => ({
+      ...prev,
+      deliverables: prev.deliverables.map((d) => (d.id === del.id ? del : d)),
+    }));
+    void syncUpdateDeliverable(del);
   };
 
   const handleCommitCapture = (payload: {
@@ -503,8 +586,8 @@ export default function App() {
       audit_sessions: [session, ...prev.audit_sessions],
       audit_items: [...items, ...prev.audit_items],
     }));
-    // Zero Retention: only structured audit_sessions & audit_items are persisted to Supabase
     void syncCreateAuditSession(session, items);
+    setSidecarAuditDeliverableId(session.deliverable_id);
     showToast(
       `Hoàn tất kiểm duyệt v${session.version_number} — Điểm sẵn sàng ${session.readiness_score}%.`
     );
@@ -538,7 +621,7 @@ export default function App() {
   };
 
   const handleMarkDeliverableAudited = (deliverableId: string) => {
-    const nextStage = activeWorkspace.type === 'work' ? 'Đã qua AI QA' : 'Đã qua AI Audit';
+    const nextStage = isWork ? 'Đã qua AI QA' : 'Đã qua AI Audit';
     const existing = db.deliverables.find((d) => d.id === deliverableId);
     if (existing) {
       void syncUpdateDeliverable({ ...existing, pipeline_stage: nextStage });
@@ -552,31 +635,20 @@ export default function App() {
     showToast(`Đã cập nhật trạng thái đầu việc sang "${nextStage}".`);
   };
 
-  const isWork = activeWorkspace.type === 'work';
-  const sidebarHidden = focusMode || privacyMode;
-
-  const breadcrumbText = useMemo(() => {
-    const wsLabel = isWork ? 'My Work Mode' : 'Study Mode';
-    if (activeView === 'today') return `${wsLabel} / Hôm nay`;
-    if (activeView === 'repository') return `${wsLabel} / Kho tài liệu`;
-    if (activeView === 'auditor') return `${wsLabel} / AI Kiểm duyệt`;
-    if (activeView === 'space' && currentSpace) {
-      return `${wsLabel} / ${currentSpace.code} · ${currentSpace.name}`;
-    }
-    return wsLabel;
-  }, [isWork, activeView, currentSpace]);
+  const desktopSidebarVisible = !sidebarCollapsed && !focusMode && !privacyMode;
+  const desktopSidecarVisible = sidecarOpen && !focusMode;
 
   const sidebarContent = (
-    <div className="h-full flex flex-col bg-[#EFECE6]/70 border-r border-[#E2DFD7]">
-      {/* Brand Header */}
-      <div className="px-4 h-14 border-b border-[#E2DFD7] flex items-center justify-between shrink-0">
+    <div className="h-full flex flex-col bg-[#F0EEE8] text-[#18181B]">
+      {/* Brand Row (mobile drawer close + brand) */}
+      <div className="h-12 px-3.5 border-b border-[#E2DFD7] flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => {
             setActiveView('today');
             setMobileMenuOpen(false);
           }}
-          className="text-sm font-semibold tracking-tight text-[#1A1A1A] whitespace-nowrap cursor-pointer"
+          className="text-xs font-semibold tracking-tight text-[#18181B] whitespace-nowrap cursor-pointer"
         >
           Academic &amp; Work OS
         </button>
@@ -584,22 +656,22 @@ export default function App() {
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           aria-label="Đóng thanh điều hướng"
-          className="lg:hidden p-1 text-[#5C5A54] hover:text-[#1A1A1A]"
+          className="lg:hidden p-1 text-[#57534E] hover:text-[#18181B]"
         >
           <X className="w-4 h-4" strokeWidth={1.5} />
         </button>
       </div>
 
-      {/* Workspace Switcher: Study Mode <-> My Work Mode */}
-      <div className="p-3 border-b border-[#E2DFD7] space-y-2">
-        <div className="grid grid-cols-2 gap-1 p-0.5 bg-[#E2DFD7]/60 rounded-md">
+      {/* Sharp Flat Segmented Control: Study Mode <-> My Work Mode */}
+      <div className="p-2.5 border-b border-[#E2DFD7]">
+        <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-[#E2DFD7]/70 rounded">
           <button
             type="button"
             onClick={() => handleSwitchWorkspace('study')}
-            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-[11px] font-semibold rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
               !isWork
-                ? 'bg-white text-[#1E3A5F]'
-                : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                ? 'bg-[#1E3A5F] text-white'
+                : 'text-[#57534E] hover:text-[#18181B]'
             }`}
           >
             <GraduationCap className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
@@ -608,126 +680,94 @@ export default function App() {
           <button
             type="button"
             onClick={() => handleSwitchWorkspace('work')}
-            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-[11px] font-semibold rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
               isWork
-                ? 'bg-white text-[#1B4332]'
-                : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                ? 'bg-[#1B4332] text-white'
+                : 'text-[#57534E] hover:text-[#18181B]'
             }`}
           >
             <Briefcase className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
             My Work
           </button>
         </div>
-
-        {isWork && (
-          <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-[#1B4332]">
-            <Lock className="w-3 h-3 shrink-0" strokeWidth={1.5} />
-            <span className="truncate">Riêng tư tuyệt đối · Khóa chia sẻ</span>
-          </div>
-        )}
       </div>
 
-      {/* Core Navigation */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-6">
-        <div className="space-y-0.5">
+      {/* Primary Scrollable Navigation */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
+        {/* Today Runway Link */}
+        <div>
           <button
             type="button"
             onClick={() => {
               setActiveView('today');
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-2.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
               activeView === 'today'
-                ? 'bg-white text-[#1A1A1A] border border-[#E2DFD7]'
-                : 'text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6]'
+                ? 'bg-white text-[#18181B] border border-[#E2DFD7]'
+                : 'text-[#57534E] hover:text-[#18181B] hover:bg-[#E2DFD7]/45 border border-transparent'
             }`}
           >
             <span className="inline-flex items-center gap-2">
-              <CalendarClock className="w-4 h-4" strokeWidth={1.5} />
+              <CalendarClock className="w-3.5 h-3.5" strokeWidth={1.5} />
               Hôm nay
             </span>
-            <span className="font-mono tabular-nums text-[11px] text-[#5C5A54]">
-              {
-                workspaceDeliverables.filter((d) => !isDeliverableDone(d.pipeline_stage))
-                  .length
-              }
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveView('repository');
-              setMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center justify-between px-2.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-              activeView === 'repository'
-                ? 'bg-white text-[#1A1A1A] border border-[#E2DFD7]'
-                : 'text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <FolderKanban className="w-4 h-4" strokeWidth={1.5} />
-              Kho tài liệu
-            </span>
-            <span className="font-mono tabular-nums text-[11px] text-[#5C5A54]">
-              {workspaceDocuments.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleOpenAuditor(workspaceDeliverables[0]?.id)}
-            className={`w-full flex items-center justify-between px-2.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-              activeView === 'auditor'
-                ? 'bg-white text-[#1A1A1A] border border-[#E2DFD7]'
-                : 'text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-              AI Kiểm duyệt
-            </span>
-            <span className="font-mono tabular-nums text-[11px] text-[#5C5A54]">
-              {workspaceAuditSessions.length}
+            <span className="font-mono tabular-nums text-[11px] text-[#8A857C]">
+              {openDeliverableCount}
             </span>
           </button>
         </div>
 
-        {/* Spaces Tree (Courses or Projects) */}
-        <div className="space-y-1.5">
+        {/* Compact Spaces List with 48h Deadline Indicator Dot */}
+        <div className="space-y-1">
           <div className="px-2.5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-[#5C5A54]">
-              {isWork ? 'Dự án / Khách hàng' : 'Môn học'}
+            <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+              {isWork ? 'Dự án / Khách hàng' : 'Học tập · Môn học'}
             </span>
             <button
               type="button"
               onClick={() => setShowNewSpaceModal(true)}
-              aria-label={isWork ? 'Thêm dự án mới' : 'Thêm môn học mới'}
-              className="p-0.5 text-[#5C5A54] hover:text-[#1A1A1A] rounded cursor-pointer"
+              title={isWork ? 'Thêm dự án mới' : 'Thêm môn học mới'}
+              className="inline-flex items-center gap-0.5 text-[11px] text-[#57534E] hover:text-[#18181B] cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <Plus className="w-3 h-3" strokeWidth={1.5} />
+              <span>Thêm</span>
             </button>
           </div>
 
           <div className="space-y-0.5">
             {workspaceSpaces.map((sp) => {
               const isSelected = activeView === 'space' && currentSpace?.id === sp.id;
+              const deadlineAlert = spaceDeadlineStatusMap.get(sp.id);
               return (
                 <button
                   key={sp.id}
                   type="button"
                   onClick={() => handleSelectSpace(sp.id, 'notes')}
-                  className={`w-full text-left px-2.5 py-2 rounded-md transition-colors flex items-center gap-2 cursor-pointer ${
+                  className={`w-full text-left px-2.5 py-1.5 rounded transition-colors flex items-center gap-2 cursor-pointer ${
                     isSelected
-                      ? 'bg-white text-[#1A1A1A] border border-[#E2DFD7]'
-                      : 'text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6]'
+                      ? 'bg-white text-[#18181B] border border-[#E2DFD7]'
+                      : 'text-[#57534E] hover:text-[#18181B] hover:bg-[#E2DFD7]/45 border border-transparent'
                   }`}
                 >
-                  <FolderOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                  <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[#8A857C]" strokeWidth={1.5} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium truncate">{sp.name}</div>
-                    <div className="text-[11px] font-mono text-[#5C5A54]">{sp.code}</div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-medium truncate">{sp.name}</span>
+                      {deadlineAlert && (
+                        <span
+                          title={
+                            deadlineAlert === 'critical'
+                              ? 'Có đầu việc đến hạn trong 24 giờ hoặc quá hạn'
+                              : 'Có đầu việc đến hạn trong 48 giờ tới'
+                          }
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            deadlineAlert === 'critical' ? 'bg-[#B42318]' : 'bg-[#B54708]'
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <div className="text-[10px] font-mono text-[#8A857C]">{sp.code}</div>
                   </div>
                 </button>
               );
@@ -736,228 +776,315 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Quiet Footer Action */}
-      <div className="p-3 border-t border-[#E2DFD7]">
+      {/* Bottom Utilities Group */}
+      <div className="px-2.5 py-2.5 border-t border-[#E2DFD7] space-y-0.5 shrink-0">
+        <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+          Tiện ích
+        </div>
+
         <button
           type="button"
           onClick={() => {
-            const fresh = resetDatabaseToSeed();
-            setDb(fresh);
-            setActiveWorkspaceId(
-              fresh.workspaces.find((w) => w.type === 'study')?.id ||
-                fresh.workspaces[0]?.id ||
-                ''
-            );
-            setActiveSpaceId(fresh.spaces[0]?.id || '');
-            setManualLiveSpaceId('');
-            setActiveView('today');
-            showToast('Đã khôi phục toàn bộ dữ liệu mẫu ban đầu.');
+            setActiveView('repository');
+            setMobileMenuOpen(false);
           }}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded transition-colors cursor-pointer"
+          className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+            activeView === 'repository'
+              ? 'bg-white text-[#18181B] border border-[#E2DFD7]'
+              : 'text-[#57534E] hover:text-[#18181B] hover:bg-[#E2DFD7]/45 border border-transparent'
+          }`}
         >
-          <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
-          Khôi phục dữ liệu mẫu
+          <span className="inline-flex items-center gap-2">
+            <FolderKanban className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Kho tài liệu tổng
+          </span>
+          <span className="font-mono tabular-nums text-[11px] text-[#8A857C]">
+            {workspaceDocuments.length}
+          </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => handleOpenAuditor(workspaceDeliverables[0]?.id)}
+          className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+            activeView === 'auditor'
+              ? 'bg-white text-[#18181B] border border-[#E2DFD7]'
+              : 'text-[#57534E] hover:text-[#18181B] hover:bg-[#E2DFD7]/45 border border-transparent'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
+            AI Kiểm duyệt
+          </span>
+          <span className="font-mono tabular-nums text-[11px] text-[#8A857C]">
+            {workspaceAuditSessions.length}
+          </span>
+        </button>
+
+        {isWork && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('contacts');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+              activeView === 'contacts'
+                ? 'bg-white text-[#18181B] border border-[#E2DFD7]'
+                : 'text-[#57534E] hover:text-[#18181B] hover:bg-[#E2DFD7]/45 border border-transparent'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Users className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Danh bạ &amp; Quy ước
+            </span>
+            <span className="font-mono tabular-nums text-[11px] text-[#8A857C]">
+              {workspaceStakeholders.length}
+            </span>
+          </button>
+        )}
+
+        <div className="pt-1.5 mt-1.5 border-t border-[#E2DFD7]">
+          <button
+            type="button"
+            onClick={() => {
+              const fresh = resetDatabaseToSeed();
+              setDb(fresh);
+              setActiveWorkspaceId(
+                fresh.workspaces.find((w) => w.type === 'study')?.id ||
+                  fresh.workspaces[0]?.id ||
+                  ''
+              );
+              setActiveSpaceId(fresh.spaces[0]?.id || '');
+              setActiveView('today');
+              setSidecarDocId(null);
+              setSidecarAuditDeliverableId(null);
+              showToast('Đã khôi phục toàn bộ dữ liệu mẫu ban đầu.');
+            }}
+            className="w-full inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#8A857C] hover:text-[#18181B] rounded transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+            Khôi phục dữ liệu mẫu
+          </button>
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F7F6F2] text-[#1A1A1A]">
-      {/* Desktop Left Sidebar */}
-      {!sidebarHidden && (
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-          {sidebarContent}
-        </aside>
-      )}
+    <div className="h-screen overflow-hidden flex flex-col bg-[#F7F6F2] text-[#18181B]">
+      {/* Top Context Bar — Fixed h-12 (48px), 1px solid #E2DFD7 */}
+      <header className="h-12 shrink-0 bg-[#F7F6F2] border-b border-[#E2DFD7] px-3 sm:px-4 flex items-center justify-between gap-3 z-30">
+        {/* Left: Sidebar Toggle + Breadcrumb + Workspace Mode Marker */}
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Mở thanh điều hướng"
+            className="lg:hidden p-1.5 text-[#57534E] hover:text-[#18181B] rounded cursor-pointer"
+          >
+            <Menu className="w-4 h-4" strokeWidth={1.5} />
+          </button>
 
-      {/* Mobile Drawer Sidebar */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden bg-[#1A1A1A]/30"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setMobileMenuOpen(false);
-          }}
+          <button
+            type="button"
+            onClick={() => {
+              if (focusMode) {
+                setFocusMode(false);
+                setSidebarCollapsed(false);
+              } else {
+                setSidebarCollapsed((v) => !v);
+              }
+            }}
+            title={desktopSidebarVisible ? 'Thu gọn thanh điều hướng' : 'Mở thanh điều hướng'}
+            className="hidden lg:inline-flex p-1.5 text-[#57534E] hover:text-[#18181B] hover:bg-[#F0EEE8] rounded cursor-pointer"
+          >
+            {desktopSidebarVisible ? (
+              <PanelLeftClose className="w-4 h-4" strokeWidth={1.5} />
+            ) : (
+              <PanelLeftOpen className="w-4 h-4" strokeWidth={1.5} />
+            )}
+          </button>
+
+          <span className="text-xs font-medium text-[#57534E] truncate max-w-[160px] sm:max-w-[220px]">
+            {breadcrumbText}
+          </span>
+
+          {isWork ? (
+            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-semibold tracking-[0.04em] text-[#1B4332] bg-white border border-[#1B4332]/35 rounded-sm whitespace-nowrap">
+              <Lock className="w-2.5 h-2.5" strokeWidth={1.75} />
+              RIÊNG TƯ · KHÓA CHIA SẺ
+            </span>
+          ) : (
+            <span className="hidden md:inline-block text-[10px] font-mono font-semibold tracking-[0.06em] text-[#1E3A5F] whitespace-nowrap">
+              HỌC TẬP
+            </span>
+          )}
+        </div>
+
+        {/* Center: Subtle Omni-Bar (Ctrl+K trigger) */}
+        <button
+          type="button"
+          onClick={() => setCaptureOpen(true)}
+          className="flex-1 max-w-md h-8 px-3 bg-white border border-[#E2DFD7] hover:border-[#B8B3A8] rounded flex items-center justify-between gap-2 text-xs text-[#8A857C] hover:text-[#18181B] transition-colors cursor-pointer min-w-0"
         >
-          <aside className="w-64 h-full bg-[#F7F6F2]">{sidebarContent}</aside>
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Search className="w-3.5 h-3.5 shrink-0 text-[#8A857C]" strokeWidth={1.5} />
+            <span className="truncate">
+              Tìm tài liệu, quy tắc hoặc dán tin nhắn Zalo...
+            </span>
+          </span>
+          <kbd className="hidden sm:inline-block font-mono text-[10px] text-[#57534E] bg-[#F7F6F2] border border-[#E2DFD7] px-1.5 py-0.5 rounded shrink-0">
+            Ctrl K
+          </kbd>
+        </button>
+
+        {/* Right: Live Session Cockpit (24h urgency) + 3 Hairline Toggle Buttons */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {cockpitDeliverable && !focusMode && (
+            <button
+              type="button"
+              onClick={() => {
+                handleSelectSpace(cockpitDeliverable.deliverable.space_id, 'deliverables');
+                handleSelectDeliverableForSidecar(cockpitDeliverable.deliverable.id);
+              }}
+              title={`Mở nhanh: ${cockpitDeliverable.deliverable.title}`}
+              className={`hidden 2xl:inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] bg-white border border-[#E2DFD7] hover:border-[#B8B3A8] rounded transition-colors cursor-pointer max-w-[240px] ${
+                privacyMode && (cockpitDeliverable.deliverable.is_sensitive || isWork)
+                  ? 'privacy-blur'
+                  : ''
+              }`}
+            >
+              <Clock
+                className={`w-3 h-3 shrink-0 ${
+                  cockpitDeliverable.isWithin24h ? 'text-[#B42318]' : 'text-[#8A857C]'
+                }`}
+                strokeWidth={1.5}
+              />
+              <span className="font-mono font-semibold text-[#18181B] shrink-0">
+                {cockpitDeliverable.space?.code || 'TASK'}
+              </span>
+              <span className="truncate text-[#57534E]">
+                {cockpitDeliverable.deliverable.title}
+              </span>
+              <span
+                className={`font-mono tabular-nums shrink-0 ${
+                  cockpitDeliverable.urgency.tone === 'error'
+                    ? 'text-[#B42318] font-medium'
+                    : cockpitDeliverable.urgency.tone === 'warning'
+                      ? 'text-[#B54708] font-medium'
+                      : 'text-[#8A857C]'
+                }`}
+              >
+                {cockpitDeliverable.urgency.label}
+              </span>
+            </button>
+          )}
+
+          {/* Toggle 1: Focus Mode */}
+          <button
+            type="button"
+            onClick={() => setFocusMode((v) => !v)}
+            title="Focus Mode: Ẩn cả thanh điều hướng và ngăn phụ để tập trung tuyệt đối (Ctrl+\)"
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              focusMode
+                ? accentActiveBtn
+                : 'bg-white text-[#57534E] hover:text-[#18181B] border-[#E2DFD7]'
+            }`}
+          >
+            <PanelLeftClose className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span className="hidden lg:inline">Focus Mode</span>
+          </button>
+
+          {/* Toggle 2: Chống nhìn trộm (Privacy Mode) */}
+          <button
+            type="button"
+            onClick={() => setPrivacyMode((v) => !v)}
+            title="Chống nhìn trộm: Ẩn thanh điều hướng và làm mờ thông tin nhạy cảm / Work Mode"
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              privacyMode
+                ? accentActiveBtn
+                : 'bg-white text-[#57534E] hover:text-[#18181B] border-[#E2DFD7]'
+            }`}
+          >
+            {privacyMode ? (
+              <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
+            ) : (
+              <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+            )}
+            <span className="hidden lg:inline">Chống nhìn trộm</span>
+          </button>
+
+          {/* Toggle 3: Ngăn phụ (Smart Right Sidecar) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (window.innerWidth < 1280) {
+                setMobileSidecarOpen((v) => !v);
+              } else {
+                if (focusMode) setFocusMode(false);
+                setSidecarOpen((v) => !v);
+              }
+            }}
+            title="Bật / tắt Ngăn phụ ngữ cảnh"
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              desktopSidecarVisible || mobileSidecarOpen
+                ? accentActiveBtn
+                : 'bg-white text-[#57534E] hover:text-[#18181B] border-[#E2DFD7]'
+            }`}
+          >
+            {desktopSidecarVisible ? (
+              <PanelRightClose className="w-3.5 h-3.5" strokeWidth={1.5} />
+            ) : (
+              <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+            )}
+            <span className="hidden sm:inline">Ngăn phụ</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Quiet Privacy Mode Banner (only when active) */}
+      {privacyMode && (
+        <div className="shrink-0 px-4 py-1.5 bg-[#1B4332] text-white text-xs flex items-center justify-between gap-4">
+          <span>
+            Chế độ Chống nhìn trộm đang bật: Thanh điều hướng và dữ liệu nhạy cảm (Work Mode) đã được ẩn hoặc làm mờ.
+          </span>
+          <button
+            type="button"
+            onClick={() => setPrivacyMode(false)}
+            className="underline whitespace-nowrap cursor-pointer"
+          >
+            Tắt
+          </button>
         </div>
       )}
 
-      {/* Main Viewport Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Context Bar */}
-        <header className="sticky top-0 z-30 bg-[#F7F6F2]/95 border-b border-[#E2DFD7]">
-          <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
-            {/* Left: Menu / Uncollapse + Breadcrumb */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Mở thanh điều hướng"
-                className="lg:hidden p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] rounded-md cursor-pointer"
-              >
-                <Menu className="w-4 h-4" strokeWidth={1.5} />
-              </button>
+      {/* 3-Pane Spatial Desk Body */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* Pane 1: Left Sidebar (w-[232px], #F0EEE8) */}
+        {desktopSidebarVisible && (
+          <aside className="hidden lg:block w-[232px] shrink-0 h-full border-r border-[#E2DFD7]">
+            {sidebarContent}
+          </aside>
+        )}
 
-              {sidebarHidden && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFocusMode(false);
-                    setPrivacyMode(false);
-                  }}
-                  title="Hiện lại thanh điều hướng"
-                  className="hidden lg:inline-flex p-1.5 text-[#5C5A54] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded-md cursor-pointer"
-                >
-                  <PanelLeftOpen className="w-4 h-4" strokeWidth={1.5} />
-                </button>
-              )}
-
-              <span className="text-xs font-medium text-[#5C5A54] truncate">
-                {breadcrumbText}
-              </span>
-            </div>
-
-            {/* Right: Ctrl+K Trigger + Focus Mode + Privacy Mode */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCaptureOpen(true)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#5C5A54] hover:text-[#1A1A1A] hover:border-[#B8B3A8] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Search className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span className="hidden sm:inline">Nạp nhanh / Tìm kiếm...</span>
-                <span className="font-mono text-[11px] text-[#1A1A1A] pl-1">Ctrl+K</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFocusMode((v) => !v)}
-                title="Thu gọn thanh điều hướng để tập trung (Ctrl+\)"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
-                  focusMode
-                    ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-                    : 'bg-white text-[#5C5A54] hover:text-[#1A1A1A] border-[#E2DFD7]'
-                }`}
-              >
-                {focusMode ? (
-                  <PanelLeftOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-                ) : (
-                  <PanelLeftClose className="w-3.5 h-3.5" strokeWidth={1.5} />
-                )}
-                <span className="hidden md:inline">Focus</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPrivacyMode((v) => !v)}
-                title="Screen-Share Privacy Mode: Ẩn sidebar và làm mờ dữ liệu nhạy cảm khi trình chiếu"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
-                  privacyMode
-                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                    : 'bg-white text-[#5C5A54] hover:text-[#1A1A1A] border-[#E2DFD7]'
-                }`}
-              >
-                {privacyMode ? (
-                  <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
-                ) : (
-                  <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
-                )}
-                <span className="hidden md:inline">Riêng tư</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Live Session Cockpit — Calm hairline context strip */}
-          {liveSessionSpace && !focusMode && (
-            <div className="px-4 sm:px-6 py-1.5 border-t border-[#E2DFD7] bg-[#EFECE6]/55 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div
-                className={`flex flex-wrap items-center gap-2 min-w-0 ${
-                  privacyMode && (liveSessionSpace.is_sensitive || isWork) ? 'privacy-blur' : ''
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5 text-[#5C5A54] font-mono tabular-nums whitespace-nowrap">
-                  <Radio
-                    className={`w-3 h-3 ${isWork ? 'text-[#1B4332]' : 'text-[#1E3A5F]'}`}
-                    strokeWidth={1.75}
-                  />
-                  <span>
-                    {vnClock.weekdayVi} {vnClock.timeLabel}
-                  </span>
-                </span>
-                <span aria-hidden="true" className="text-[#5C5A54]">
-                  ·
-                </span>
-                <span className="text-[#5C5A54] whitespace-nowrap">
-                  {isWork ? 'Phiên làm việc:' : 'Buổi học hiện hành:'}
-                </span>
-                <select
-                  value={liveSessionSpace.id}
-                  onChange={(e) => setManualLiveSpaceId(e.target.value)}
-                  aria-label="Chọn phiên học hoặc họp hiện hành"
-                  className="bg-transparent font-medium text-[#1A1A1A] focus:outline-none cursor-pointer max-w-[260px] truncate"
-                >
-                  {workspaceSpaces.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      [{sp.code}] {sp.name}
-                    </option>
-                  ))}
-                </select>
-                {liveSessionSpace.calendar_keyword && (
-                  <span className="hidden md:inline text-[11px] font-mono text-[#5C5A54]">
-                    ({liveSessionSpace.calendar_keyword})
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleSelectSpace(liveSessionSpace.id, 'notes')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <FileText className="w-3 h-3 text-[#5C5A54]" strokeWidth={1.5} />
-                  Mở Ghi chú
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectSpace(liveSessionSpace.id, 'documents')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded hover:bg-[#EFECE6] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <FolderKanban className="w-3 h-3 text-[#5C5A54]" strokeWidth={1.5} />
-                  Tài liệu buổi này
-                </button>
-              </div>
-            </div>
-          )}
-        </header>
-
-        {/* Privacy Mode Notice Strip */}
-        {privacyMode && (
-          <div className="px-6 py-2 bg-[#1B4332] text-white text-xs flex items-center justify-between gap-4">
-            <span>
-              Chế độ Trình chiếu riêng tư đang bật: Thanh điều hướng và các mục nhạy cảm (Work Mode / tài liệu mật) đã được ẩn hoặc làm mờ.
-            </span>
-            <button
-              type="button"
-              onClick={() => setPrivacyMode(false)}
-              className="underline whitespace-nowrap cursor-pointer"
-            >
-              Tắt chế độ riêng tư
-            </button>
+        {/* Mobile Slide-In Left Sidebar Drawer */}
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-50 lg:hidden bg-[#18181B]/25"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            }}
+          >
+            <aside className="w-[248px] h-full border-r border-[#E2DFD7]">
+              {sidebarContent}
+            </aside>
           </div>
         )}
 
-        {/* Transient Action Toast */}
-        {toastMessage && (
-          <div className="fixed bottom-5 right-5 z-50 bg-[#1A1A1A] text-white text-xs px-4 py-2.5 rounded-md border border-[#1A1A1A]">
-            {toastMessage}
-          </div>
-        )}
-
-        {/* Main Active View */}
-        <main className="flex-1">
-          {activeView === 'today' && (
+        {/* Pane 2: Center Workspace Canvas (#F7F6F2, independent scroll) */}
+        <main className="flex-1 min-w-0 h-full overflow-y-auto bg-[#F7F6F2]">
+          {(activeView === 'today' || activeView === 'contacts') && (
             <TodayView
               workspace={activeWorkspace}
               spaces={workspaceSpaces}
@@ -967,10 +1094,12 @@ export default function App() {
               notes={workspaceNotes}
               documents={workspaceDocuments}
               privacyMode={privacyMode}
+              sectionMode={activeView === 'contacts' ? 'contacts' : 'runway'}
               onOpenCapture={() => setCaptureOpen(true)}
               onSelectSpace={handleSelectSpace}
               onOpenAuditor={(delId) => handleOpenAuditor(delId)}
               onOpenRepository={() => setActiveView('repository')}
+              onUpdateDeliverable={handleUpdateDeliverable}
               onCreateStakeholder={handleCreateStakeholder}
               onUpdateStakeholder={handleUpdateStakeholder}
               onDeleteStakeholder={handleDeleteStakeholder}
@@ -1003,6 +1132,10 @@ export default function App() {
                 setPreviewDocId(null);
                 setPreviewHighlightPage(null);
               }}
+              externalSidecarPreview
+              selectedPreviewDocId={sidecarDocId}
+              onSelectPreviewDoc={handleSelectPreviewDoc}
+              onOpenCapture={() => setCaptureOpen(true)}
               onAddDocument={handleAddDocument}
               onDeleteDocument={handleDeleteDocument}
               onCreateStudyPack={(pack) => handleSaveStudyPack(pack, true)}
@@ -1026,6 +1159,7 @@ export default function App() {
               auditSessions={workspaceAuditSessions}
               auditItems={db.audit_items}
               initialDeliverableId={auditorDeliverableId}
+              initialRecheckSessionId={auditorRecheckSessionId}
               prefillDocument={auditorPrefillDoc}
               onSaveAuditSession={handleSaveAuditSession}
               onToggleManualCheck={handleToggleManualCheck}
@@ -1060,6 +1194,13 @@ export default function App() {
                 setPreviewDocId(null);
                 setPreviewHighlightPage(null);
               }}
+              selectedPreviewDocId={sidecarDocId}
+              onSelectPreviewDoc={handleSelectPreviewDoc}
+              selectedAuditDeliverableId={sidecarAuditDeliverableId}
+              onSelectDeliverableForSidecar={handleSelectDeliverableForSidecar}
+              externalRuleInsert={pendingRuleInsert}
+              externalTimerTrigger={timerTriggerCount}
+              onOpenCapture={() => setCaptureOpen(true)}
               onChangeTab={setActiveSpaceTab}
               onUpdateSpace={(updated) => {
                 setDb((prev) => ({
@@ -1118,13 +1259,7 @@ export default function App() {
                 void syncCreateDeliverable(del);
                 showToast(`Đã tạo đầu việc "${del.title}".`);
               }}
-              onUpdateDeliverable={(del) => {
-                setDb((prev) => ({
-                  ...prev,
-                  deliverables: prev.deliverables.map((d) => (d.id === del.id ? del : d)),
-                }));
-                void syncUpdateDeliverable(del);
-              }}
+              onUpdateDeliverable={handleUpdateDeliverable}
               onDeleteDeliverable={(delId) => {
                 setDb((prev) => ({
                   ...prev,
@@ -1132,11 +1267,69 @@ export default function App() {
                 }));
                 void syncDeleteDeliverable(delId);
               }}
-              onOpenAuditor={handleOpenAuditor}
+              onOpenAuditor={(delId, prefillDoc) => handleOpenAuditor(delId, prefillDoc)}
             />
           )}
         </main>
+
+        {/* Pane 3: Smart Right Sidecar (Desktop w-[340px] + Mobile Bottom Sheet) */}
+        <SmartSidecar
+          desktopOpen={desktopSidecarVisible}
+          mobileOpen={mobileSidecarOpen}
+          onCloseMobile={() => setMobileSidecarOpen(false)}
+          workspaceType={activeWorkspace.type}
+          activeView={activeView}
+          activeSpaceTab={activeSpaceTab}
+          currentSpace={currentSpace}
+          currentStakeholder={currentStakeholder}
+          spaces={workspaceSpaces}
+          allSpaces={db.spaces}
+          stakeholders={workspaceStakeholders}
+          rules={workspaceRules}
+          spaceRules={
+            currentSpace ? db.rules.filter((r) => r.space_id === currentSpace.id) : []
+          }
+          deliverables={workspaceDeliverables}
+          spaceDeliverables={
+            currentSpace ? db.deliverables.filter((d) => d.space_id === currentSpace.id) : []
+          }
+          auditSessions={workspaceAuditSessions}
+          auditItems={db.audit_items}
+          studyPacks={workspaceStudyPacks}
+          selectedDoc={selectedSidecarDoc}
+          selectedDocHighlightPage={sidecarDocPage}
+          selectedDocQuery={sidecarDocQuery}
+          documentChunks={db.document_chunks}
+          selectedAuditDeliverableId={sidecarAuditDeliverableId}
+          privacyMode={privacyMode}
+          onSelectAuditDeliverableId={setSidecarAuditDeliverableId}
+          onClearSelectedDoc={() => {
+            setSidecarDocId(null);
+            setSidecarDocPage(null);
+            setSidecarDocQuery('');
+          }}
+          onDeleteDocument={handleDeleteDocument}
+          onSendDocToAuditor={(doc) => {
+            const matchDel = workspaceDeliverables.find((d) => d.space_id === doc.space_id);
+            handleOpenAuditor(matchDel?.id, doc);
+          }}
+          onInsertRuleToNote={(ruleText) =>
+            setPendingRuleInsert({ id: Date.now(), text: ruleText })
+          }
+          onOpenNotesTimer={() => setTimerTriggerCount((c) => c + 1)}
+          onToggleManualCheck={handleToggleManualCheck}
+          onOpenAuditor={handleOpenAuditor}
+          onSelectSpace={handleSelectSpace}
+          onOpenCapture={() => setCaptureOpen(true)}
+        />
       </div>
+
+      {/* Transient Action Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-4 right-4 z-50 bg-[#18181B] text-white text-xs px-3.5 py-2 rounded border border-[#18181B]">
+          {toastMessage}
+        </div>
+      )}
 
       {/* Unified AI Inbox & Semantic Search Modal (Ctrl+K) */}
       <CaptureModal
@@ -1162,6 +1355,7 @@ export default function App() {
           if (target.docId) {
             setPreviewDocId(target.docId);
             setPreviewHighlightPage(target.highlightPage ?? null);
+            handleSelectPreviewDoc(target.docId, target.highlightPage ?? null, '');
           }
           if (target.view === 'space' && target.spaceId) {
             handleSelectSpace(target.spaceId, target.tab || 'notes');
@@ -1176,7 +1370,7 @@ export default function App() {
       {/* New Course / Project Modal */}
       {showNewSpaceModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-[#1A1A1A]/25"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-[#18181B]/25"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setShowNewSpaceModal(false);
           }}
@@ -1186,13 +1380,13 @@ export default function App() {
             className="w-full max-w-md bg-white border border-[#E2DFD7] rounded-md p-6 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-[#E2DFD7] pb-3">
-              <h3 className="text-sm font-semibold text-[#1A1A1A]">
+              <h3 className="text-sm font-semibold text-[#18181B]">
                 {isWork ? 'Tạo Dự án / Khách hàng mới' : 'Thêm Môn học mới'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewSpaceModal(false)}
-                className="text-[#5C5A54] hover:text-[#1A1A1A] cursor-pointer"
+                className="text-[#57534E] hover:text-[#18181B] cursor-pointer"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -1200,7 +1394,7 @@ export default function App() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#57534E] mb-1">
                   {isWork ? 'Mã dự án (viết tắt)' : 'Mã môn học'}
                 </label>
                 <input
@@ -1213,7 +1407,7 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#57534E] mb-1">
                   {isWork ? 'Tên dự án / Khách hàng *' : 'Tên môn học *'}
                 </label>
                 <input
@@ -1229,7 +1423,7 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#5C5A54] mb-1">
+                <label className="block text-xs font-medium text-[#57534E] mb-1">
                   {isWork ? 'Phòng ban / Đối tác' : 'Học kỳ / Số tín chỉ'}
                 </label>
                 <input
@@ -1248,7 +1442,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowNewSpaceModal(false)}
-                className="px-3.5 py-2 text-xs text-[#5C5A54] cursor-pointer"
+                className="px-3.5 py-2 text-xs text-[#57534E] cursor-pointer"
               >
                 Hủy
               </button>

@@ -44,6 +44,7 @@ interface AuditorViewProps {
   auditSessions: AuditSession[];
   auditItems: AuditItem[];
   initialDeliverableId?: string;
+  initialRecheckSessionId?: string | null;
   prefillDocument?: DocumentItem | null;
   onSaveAuditSession: (session: AuditSession, items: AuditItem[]) => void;
   onToggleManualCheck: (sessionId: string, ruleId: string) => void;
@@ -131,6 +132,7 @@ export function AuditorView({
   auditSessions,
   auditItems,
   initialDeliverableId,
+  initialRecheckSessionId,
   prefillDocument,
   onSaveAuditSession,
   onToggleManualCheck,
@@ -147,7 +149,9 @@ export function AuditorView({
   const [fileMimeType, setFileMimeType] = useState<string | undefined>(undefined);
   const [slideImages, setSlideImages] = useState<SlideImagePayload[]>([]);
   const [selectedBriefRef, setSelectedBriefRef] = useState<string>('');
-  const [recheckFromSessionId, setRecheckFromSessionId] = useState<string | null>(null);
+  const [recheckFromSessionId, setRecheckFromSessionId] = useState<string | null>(
+    initialRecheckSessionId || null
+  );
   const [extractingFile, setExtractingFile] = useState(false);
 
   const [auditing, setAuditing] = useState(false);
@@ -159,14 +163,14 @@ export function AuditorView({
   useEffect(() => {
     if (initialDeliverableId) {
       setSelectedDeliverableId(initialDeliverableId);
-      setRecheckFromSessionId(null);
+      setRecheckFromSessionId(initialRecheckSessionId || null);
     } else if (
       deliverables.length > 0 &&
       !deliverables.some((d) => d.id === selectedDeliverableId)
     ) {
       setSelectedDeliverableId(deliverables[0].id);
     }
-  }, [initialDeliverableId, deliverables, selectedDeliverableId]);
+  }, [initialDeliverableId, initialRecheckSessionId, deliverables, selectedDeliverableId]);
 
   useEffect(() => {
     if (prefillDocument) {

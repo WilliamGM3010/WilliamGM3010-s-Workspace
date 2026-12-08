@@ -169,6 +169,7 @@ export function CaptureModal({
 }: CaptureModalProps) {
   // === 100% React Hooks unconditionally at the top BEFORE `if (!isOpen)` ===
   const [activeTab, setActiveTab] = useState<ModalTab>('quick');
+  const [lastAiTab, setLastAiTab] = useState<CaptureMode>('quick');
   const [rawText, setRawText] = useState('');
   const [preferredSpaceId, setPreferredSpaceId] = useState<string>('');
   const [preferredStakeholderId, setPreferredStakeholderId] = useState<string>('');
@@ -217,6 +218,26 @@ export function CaptureModal({
     }, 40);
     return () => window.clearTimeout(timer);
   }, [isOpen, activeTab]);
+
+  // Tab shortcut: quick-toggle between Tìm kiếm thông minh & Bóc tách AI Inbox
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleTabSwitch = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Do not hijack Tab when user is editing preview card draft fields
+      if (hasPreview && activeTab !== 'search') return;
+      e.preventDefault();
+      if (activeTab === 'search') {
+        setActiveTab(lastAiTab);
+      } else {
+        setLastAiTab(activeTab);
+        setActiveTab('search');
+      }
+      setErrorMsg(null);
+    };
+    window.addEventListener('keydown', handleTabSwitch);
+    return () => window.removeEventListener('keydown', handleTabSwitch);
+  }, [isOpen, activeTab, lastAiTab, hasPreview]);
 
   // Run Hybrid Search in Search tab
   useEffect(() => {
@@ -308,6 +329,9 @@ export function CaptureModal({
 
   const switchTab = (next: ModalTab) => {
     setActiveTab(next);
+    if (next !== 'search') {
+      setLastAiTab(next);
+    }
     setErrorMsg(null);
     if (next !== 'search') {
       setHasPreview(false);
@@ -507,15 +531,15 @@ export function CaptureModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-14 px-4 bg-[#1A1A1A]/25 backdrop-blur-md overflow-y-auto pb-12"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-14 px-4 bg-[#18181B]/25 backdrop-blur-sm overflow-y-auto pb-12"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl bg-white/95 backdrop-blur-md border border-[#E2DFD7] rounded-lg overflow-hidden">
-        {/* Top Modal Header with 3 AI Inbox Modes + Hybrid Search */}
-        <div className="px-4 py-3 border-b border-[#E2DFD7] bg-[#F7F6F2]/90 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#EFECE6] rounded-md border border-[#E2DFD7] overflow-x-auto">
+      <div className="w-full max-w-3xl bg-white/95 backdrop-blur-sm border border-[#E2DFD7] rounded-lg overflow-hidden">
+        {/* Top Modal Header with Tab-switchable Search & AI Inbox Modes */}
+        <div className="px-4 py-2.5 border-b border-[#E2DFD7] bg-[#F0EEE8] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-0.5 p-0.5 bg-[#E2DFD7]/60 rounded-md overflow-x-auto">
             {modeTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.key;
@@ -526,8 +550,8 @@ export function CaptureModal({
                   onClick={() => switchTab(tab.key)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-white text-[#1A1A1A]'
-                      : 'text-[#5C5A54] hover:text-[#1A1A1A]'
+                      ? 'bg-white text-[#18181B]'
+                      : 'text-[#57534E] hover:text-[#18181B]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -537,14 +561,25 @@ export function CaptureModal({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại Ctrl+K"
-            className="p-1 text-[#5C5A54] hover:text-[#1A1A1A] rounded cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" strokeWidth={1.5} />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              title="Nhấn phím Tab để chuyển nhanh giữa Tìm kiếm và Bóc tách AI"
+              className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#8A857C] whitespace-nowrap"
+            >
+              <kbd className="px-1.5 py-0.5 font-mono text-[10px] text-[#18181B] bg-white border border-[#E2DFD7] rounded">
+                Tab
+              </kbd>
+              <span>đổi chế độ</span>
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng hộp thoại Ctrl+K"
+              className="p-1 text-[#57534E] hover:text-[#18181B] rounded cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
 
         {/* AI Inbox Modes 1, 2, 3 */}

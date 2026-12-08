@@ -16,6 +16,7 @@ interface RulesTabProps {
   space: Space;
   workspaceType: WorkspaceType;
   rules: AtomicRule[];
+  onOpenCapture?: () => void;
   onAddRule: (rule: AtomicRule) => void;
   onUpdateRule: (rule: AtomicRule) => void;
   onDeleteRule: (ruleId: string) => void;
@@ -25,6 +26,7 @@ export function RulesTab({
   space,
   workspaceType,
   rules,
+  onOpenCapture,
   onAddRule,
   onUpdateRule,
   onDeleteRule,
@@ -278,8 +280,34 @@ export function RulesTab({
 
       {/* Rules List — Hairline table, zero pill enclosures */}
       {filteredRules.length === 0 ? (
-        <div className="bg-white border border-[#E2DFD7] rounded-md p-8 text-center text-sm text-[#5C5A54]">
-          Không có quy tắc nào trong bộ lọc hiện tại.
+        <div className="bg-white border border-[#E2DFD7] rounded-md p-9 text-center space-y-3">
+          <p className="text-sm font-medium text-[#18181B]">
+            {rules.length === 0
+              ? `Chưa có quy tắc kiểm duyệt nào cho ${space.code}`
+              : 'Không có quy tắc nào khớp với bộ lọc hiện tại'}
+          </p>
+          <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+            Dán đề cương hoặc nhận xét sửa bài qua{' '}
+            <span className="font-mono text-[#18181B]">Ctrl + K</span> để tự động tách quy tắc kiểm duyệt cho không gian này.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {onOpenCapture && (
+              <button
+                type="button"
+                onClick={onOpenCapture}
+                className={`px-3.5 py-2 text-xs font-medium rounded-md cursor-pointer ${accentBtn}`}
+              >
+                Dán đề cương / feedback qua Ctrl + K
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              className="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-[#F7F6F2] hover:bg-[#F0EEE8] border border-[#E2DFD7] rounded-md cursor-pointer"
+            >
+              + Thêm quy tắc thủ công
+            </button>
+          </div>
         </div>
       ) : (
         <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
