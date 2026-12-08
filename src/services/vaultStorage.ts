@@ -271,8 +271,12 @@ export async function fetchVaultEncryptedBundle(userId: string): Promise<VaultEn
 
 export async function saveVaultConfig(config: VaultConfig): Promise<{ error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
+  const ownerId = (config.user_id || '').trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId)) {
+    return { error: 'Cần đăng nhập tài khoản hợp lệ để lưu cấu hình Kho cá nhân.' };
+  }
   const payload = {
-    owner_id: config.user_id,
+    owner_id: ownerId,
     kdf_salt: config.salt,
     kdf_iterations: config.iterations,
     verify_iv: config.verify_iv,

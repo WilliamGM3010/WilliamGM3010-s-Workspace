@@ -430,8 +430,7 @@ export async function syncUpsertDrlSemester(semester: DrlSemester): Promise<void
     const ownerId = await resolveOwnerId(semester.owner_id);
     const nowIso = new Date().toISOString();
     const safeId = isValidUuid(semester.id) ? semester.id : generateDrlUuid();
-    const payload = {
-      id: safeId,
+    const fields = {
       owner_id: ownerId,
       semester_name: semester.semester_name.trim() || 'HK1 2026-2027',
       gpa_4: Number.isFinite(semester.gpa_4) ? semester.gpa_4 : 3.6,
@@ -440,16 +439,29 @@ export async function syncUpsertDrlSemester(semester: DrlSemester): Promise<void
       v_2_2_count: Math.max(0, Math.floor(semester.v_2_2_count || 0)),
       v_4_1_count: Math.max(0, Math.floor(semester.v_4_1_count || 0)),
       discipline_level: normalizeDiscipline(semester.discipline_level),
-      created_at: semester.created_at || nowIso,
       updated_at: nowIso,
     };
 
-    const { error } = await supabase
+    const { data: updatedRows, error: updateErr } = await supabase
       .from('drl_semesters')
-      .upsert(payload, { onConflict: 'id' });
+      .update(fields)
+      .eq('id', safeId)
+      .select('id');
 
-    if (error) {
-      console.warn('[Supabase] syncUpsertDrlSemester error:', error.message);
+    if (updateErr) {
+      console.warn('[Supabase] syncUpsertDrlSemester update error:', updateErr.message);
+      return;
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      const { error: insertErr } = await supabase.from('drl_semesters').insert({
+        id: safeId,
+        ...fields,
+        created_at: semester.created_at || nowIso,
+      });
+      if (insertErr) {
+        console.warn('[Supabase] syncUpsertDrlSemester insert error:', insertErr.message);
+      }
     }
   } catch (err) {
     console.warn('[Supabase] syncUpsertDrlSemester network error:', err);
@@ -472,8 +484,7 @@ export async function syncUpsertDrlActivity(activity: DrlActivity): Promise<void
   try {
     const ownerId = await resolveOwnerId(activity.owner_id);
     const safeId = isValidUuid(activity.id) ? activity.id : generateDrlUuid();
-    const payload = {
-      id: safeId,
+    const fields = {
       semester_id: activity.semester_id,
       owner_id: ownerId,
       title: activity.title.trim(),
@@ -485,15 +496,28 @@ export async function syncUpsertDrlActivity(activity: DrlActivity): Promise<void
       organizer: activity.organizer || '',
       proof_url: activity.proof_url || '',
       ai_reasoning: activity.ai_reasoning || '',
-      created_at: activity.created_at || new Date().toISOString(),
     };
 
-    const { error } = await supabase
+    const { data: updatedRows, error: updateErr } = await supabase
       .from('drl_activities')
-      .upsert(payload, { onConflict: 'id' });
+      .update(fields)
+      .eq('id', safeId)
+      .select('id');
 
-    if (error) {
-      console.warn('[Supabase] syncUpsertDrlActivity error:', error.message);
+    if (updateErr) {
+      console.warn('[Supabase] syncUpsertDrlActivity update error:', updateErr.message);
+      return;
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      const { error: insertErr } = await supabase.from('drl_activities').insert({
+        id: safeId,
+        ...fields,
+        created_at: activity.created_at || new Date().toISOString(),
+      });
+      if (insertErr) {
+        console.warn('[Supabase] syncUpsertDrlActivity insert error:', insertErr.message);
+      }
     }
   } catch (err) {
     console.warn('[Supabase] syncUpsertDrlActivity network error:', err);

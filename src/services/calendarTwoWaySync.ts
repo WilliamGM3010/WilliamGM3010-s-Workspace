@@ -1,5 +1,4 @@
 import type { Session } from '@supabase/supabase-js';
-import { SEED_OWNER_ID } from '../data/seed';
 import { supabase } from '../lib/supabase';
 import type {
   CalendarSyncScope,
@@ -9,18 +8,39 @@ import type {
   Workspace,
 } from '../types/schema';
 import { isDeliverableDone } from '../utils/format';
+import { readAppSettingsRow, writeAppSettingsPatch } from './appSettings';
 import { generateId } from './storage';
 
 const CALENDAR_SYNC_STORAGE_KEY = 'os_calendar_sync_settings_v1';
 const GOOGLE_CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3';
 const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+const ERROR_BACKOFF_MS = 60_000;
 
 // RAM-ONLY Google OAuth access token (never stored in localStorage/sessionStorage)
 let ramAccessToken: string | null = null;
 let ramAccessTokenExpiresAt = 0;
 
-// In-flight mutex to prevent overlapping pulls
+// In-flight mutex + 60s error backoff to prevent overlapping or looping requests
 let pullInFlight = false;
+let calendarSyncBackoffUntil = 0;
+let lastCalendarWarnMsg: string | null = null;
+
+function recordCalendarSyncError(message: string): void {
+  calendarSyncBackoffUntil = Date.now() + ERROR_BACKOFF_MS;
+  if (lastCalendarWarnMsg !== message) {
+    lastCalendarWarnMsg = message;
+    console.warn(`[CalendarSync] ${message} (tạm dừng tự động đồng bộ 60s)`);
+  }
+}
+
+function clearCalendarSyncError(): void {
+  calendarSyncBackoffUntil = 0;
+  lastCalendarWarnMsg = null;
+}
+
+export function getCalendarSyncBackoffUntil(): number {
+  return calendarSyncBackoffUntil;
+}
 
 export function generateSecureSyncToken(): string {
   const bytes = new Uint8Array(24);
@@ -103,35 +123,12 @@ export function saveCalendarSyncSettingsLocal(settings: CalendarSyncSettings): v
   }
 }
 
-async function resolveOwnerId(): Promise<string> {
-  if (!supabase) return SEED_OWNER_ID;
-  try {
-    const { data } = await supabase.auth.getUser();
-    return data?.user?.id || SEED_OWNER_ID;
-  } catch {
-    return SEED_OWNER_ID;
-  }
-}
-
 export async function loadCalendarSyncSettingsFromSupabase(): Promise<CalendarSyncSettings> {
   const local = loadCalendarSyncSettingsLocal();
   if (!supabase) return local;
 
   try {
-    const ownerId = await resolveOwnerId();
-    let row: Record<string, unknown> | null = null;
-    for (const col of ['owner_id', 'user_id', 'id'] as const) {
-      const { data, error } = await supabase
-        .from('app_settings')
-        .select('*')
-        .eq(col, ownerId)
-        .maybeSingle();
-      if (!error && data) {
-        row = data as Record<string, unknown>;
-        break;
-      }
-    }
-
+    const row = await readAppSettingsRow();
     if (!row) return local;
 
     const remoteConfig =
@@ -203,8 +200,6 @@ export async function saveCalendarSyncSettingsToSupabase(
   if (!supabase) return;
 
   try {
-    const ownerId = await resolveOwnerId();
-    const nowIso = new Date().toISOString();
     const configJson = {
       two_way_enabled: settings.two_way_enabled,
       auto_sync_enabled: settings.auto_sync_enabled,
@@ -220,30 +215,20 @@ export async function saveCalendarSyncSettingsToSupabase(
       calendar_sync_token: settings.calendar_sync_token,
       google_sync_token: settings.google_sync_token,
       calendar_sync_config_json: configJson,
-      updated_at: nowIso,
     };
     if (settings.google_refresh_token !== undefined) {
       fullFields.google_refresh_token = settings.google_refresh_token;
     }
 
-    // Try full upsert first, then core token-only columns if calendar_sync_config_json isn't migrated
     const coreFields: Record<string, unknown> = {
       calendar_sync_token: settings.calendar_sync_token,
       google_sync_token: settings.google_sync_token,
-      updated_at: nowIso,
     };
     if (settings.google_refresh_token !== undefined) {
       coreFields.google_refresh_token = settings.google_refresh_token;
     }
 
-    for (const fields of [fullFields, coreFields]) {
-      for (const col of ['owner_id', 'user_id', 'id'] as const) {
-        const { error } = await supabase
-          .from('app_settings')
-          .upsert({ [col]: ownerId, ...fields }, { onConflict: col });
-        if (!error) return;
-      }
-    }
+    await writeAppSettingsPatch(fullFields, coreFields);
   } catch {
     // Graceful offline fallback — localStorage still retains preferences
   }
@@ -438,34 +423,41 @@ async function googleCalendarFetch(
   init: RequestInit,
   settings: CalendarSyncSettings
 ): Promise<{ response: Response | null; error?: string; needsReconnect?: boolean }> {
-  const tokenRes = await ensureGoogleCalendarAccessToken(settings, false);
-  if (!tokenRes.token) {
-    return { response: null, error: tokenRes.error, needsReconnect: tokenRes.needsReconnect };
-  }
-
-  const makeReq = (bearer: string) =>
-    fetch(`${GOOGLE_CALENDAR_API_BASE}${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(init.headers || {}),
-        Authorization: `Bearer ${bearer}`,
-      },
-    });
-
-  let res = await makeReq(tokenRes.token);
-  if (res.status === 401) {
-    const refreshed = await ensureGoogleCalendarAccessToken(settings, true);
-    if (!refreshed.token) {
-      return {
-        response: null,
-        error: refreshed.error || 'Phiên Google Calendar hết hạn.',
-        needsReconnect: true,
-      };
+  try {
+    const tokenRes = await ensureGoogleCalendarAccessToken(settings, false);
+    if (!tokenRes.token) {
+      return { response: null, error: tokenRes.error, needsReconnect: tokenRes.needsReconnect };
     }
-    res = await makeReq(refreshed.token);
+
+    const makeReq = (bearer: string) =>
+      fetch(`${GOOGLE_CALENDAR_API_BASE}${path}`, {
+        ...init,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(init.headers || {}),
+          Authorization: `Bearer ${bearer}`,
+        },
+      });
+
+    let res = await makeReq(tokenRes.token);
+    if (res.status === 401) {
+      const refreshed = await ensureGoogleCalendarAccessToken(settings, true);
+      if (!refreshed.token) {
+        return {
+          response: null,
+          error: refreshed.error || 'Phiên Google Calendar hết hạn.',
+          needsReconnect: true,
+        };
+      }
+      res = await makeReq(refreshed.token);
+    }
+    return { response: res };
+  } catch {
+    return {
+      response: null,
+      error: 'Không thể kết nối mạng tới Google Calendar.',
+    };
   }
-  return { response: res };
 }
 
 export function isDeliverableInSyncScope(
@@ -546,14 +538,18 @@ export async function pushDeliverableToGoogleCalendar(params: {
   settings: CalendarSyncSettings;
   spaces: Space[];
   workspaces: Workspace[];
+  bypassBackoff?: boolean;
 }): Promise<{
   google_event_id?: string | null;
   last_synced_at?: string;
   skipped?: boolean;
   error?: string;
 }> {
-  const { deliverable, settings, spaces, workspaces } = params;
+  const { deliverable, settings, spaces, workspaces, bypassBackoff } = params;
   if (!settings.two_way_enabled || !settings.auto_sync_enabled) {
+    return { skipped: true };
+  }
+  if (!bypassBackoff && Date.now() < calendarSyncBackoffUntil) {
     return { skipped: true };
   }
   if (!deliverable.due_at) {
@@ -563,79 +559,99 @@ export async function pushDeliverableToGoogleCalendar(params: {
     return { skipped: true };
   }
 
-  const calId = encodeURIComponent(settings.google_calendar_id || 'primary');
-  const isDone = isDeliverableDone(deliverable.pipeline_stage);
+  try {
+    const calId = encodeURIComponent(settings.google_calendar_id || 'primary');
+    const isDone = isDeliverableDone(deliverable.pipeline_stage);
 
-  // If completed and user opted not to keep completed items on calendar -> DELETE
-  if (isDone && !settings.include_completed) {
+    // If completed and user opted not to keep completed items on calendar -> DELETE
+    if (isDone && !settings.include_completed) {
+      if (deliverable.google_event_id) {
+        const eventId = encodeURIComponent(deliverable.google_event_id);
+        await googleCalendarFetch(
+          `/calendars/${calId}/events/${eventId}`,
+          { method: 'DELETE' },
+          settings
+        );
+        return {
+          google_event_id: null,
+          last_synced_at: new Date().toISOString(),
+        };
+      }
+      return { skipped: true };
+    }
+
+    const space = spaces.find((s) => s.id === deliverable.space_id);
+    const bodyPayload = buildGoogleEventPayload(deliverable, space, isDone);
+
+    // PATCH existing Google Calendar event if already linked
     if (deliverable.google_event_id) {
       const eventId = encodeURIComponent(deliverable.google_event_id);
-      await googleCalendarFetch(
+      const { response, error } = await googleCalendarFetch(
         `/calendars/${calId}/events/${eventId}`,
-        { method: 'DELETE' },
+        {
+          method: 'PATCH',
+          body: JSON.stringify(bodyPayload),
+        },
         settings
       );
-      return {
-        google_event_id: null,
-        last_synced_at: new Date().toISOString(),
-      };
+      if (!response) {
+        const errMsg = error || 'Không thể kết nối Google Calendar.';
+        recordCalendarSyncError(errMsg);
+        return { error: errMsg };
+      }
+      if (response.ok) {
+        clearCalendarSyncError();
+        const evt = (await response.json().catch(() => ({}))) as {
+          id?: string;
+          updated?: string;
+        };
+        return {
+          google_event_id: evt.id || deliverable.google_event_id,
+          last_synced_at: evt.updated || new Date().toISOString(),
+        };
+      }
+      // If 404/410 (event deleted externally), recreate via POST below
+      if (response.status !== 404 && response.status !== 410) {
+        const errMsg = `Google Calendar từ chối cập nhật (HTTP ${response.status}).`;
+        recordCalendarSyncError(errMsg);
+        return { error: errMsg };
+      }
     }
-    return { skipped: true };
-  }
 
-  const space = spaces.find((s) => s.id === deliverable.space_id);
-  const bodyPayload = buildGoogleEventPayload(deliverable, space, isDone);
-
-  // PATCH existing Google Calendar event if already linked
-  if (deliverable.google_event_id) {
-    const eventId = encodeURIComponent(deliverable.google_event_id);
+    // POST new event on Google Calendar
     const { response, error } = await googleCalendarFetch(
-      `/calendars/${calId}/events/${eventId}`,
+      `/calendars/${calId}/events`,
       {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify(bodyPayload),
       },
       settings
     );
-    if (!response) return { error };
-    if (response.ok) {
-      const evt = (await response.json().catch(() => ({}))) as {
-        id?: string;
-        updated?: string;
-      };
-      return {
-        google_event_id: evt.id || deliverable.google_event_id,
-        last_synced_at: evt.updated || new Date().toISOString(),
-      };
+    if (!response) {
+      const errMsg = error || 'Không thể kết nối Google Calendar.';
+      recordCalendarSyncError(errMsg);
+      return { error: errMsg };
     }
-    // If 404/410 (event deleted externally), recreate via POST below
-    if (response.status !== 404 && response.status !== 410) {
-      return { error: `Google Calendar từ chối cập nhật (HTTP ${response.status}).` };
+    if (!response.ok) {
+      const errMsg = `Google Calendar không thể tạo sự kiện (HTTP ${response.status}).`;
+      recordCalendarSyncError(errMsg);
+      return { error: errMsg };
     }
-  }
 
-  // POST new event on Google Calendar
-  const { response, error } = await googleCalendarFetch(
-    `/calendars/${calId}/events`,
-    {
-      method: 'POST',
-      body: JSON.stringify(bodyPayload),
-    },
-    settings
-  );
-  if (!response) return { error };
-  if (!response.ok) {
-    return { error: `Google Calendar không thể tạo sự kiện (HTTP ${response.status}).` };
+    clearCalendarSyncError();
+    const created = (await response.json().catch(() => ({}))) as {
+      id?: string;
+      updated?: string;
+    };
+    return {
+      google_event_id: created.id || null,
+      last_synced_at: created.updated || new Date().toISOString(),
+    };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Lỗi đẩy sự kiện sang Google Calendar.';
+    recordCalendarSyncError(errMsg);
+    return { error: errMsg };
   }
-
-  const created = (await response.json().catch(() => ({}))) as {
-    id?: string;
-    updated?: string;
-  };
-  return {
-    google_event_id: created.id || null,
-    last_synced_at: created.updated || new Date().toISOString(),
-  };
 }
 
 export async function deleteDeliverableFromGoogleCalendar(
@@ -726,10 +742,14 @@ export async function pullFromGoogleCalendar(params: {
   spaces: Space[];
   workspaces: Workspace[];
   activeWorkspaceId: string;
+  bypassBackoff?: boolean;
 }): Promise<CalendarPullResult> {
-  const { settings, deliverables, spaces, workspaces, activeWorkspaceId } = params;
+  const { settings, deliverables, spaces, workspaces, activeWorkspaceId, bypassBackoff } = params;
 
   if (!settings.two_way_enabled) {
+    return { created: [], updated: [], nextSettings: settings };
+  }
+  if (!bypassBackoff && Date.now() < calendarSyncBackoffUntil) {
     return { created: [], updated: [], nextSettings: settings };
   }
   if (pullInFlight) {
@@ -819,15 +839,18 @@ export async function pullFromGoogleCalendar(params: {
     }
 
     if (fetchRes.error || fetchRes.status !== 200) {
+      const errMsg = fetchRes.error || 'Đồng bộ Google Calendar tạm gián đoạn.';
+      recordCalendarSyncError(errMsg);
       return {
         created: [],
         updated: [],
         nextSettings: settings,
-        error: fetchRes.error || 'Đồng bộ Google Calendar tạm gián đoạn.',
+        error: errMsg,
         needsReconnect: fetchRes.needsReconnect,
       };
     }
 
+    clearCalendarSyncError();
     items = fetchRes.events;
     nextSyncToken = fetchRes.newSyncToken || workingSyncToken;
 
@@ -973,6 +996,10 @@ export async function pullFromGoogleCalendar(params: {
     await saveCalendarSyncSettingsToSupabase(nextSettings);
 
     return { created, updated, nextSettings };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Đồng bộ Google Calendar gặp lỗi mạng.';
+    recordCalendarSyncError(errMsg);
+    return { created: [], updated: [], nextSettings: settings, error: errMsg };
   } finally {
     pullInFlight = false;
   }
@@ -1002,58 +1029,72 @@ export async function runFullTwoWaySync(params: {
     };
   }
 
-  // Push unlinked open deliverables in scope (capped to 25 per manual pass for responsiveness)
-  const unlinkedOpen = deliverables
-    .filter(
-      (d) =>
-        !d.google_event_id &&
-        Boolean(d.due_at) &&
-        (settings.include_completed || !isDeliverableDone(d.pipeline_stage)) &&
-        isDeliverableInSyncScope(d, spaces, workspaces, settings.sync_scope)
-    )
-    .slice(0, 25);
+  try {
+    // Push unlinked open deliverables in scope (capped to 25 per manual pass for responsiveness)
+    const unlinkedOpen = deliverables
+      .filter(
+        (d) =>
+          !d.google_event_id &&
+          Boolean(d.due_at) &&
+          (settings.include_completed || !isDeliverableDone(d.pipeline_stage)) &&
+          isDeliverableInSyncScope(d, spaces, workspaces, settings.sync_scope)
+      )
+      .slice(0, 25);
 
-  const workingDeliverables = [...deliverables];
-  for (const del of unlinkedOpen) {
-    const pushRes = await pushDeliverableToGoogleCalendar({
-      deliverable: del,
-      settings: { ...settings, auto_sync_enabled: true },
+    const workingDeliverables = [...deliverables];
+    for (const del of unlinkedOpen) {
+      const pushRes = await pushDeliverableToGoogleCalendar({
+        deliverable: del,
+        settings: { ...settings, auto_sync_enabled: true },
+        spaces,
+        workspaces,
+        bypassBackoff: true,
+      });
+      if (pushRes.error) {
+        return {
+          created: [],
+          updated: [],
+          pushedUpdates,
+          nextSettings: settings,
+          error: pushRes.error,
+        };
+      }
+      if (pushRes.google_event_id) {
+        const updatedDel: Deliverable = {
+          ...del,
+          google_event_id: pushRes.google_event_id,
+          last_synced_at: pushRes.last_synced_at || new Date().toISOString(),
+          external_source: del.external_source || 'web',
+        };
+        pushedUpdates.push(updatedDel);
+        const idx = workingDeliverables.findIndex((x) => x.id === del.id);
+        if (idx !== -1) workingDeliverables[idx] = updatedDel;
+      }
+    }
+
+    const pullRes = await pullFromGoogleCalendar({
+      settings,
+      deliverables: workingDeliverables,
       spaces,
       workspaces,
+      activeWorkspaceId,
+      bypassBackoff: true,
     });
-    if (pushRes.error) {
-      return {
-        created: [],
-        updated: [],
-        pushedUpdates,
-        nextSettings: settings,
-        error: pushRes.error,
-      };
-    }
-    if (pushRes.google_event_id) {
-      const updatedDel: Deliverable = {
-        ...del,
-        google_event_id: pushRes.google_event_id,
-        last_synced_at: pushRes.last_synced_at || new Date().toISOString(),
-        external_source: del.external_source || 'web',
-      };
-      pushedUpdates.push(updatedDel);
-      const idx = workingDeliverables.findIndex((x) => x.id === del.id);
-      if (idx !== -1) workingDeliverables[idx] = updatedDel;
-    }
+
+    return {
+      ...pullRes,
+      pushedUpdates,
+      pushedInitialCount: pushedUpdates.length,
+    };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Đồng bộ 2 chiều tạm gián đoạn.';
+    recordCalendarSyncError(errMsg);
+    return {
+      created: [],
+      updated: [],
+      pushedUpdates,
+      nextSettings: settings,
+      error: errMsg,
+    };
   }
-
-  const pullRes = await pullFromGoogleCalendar({
-    settings,
-    deliverables: workingDeliverables,
-    spaces,
-    workspaces,
-    activeWorkspaceId,
-  });
-
-  return {
-    ...pullRes,
-    pushedUpdates,
-    pushedInitialCount: pushedUpdates.length,
-  };
 }

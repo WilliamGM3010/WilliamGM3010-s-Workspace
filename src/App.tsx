@@ -159,6 +159,9 @@ export default function App() {
   const calendarSyncSettingsRef = useRef(calendarSyncSettings);
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
   const lastFocusPullAtRef = useRef<number>(0);
+  const isSyncingRef = useRef<boolean>(false);
+  const syncBackoffUntilRef = useRef<number>(0);
+  const lastSyncWarnRef = useRef<string | null>(null);
 
   // Account Popover & Auth session (optional Supabase Google Auth)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -457,6 +460,11 @@ export default function App() {
       }
       if (!manual && !settings.auto_sync_enabled) return;
 
+      // Prevent overlapping requests and enforce >= 60s backoff after errors on auto-sync
+      if (isSyncingRef.current) return;
+      if (!manual && Date.now() < syncBackoffUntilRef.current) return;
+
+      isSyncingRef.current = true;
       setCalendarSyncBusy(true);
       if (manual) setCalendarSyncError(null);
       try {
@@ -493,10 +501,18 @@ export default function App() {
         setCalendarSyncSettings(nextSettings);
 
         if (error) {
+          syncBackoffUntilRef.current = Date.now() + 60_000;
           setCalendarSyncError(error);
+          if (lastSyncWarnRef.current !== error) {
+            lastSyncWarnRef.current = error;
+            console.warn(`[CalendarSync] Tạm dừng tự động đồng bộ 60s: ${error}`);
+          }
           if (manual) showToast(error);
           return;
         }
+
+        syncBackoffUntilRef.current = 0;
+        lastSyncWarnRef.current = null;
         setCalendarSyncError(null);
 
         // Apply remote & linked changes directly to state + Supabase (never re-trigger push)
@@ -543,7 +559,18 @@ export default function App() {
               : 'Đồng bộ 2 chiều hoàn tất — mọi lịch đã khớp.'
           );
         }
+      } catch (err) {
+        const errMsg =
+          err instanceof Error ? err.message : 'Đồng bộ Lịch gặp lỗi mạng — tạm dừng 60s.';
+        syncBackoffUntilRef.current = Date.now() + 60_000;
+        setCalendarSyncError(errMsg);
+        if (lastSyncWarnRef.current !== errMsg) {
+          lastSyncWarnRef.current = errMsg;
+          console.warn(`[CalendarSync] Tạm dừng tự động đồng bộ 60s: ${errMsg}`);
+        }
+        if (manual) showToast(errMsg);
       } finally {
+        isSyncingRef.current = false;
         setCalendarSyncBusy(false);
       }
     },
@@ -556,19 +583,26 @@ export default function App() {
     if (!calendarSyncSettings.two_way_enabled || !calendarSyncSettings.auto_sync_enabled) return;
 
     const initialTimer = window.setTimeout(() => {
-      void runCalendarSyncPass({ manual: false });
+      if (!isSyncingRef.current && Date.now() >= syncBackoffUntilRef.current) {
+        void runCalendarSyncPass({ manual: false });
+      }
     }, 1400);
 
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (
+        document.visibilityState === 'visible' &&
+        !isSyncingRef.current &&
+        Date.now() >= syncBackoffUntilRef.current
+      ) {
         void runCalendarSyncPass({ manual: false });
       }
     }, 60_000);
 
     const handleResumePull = () => {
       if (document.visibilityState !== 'visible') return;
+      if (isSyncingRef.current || Date.now() < syncBackoffUntilRef.current) return;
       const now = Date.now();
-      if (now - lastFocusPullAtRef.current < 10_000) return;
+      if (now - lastFocusPullAtRef.current < 15_000) return;
       lastFocusPullAtRef.current = now;
       void runCalendarSyncPass({ manual: false });
     };

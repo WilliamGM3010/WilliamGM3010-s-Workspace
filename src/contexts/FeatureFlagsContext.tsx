@@ -8,8 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { DEFAULT_FEATURE_FLAGS, type FeatureFlags } from '../types/schema';
-import { supabase } from '../lib/supabase';
-import { SEED_OWNER_ID } from '../data/seed';
+import { readAppSettingsRow, writeAppSettingsPatch } from '../services/appSettings';
 
 const FEATURE_FLAGS_STORAGE_KEY = 'os_feature_flags_v1';
 const LAUNCHPAD_ALWAYS_VISIBLE_KEY = 'os_ai_launchpad_always_visible_v1';
@@ -56,38 +55,11 @@ function readAlwaysVisibleFromLocalStorage(): boolean {
   }
 }
 
-async function resolveOwnerId(): Promise<string> {
-  if (!supabase) return SEED_OWNER_ID;
-  try {
-    const { data } = await supabase.auth.getUser();
-    return data?.user?.id || SEED_OWNER_ID;
-  } catch {
-    return SEED_OWNER_ID;
-  }
-}
-
 async function loadFlagsFromSupabase(): Promise<Partial<FeatureFlags> | null> {
-  if (!supabase) return null;
   try {
-    const ownerId = await resolveOwnerId();
-    const { data, error } = await supabase
-      .from('app_settings')
-      .select('feature_flags_json')
-      .eq('user_id', ownerId)
-      .maybeSingle();
-
-    if (!error && data && data.feature_flags_json) {
-      return data.feature_flags_json as Partial<FeatureFlags>;
-    }
-
-    const fallback = await supabase
-      .from('app_settings')
-      .select('feature_flags_json')
-      .eq('id', ownerId)
-      .maybeSingle();
-
-    if (!fallback.error && fallback.data && fallback.data.feature_flags_json) {
-      return fallback.data.feature_flags_json as Partial<FeatureFlags>;
+    const row = await readAppSettingsRow();
+    if (row && row.feature_flags_json && typeof row.feature_flags_json === 'object') {
+      return row.feature_flags_json as Partial<FeatureFlags>;
     }
     return null;
   } catch {
@@ -96,28 +68,8 @@ async function loadFlagsFromSupabase(): Promise<Partial<FeatureFlags> | null> {
 }
 
 async function saveFlagsToSupabase(flags: FeatureFlags): Promise<void> {
-  if (!supabase) return;
   try {
-    const ownerId = await resolveOwnerId();
-    const nowIso = new Date().toISOString();
-    const { error } = await supabase.from('app_settings').upsert(
-      {
-        user_id: ownerId,
-        feature_flags_json: flags,
-        updated_at: nowIso,
-      },
-      { onConflict: 'user_id' }
-    );
-    if (error) {
-      await supabase.from('app_settings').upsert(
-        {
-          id: ownerId,
-          feature_flags_json: flags,
-          updated_at: nowIso,
-        },
-        { onConflict: 'id' }
-      );
-    }
+    await writeAppSettingsPatch({ feature_flags_json: flags });
   } catch {
     // app_settings table is optional; localStorage remains source of truth
   }

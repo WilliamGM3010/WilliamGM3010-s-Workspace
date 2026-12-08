@@ -121,12 +121,19 @@ export async function bootstrapPlaybooksFromSupabase(): Promise<KickoffPlaybook[
   }
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidPlaybookUuid(val: unknown): val is string {
+  return typeof val === 'string' && UUID_REGEX.test(val.trim());
+}
+
 export async function syncUpsertPlaybook(playbook: KickoffPlaybook): Promise<void> {
   if (!supabase) return;
   try {
     const ownerId = await resolveOwnerId(playbook.owner_id);
-    const row = {
-      id: playbook.id,
+    const hasValidId = isValidPlaybookUuid(playbook.id);
+    const fields = {
       owner_id: ownerId,
       space_id: playbook.space_id,
       workspace_type: playbook.workspace_type,
@@ -145,21 +152,41 @@ export async function syncUpsertPlaybook(playbook: KickoffPlaybook): Promise<voi
       engine: playbook.engine,
       engine_note: playbook.engine_note,
       pii_masked_count: playbook.pii_masked_count,
-      created_at: playbook.created_at,
-      updated_at: playbook.updated_at,
+      updated_at: playbook.updated_at || new Date().toISOString(),
     };
 
-    const { error } = await supabase.from('kickoff_playbooks').upsert(row, { onConflict: 'id' });
-    if (error) {
-      console.warn('[Playbook] Supabase upsert skipped/offline:', error.message);
+    if (hasValidId) {
+      const { data: updatedRows, error: updateErr } = await supabase
+        .from('kickoff_playbooks')
+        .update(fields)
+        .eq('id', playbook.id)
+        .select('id');
+
+      if (updateErr) {
+        console.warn('[Playbook] Supabase update skipped/offline:', updateErr.message);
+        return;
+      }
+      if (updatedRows && updatedRows.length > 0) {
+        return;
+      }
+    }
+
+    const insertPayload = {
+      ...(hasValidId ? { id: playbook.id } : {}),
+      ...fields,
+      created_at: playbook.created_at || new Date().toISOString(),
+    };
+    const { error: insertErr } = await supabase.from('kickoff_playbooks').insert(insertPayload);
+    if (insertErr) {
+      console.warn('[Playbook] Supabase insert skipped/offline:', insertErr.message);
     }
   } catch (err) {
-    console.warn('[Playbook] Supabase upsert failed:', err);
+    console.warn('[Playbook] Supabase sync failed:', err);
   }
 }
 
 export async function syncDeletePlaybook(playbookId: string): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || !isValidPlaybookUuid(playbookId)) return;
   try {
     const { error } = await supabase.from('kickoff_playbooks').delete().eq('id', playbookId);
     if (error) {

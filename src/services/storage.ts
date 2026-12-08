@@ -40,6 +40,11 @@ import type {
   Workspace,
 } from '../types/schema';
 import { generateEmbeddings, splitDocumentIntoChunks } from './ai';
+import {
+  getAuthenticatedUserId,
+  readAppSettingsRow,
+  writeAppSettingsPatch,
+} from './appSettings';
 import { extractMatchSnippet, normalizeVietnamese } from '../utils/format';
 
 const STORAGE_KEY = 'academic_work_os_mvp_v2';
@@ -313,10 +318,16 @@ function toStakeholderRow(st: Stakeholder) {
   };
 }
 
-function toRawCaptureRow(capture: RawCapture, ownerId: string) {
+function toRawCaptureRow(capture: RawCapture, authUserId: string | null) {
+  const validUserId = isUuid(authUserId)
+    ? authUserId
+    : isUuid(capture.user_id) && capture.user_id !== SEED_OWNER_ID
+      ? capture.user_id
+      : null;
+
   return {
-    id: capture.id,
-    user_id: capture.user_id || ownerId,
+    ...(isUuid(capture.id) ? { id: capture.id } : {}),
+    ...(validUserId ? { user_id: validUserId } : {}),
     source_text: capture.source_text,
     created_at: capture.created_at || new Date().toISOString(),
   };
@@ -740,19 +751,12 @@ let bootstrapInFlight: Promise<DatabaseState | null> | null = null;
 export async function loadSampleDataClearedFromSupabase(): Promise<boolean> {
   if (!supabase) return isSampleDataClearedLocal();
   try {
-    const ownerId = await resolveCurrentOwnerId();
-    for (const col of ['owner_id', 'user_id', 'id'] as const) {
-      const { data, error } = await supabase
-        .from('app_settings')
-        .select('sample_data_cleared')
-        .eq(col, ownerId)
-        .maybeSingle();
-      if (!error && data && typeof data.sample_data_cleared === 'boolean') {
-        if (data.sample_data_cleared) {
-          setSampleDataClearedLocal(true);
-        }
-        return data.sample_data_cleared;
+    const row = await readAppSettingsRow();
+    if (row && typeof row.sample_data_cleared === 'boolean') {
+      if (row.sample_data_cleared) {
+        setSampleDataClearedLocal(true);
       }
+      return row.sample_data_cleared;
     }
   } catch {
     // app_settings table is optional
@@ -764,28 +768,7 @@ export async function saveSampleDataClearedToSupabase(cleared: boolean): Promise
   setSampleDataClearedLocal(cleared);
   if (!supabase) return;
   try {
-    const ownerId = await resolveCurrentOwnerId();
-    const nowIso = new Date().toISOString();
-    const attempts: Array<{ col: 'owner_id' | 'user_id' | 'id'; payload: Record<string, unknown> }> = [
-      {
-        col: 'owner_id',
-        payload: { owner_id: ownerId, sample_data_cleared: cleared, updated_at: nowIso },
-      },
-      {
-        col: 'user_id',
-        payload: { user_id: ownerId, sample_data_cleared: cleared, updated_at: nowIso },
-      },
-      {
-        col: 'id',
-        payload: { id: ownerId, sample_data_cleared: cleared, updated_at: nowIso },
-      },
-    ];
-    for (const attempt of attempts) {
-      const { error } = await supabase
-        .from('app_settings')
-        .upsert(attempt.payload, { onConflict: attempt.col });
-      if (!error) return;
-    }
+    await writeAppSettingsPatch({ sample_data_cleared: cleared });
   } catch {
     // app_settings table is optional; localStorage still blocks sample re-seeding
   }
@@ -809,9 +792,7 @@ async function seedSupabaseOnce(sampleCleared: boolean): Promise<boolean> {
     return true;
   }
 
-  const { error: wsErr } = await supabase
-    .from('workspaces')
-    .upsert(seed.workspaces, { onConflict: 'id', ignoreDuplicates: true });
+  const { error: wsErr } = await supabase.from('workspaces').insert(seed.workspaces);
   if (wsErr) {
     console.warn('[Supabase] Seed workspaces failed:', wsErr.message);
     return false;
@@ -822,14 +803,10 @@ async function seedSupabaseOnce(sampleCleared: boolean): Promise<boolean> {
     return true;
   }
 
-  const { error: stErr } = await supabase
-    .from('stakeholders')
-    .upsert(seed.stakeholders, { onConflict: 'id', ignoreDuplicates: true });
+  const { error: stErr } = await supabase.from('stakeholders').insert(seed.stakeholders);
   if (stErr) console.warn('[Supabase] Seed stakeholders warning:', stErr.message);
 
-  const { error: spErr } = await supabase
-    .from('spaces')
-    .upsert(seed.spaces.map(toSpaceRow), { onConflict: 'id', ignoreDuplicates: true });
+  const { error: spErr } = await supabase.from('spaces').insert(seed.spaces.map(toSpaceRow));
   if (spErr) {
     console.warn('[Supabase] Seed spaces failed:', spErr.message);
     return false;
@@ -837,10 +814,7 @@ async function seedSupabaseOnce(sampleCleared: boolean): Promise<boolean> {
 
   const { error: docErr } = await supabase
     .from('documents')
-    .upsert(
-      seed.documents.map((d) => toDocumentRow(d, ownerId)),
-      { onConflict: 'id', ignoreDuplicates: true }
-    );
+    .insert(seed.documents.map((d) => toDocumentRow(d, ownerId)));
   if (docErr) console.warn('[Supabase] Seed documents warning:', docErr.message);
 
   const seedChunks = seed.document_chunks.map((c) => ({
@@ -849,30 +823,20 @@ async function seedSupabaseOnce(sampleCleared: boolean): Promise<boolean> {
     page_number: c.page_number,
     content_snippet: c.content_snippet,
   }));
-  const { error: chunkErr } = await supabase
-    .from('document_chunks')
-    .upsert(seedChunks, { onConflict: 'id', ignoreDuplicates: true });
+  const { error: chunkErr } = await supabase.from('document_chunks').insert(seedChunks);
   if (chunkErr) console.warn('[Supabase] Seed document_chunks warning:', chunkErr.message);
 
   const { error: noteErr } = await supabase
     .from('notes')
-    .upsert(
-      seed.notes.map((n) => toNoteRow(n, false)),
-      { onConflict: 'id', ignoreDuplicates: true }
-    );
+    .insert(seed.notes.map((n) => toNoteRow(n, false)));
   if (noteErr) console.warn('[Supabase] Seed notes warning:', noteErr.message);
 
-  const { error: ruleErr } = await supabase
-    .from('rules')
-    .upsert(seed.rules.map(toRuleRow), { onConflict: 'id', ignoreDuplicates: true });
+  const { error: ruleErr } = await supabase.from('rules').insert(seed.rules.map(toRuleRow));
   if (ruleErr) console.warn('[Supabase] Seed rules warning:', ruleErr.message);
 
   const { error: delErr } = await supabase
     .from('deliverables')
-    .upsert(
-      seed.deliverables.map((d) => toDeliverableRow(d, false)),
-      { onConflict: 'id', ignoreDuplicates: true }
-    );
+    .insert(seed.deliverables.map((d) => toDeliverableRow(d, false)));
   if (delErr) console.warn('[Supabase] Seed deliverables warning:', delErr.message);
 
   return true;
@@ -1156,10 +1120,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
           try {
             await supabase
               .from('sop_templates')
-              .upsert(
-                defaults.map((t) => toSopTemplateRow(t, activeOwnerId)),
-                { onConflict: 'id', ignoreDuplicates: true }
-              );
+              .insert(defaults.map((t) => toSopTemplateRow(t, activeOwnerId)));
           } catch {
             // Table may have stricter RLS or optional columns — local defaults remain usable
           }
@@ -1612,10 +1573,10 @@ export async function syncDeleteNote(noteId: string): Promise<void> {
 export async function syncCreateRawCapture(capture: RawCapture): Promise<void> {
   if (!supabase) return;
   try {
-    const ownerId = await resolveCurrentOwnerId();
+    const authUserId = await getAuthenticatedUserId();
     const { error } = await supabase
       .from('raw_captures')
-      .insert(toRawCaptureRow(capture, ownerId));
+      .insert(toRawCaptureRow(capture, authUserId));
     if (error) console.warn('[Supabase] insert raw_captures:', error.message);
   } catch (err) {
     console.warn('[Supabase] insert raw_captures network error:', err);
