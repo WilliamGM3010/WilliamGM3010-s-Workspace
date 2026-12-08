@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
+  ArrowLeft,
   ExternalLink,
+  PanelRightOpen,
   Plus,
   User,
   X,
@@ -73,6 +75,8 @@ interface SpaceWorkspaceProps {
   onUpdateDeliverable: (del: Deliverable) => void;
   onDeleteDeliverable: (delId: string) => void;
   onOpenAuditor: (deliverableId?: string, prefillDoc?: DocumentItem) => void;
+  onBackToSpaces?: () => void;
+  onOpenDrawer?: () => void;
 }
 
 export function SpaceWorkspace({
@@ -122,6 +126,8 @@ export function SpaceWorkspace({
   onUpdateDeliverable,
   onDeleteDeliverable,
   onOpenAuditor,
+  onBackToSpaces,
+  onOpenDrawer,
 }: SpaceWorkspaceProps) {
   // 100% Hooks unconditionally at top
   const [showStakeholder, setShowStakeholder] = useState(false);
@@ -156,38 +162,45 @@ export function SpaceWorkspace({
 
   const tabs: Array<{ key: SpaceTabKey; label: string; count: number }> = [
     { key: 'notes', label: 'Ghi chép & Họp', count: notes.length },
-    { key: 'documents', label: 'Tài liệu & Truy xuất', count: documents.length },
+    { key: 'documents', label: 'Tài liệu', count: documents.length },
     { key: 'rules', label: 'Lưu ý & Quy tắc', count: rules.length },
-    { key: 'deliverables', label: 'Nộp bài & Kiểm duyệt', count: deliverables.length },
+    { key: 'deliverables', label: 'Quản lý Task / Masterplan', count: deliverables.length },
   ];
 
-  const activeUnderline = isWork
-    ? 'border-[#1B4332] text-[#18181B] font-semibold'
-    : 'border-[#1E3A5F] text-[#18181B] font-semibold';
+  const activeUnderline = 'border-[#111111] text-[#111111] font-semibold';
 
   return (
-    <div className="max-w-4xl mx-auto px-5 sm:px-8 py-6 space-y-5">
-      {/* Space Header */}
-      <div className="space-y-3">
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-          <div className={shouldBlurHeader ? 'privacy-blur' : ''}>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-              <span className="font-mono font-semibold text-[#18181B]">{space.code}</span>
-              <span aria-hidden="true" className="text-[#8A857C]">·</span>
-              <span>{space.semester_or_client}</span>
-              {stakeholder && (
-                <>
-                  <span aria-hidden="true" className="text-[#8A857C]">·</span>
-                  <span>{stakeholder.name}</span>
-                </>
-              )}
-            </div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B]">
-              {space.name}
-            </h1>
+    <div className="max-w-6xl mx-auto px-6 py-10 space-y-8">
+      {/* Space Editorial Hero Header (Bold × Light) */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-xs text-[#71717A]">
+            {onBackToSpaces && (
+              <button
+                type="button"
+                onClick={onBackToSpaces}
+                className="inline-flex items-center gap-1.5 text-[#71717A] hover:text-[#111111] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {isWork ? 'Tất cả dự án' : 'Tất cả môn học'}
+              </button>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>{space.semester_or_client}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenDrawer && (
+              <button
+                type="button"
+                onClick={onOpenDrawer}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-white border border-[#111111] rounded-md hover:bg-[#111111] hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {activeTab === 'notes' ? 'Quy tắc môn' : 'Ngăn phụ'}
+              </button>
+            )}
+
             {stakeholders.length > 0 && (
               <select
                 value={space.stakeholder_id || ''}
@@ -198,7 +211,7 @@ export function SpaceWorkspace({
                   })
                 }
                 aria-label="Chọn người phụ trách"
-                className="px-2.5 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded-md text-[#5C5A54] hover:text-[#1A1A1A]"
+                className="px-2.5 py-1.5 text-xs bg-white border border-[#E4E4E7] rounded-md text-[#71717A] hover:text-[#111111]"
               >
                 <option value="">-- Chưa gắn người phụ trách --</option>
                 {stakeholders.map((st) => (
@@ -213,19 +226,32 @@ export function SpaceWorkspace({
               <button
                 type="button"
                 onClick={() => setShowStakeholder((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] bg-white border border-[#E2DFD7] rounded-md hover:bg-[#EFECE6] transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors whitespace-nowrap cursor-pointer"
               >
-                <User className="w-3.5 h-3.5 text-[#5C5A54]" strokeWidth={1.5} />
-                {showStakeholder ? 'Ẩn quy ước liên hệ' : 'Quy ước người phụ trách'}
+                <User className="w-3.5 h-3.5 text-[#71717A]" strokeWidth={1.5} />
+                {showStakeholder ? 'Ẩn quy ước' : 'Quy ước liên hệ'}
               </button>
             )}
           </div>
         </div>
 
+        <div className={shouldBlurHeader ? 'privacy-blur' : ''}>
+          <h1 className="text-3xl sm:text-4xl md:text-5xl leading-[1.1] tracking-tight text-[#111111]">
+            <span className="font-bold font-mono">{space.code}</span>{' '}
+            <span className="font-light">{space.name}</span>
+          </h1>
+          {stakeholder && (
+            <p className="mt-2 text-xs text-[#71717A]">
+              Phụ trách: <span className="text-[#111111] font-medium">{stakeholder.name}</span> ·{' '}
+              {stakeholder.role}
+            </p>
+          )}
+        </div>
+
         {/* Stakeholder Context Panel */}
         {stakeholder && showStakeholder && (
           <div
-            className={`bg-white border border-[#E2DFD7] rounded-md px-4 py-3.5 text-xs space-y-1.5 ${
+            className={`bg-white border border-[#E4E4E7] rounded-lg px-4 py-3.5 text-xs space-y-1.5 ${
               privacyMode ? 'privacy-blur' : ''
             }`}
           >
@@ -312,8 +338,8 @@ export function SpaceWorkspace({
         )}
       </div>
 
-      {/* 4 Standardized Tabs — Clean hairline underline */}
-      <div className="border-b border-[#E2DFD7] flex items-center gap-6 overflow-x-auto">
+      {/* 4 Standardized Tabs — Crisp black hairline underline */}
+      <div className="border-b border-[#E4E4E7] flex items-center gap-7 overflow-x-auto">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -324,11 +350,11 @@ export function SpaceWorkspace({
               className={`pb-3 text-sm border-b-2 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
                 isActive
                   ? activeUnderline
-                  : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
+                  : 'border-transparent text-[#71717A] hover:text-[#111111]'
               }`}
             >
               <span>{tab.label}</span>
-              <span className="font-mono text-xs tabular-nums text-[#5C5A54]">
+              <span className="font-mono text-xs tabular-nums text-[#71717A]">
                 ({tab.count})
               </span>
             </button>

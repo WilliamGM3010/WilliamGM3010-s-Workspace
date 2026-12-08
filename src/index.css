@@ -4,33 +4,33 @@
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* 3-Surface Paper Architecture */
-  --color-tray: #F0EEE8;
-  --color-paper: #F7F6F2;
+  /* Monochrome Editorial Palette */
+  --color-tray: #F4F4F5;
+  --color-paper: #F9F9F9;
   --color-surface: #FFFFFF;
-  --color-hairline: #E2DFD7;
+  --color-hairline: #E4E4E7;
 
   /* Ink Hierarchy */
-  --color-ink: #18181B;
-  --color-ink-secondary: #57534E;
-  --color-ink-label: #8A857C;
+  --color-ink: #111111;
+  --color-ink-secondary: #71717A;
+  --color-ink-label: #71717A;
 
   /* Workspace Cognitive Accents */
-  --color-accent-study: #1E3A5F;
-  --color-accent-work: #1B4332;
+  --color-accent-study: #111111;
+  --color-accent-work: #111111;
 
   /* Semantic Status Tones */
-  --color-status-error: #B42318;
-  --color-status-warning: #B54708;
-  --color-status-pass: #166534;
+  --color-status-error: #B91C1C;
+  --color-status-warning: #B45309;
+  --color-status-pass: #15803D;
 }
 
 @layer base {
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #F7F6F2;
-    color: #18181B;
+    background-color: #F9F9F9;
+    color: #111111;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
@@ -46,7 +46,7 @@
   }
 }
 
-/* Subtle paper scrollbar */
+/* Subtle monochrome scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -57,12 +57,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D5D1C7;
+  background: #D4D4D8;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B8B3A8;
+  background: #A1A1AA;
 }
 
 /* Screen-Share Privacy Mode blur helper */

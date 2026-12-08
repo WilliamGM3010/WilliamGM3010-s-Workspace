@@ -93,16 +93,29 @@ function getVietnamNowInfo(): { iso: string; display: string; dateObj: Date } {
 
 function maskPiiForWorkMode(text: string): { masked: string; count: number } {
   let count = 0;
-  let masked = text;
-  // Mask Vietnamese phone numbers
-  masked = masked.replace(/(?:\+84|0)(?:3|5|7|8|9)\d[\d.\s-]{7,9}/g, () => {
-    count += 1;
-    return '[SDT_DA_AN]';
-  });
-  // Mask personal emails
+  let masked = text || '';
+  // 1. Emails
   masked = masked.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, () => {
     count += 1;
-    return '[EMAIL_DA_AN]';
+    return '[EMAIL_ĐÃ_ẨN]';
+  });
+  // 2. Monetary / contract values
+  masked = masked.replace(
+    /(?:\$\s*\d[\d,.]*(?:\s*(?:k|m|b|million|billion))?|\b\d[\d.,]*\s*(?:VNĐ|VND|vnđ|vnd|USD|usd|triệu(?:\s*đồng)?|tỷ(?:\s*đồng)?|tỉ(?:\s*đồng)?|đồng|đ)\b)/g,
+    () => {
+      count += 1;
+      return '[GIÁ_TRỊ_ĐÃ_ẨN]';
+    }
+  );
+  // 3. Vietnamese phone numbers
+  masked = masked.replace(/(?<!\d)(?:\+84|0)(?:3|5|7|8|9)\d(?:[\s.-]?\d){7,8}(?!\d)/g, () => {
+    count += 1;
+    return '[SĐT_ĐÃ_ẨN]';
+  });
+  // 4. 9-12 digit standalone IDs / bank numbers
+  masked = masked.replace(/(?<!\d)\d{9,12}(?!\d)/g, () => {
+    count += 1;
+    return '[SỐ_ĐỊNH_DANH_ĐÃ_ẨN]';
   });
   return { masked, count };
 }
@@ -1972,6 +1985,196 @@ async function startServer() {
     } catch (err) {
       console.error('Study pack generation error:', err);
       res.status(500).json({ error: 'Không thể tổng hợp bộ ôn tập lúc này.' });
+    }
+  });
+
+  // Pipeline 5: POST /api/ai/weekly-review (AI Weekly Review with automatic Work Mode PII Masking)
+  app.post('/api/ai/weekly-review', async (req: Request, res: Response) => {
+    try {
+      const {
+        workspaceName = '',
+        workspaceType = 'study',
+        periodLabel = '7 ngày qua',
+        completedTitles = [],
+        urgentImportantItems = [],
+        waitingForItems = [],
+        recurringAuditIssues = [],
+        totalOpenDeliverables = 0,
+      } = req.body as {
+        workspaceName?: string;
+        workspaceType?: 'study' | 'work';
+        periodLabel?: string;
+        completedTitles?: string[];
+        urgentImportantItems?: Array<{ title: string; due_at: string; spaceCode: string }>;
+        waitingForItems?: Array<{ title: string; due_at: string; spaceCode: string }>;
+        recurringAuditIssues?: Array<{ label: string; count: number }>;
+        totalOpenDeliverables?: number;
+      };
+
+      const isWork = workspaceType === 'work';
+      const vnNow = getVietnamNowInfo();
+
+      const rawDigest = [
+        `Không gian: ${workspaceName} (${isWork ? 'My Work Mode' : 'Study Mode'})`,
+        `Chu kỳ rà soát: ${periodLabel} (Mốc hiện tại: ${vnNow.display})`,
+        `1. Đầu việc đã hoàn thành trong 7 ngày qua (${completedTitles.length}):`,
+        completedTitles.length > 0
+          ? completedTitles.map((t) => `- ${t}`).join('\n')
+          : '- Chưa ghi nhận đầu việc hoàn thành trong 7 ngày qua.',
+        `2. Đầu việc còn tồn ở ô Quan trọng & Gấp (${urgentImportantItems.length}):`,
+        urgentImportantItems.length > 0
+          ? urgentImportantItems
+              .map((d) => `- [${d.spaceCode}] ${d.title} (hạn: ${d.due_at})`)
+              .join('\n')
+          : '- Không có đầu việc tồn ở ô Quan trọng & Gấp.',
+        `3. Hạng mục đang chờ phản hồi — Waiting-For (${waitingForItems.length}):`,
+        waitingForItems.length > 0
+          ? waitingForItems
+              .map((d) => `- [${d.spaceCode}] ${d.title} (mốc: ${d.due_at})`)
+              .join('\n')
+          : '- Không có hạng mục nào bị treo chờ bên thứ ba.',
+        `4. Top lỗi kiểm duyệt lặp lại từ AI Audit (${recurringAuditIssues.length}):`,
+        recurringAuditIssues.length > 0
+          ? recurringAuditIssues.map((i) => `- ${i.label} (${i.count} lần)`).join('\n')
+          : '- Chưa ghi nhận lỗi lặp lại từ các phiên AI Audit.',
+        `Tổng đầu việc đang mở: ${totalOpenDeliverables}`,
+      ].join('\n\n');
+
+      const maskResult = isWork
+        ? maskPiiForWorkMode(rawDigest)
+        : { masked: rawDigest, count: 0 };
+
+      const buildFallbackWeekly = () => {
+        const pace =
+          completedTitles.length >= 3
+            ? `Nhịp độ tuần qua ổn định với ${completedTitles.length} đầu việc đã hoàn tất trong tổng số ${totalOpenDeliverables + completedTitles.length} hạng mục đang theo dõi.`
+            : completedTitles.length > 0
+              ? `Tuần qua hoàn tất ${completedTitles.length} đầu việc; vẫn còn ${urgentImportantItems.length} đầu việc ở nhóm Quan trọng & Gấp cần dồn lực xử lý sớm.`
+              : `Chưa có đầu việc nào chốt hoàn thành trong 7 ngày qua, hiện có ${totalOpenDeliverables} đầu việc đang mở (${urgentImportantItems.length} việc Quan trọng & Gấp).`;
+
+        const bottlenecks: string[] = [];
+        if (urgentImportantItems.length > 0) {
+          bottlenecks.push(
+            `Còn ${urgentImportantItems.length} đầu việc ở ô Quan trọng & Gấp, nổi bật là "${urgentImportantItems[0].title}" ([${urgentImportantItems[0].spaceCode}]).`
+          );
+        }
+        if (waitingForItems.length > 0) {
+          bottlenecks.push(
+            `${waitingForItems.length} hạng mục đang bị treo ở Hàng chờ phản hồi (Waiting-For), cần gửi nhắc lịch sự cho "${waitingForItems[0].title}".`
+          );
+        }
+        if (recurringAuditIssues.length > 0) {
+          bottlenecks.push(
+            `Lỗi AI Kiểm duyệt lặp lại nhiều nhất (${recurringAuditIssues[0].count} lần): ${recurringAuditIssues[0].label}.`
+          );
+        }
+        if (bottlenecks.length === 0) {
+          bottlenecks.push(
+            'Không phát hiện điểm nghẽn nghiêm trọng; nên duy trì rà soát AI Audit trước hạn 24 giờ.'
+          );
+        }
+
+        const monday: string[] = [];
+        urgentImportantItems.slice(0, 2).forEach((item) => {
+          monday.push(
+            `Dứt điểm [${item.spaceCode}] ${item.title} và chạy AI Kiểm duyệt trước khi nộp.`
+          );
+        });
+        if (waitingForItems.length > 0 && monday.length < 3) {
+          monday.push(
+            `Gửi tin nhắn nhắc tiến độ lịch sự cho [${waitingForItems[0].spaceCode}] ${waitingForItems[0].title}.`
+          );
+        }
+        if (recurringAuditIssues.length > 0 && monday.length < 3) {
+          monday.push(
+            `Rà soát lại lỗi hay lặp "${recurringAuditIssues[0].label}" và ghim thành quy tắc ưu tiên.`
+          );
+        }
+        while (monday.length < 3) {
+          monday.push(
+            monday.length === 0
+              ? 'Rà soát lịch 2 tuần tới và phân bổ lại các đầu việc vào Ma trận Eisenhower.'
+              : monday.length === 1
+                ? 'Áp dụng Mẫu quy trình (SOP) cho các đầu việc lớn sắp tới để chia nhỏ mốc lùi T-N.'
+                : 'Dành 15 phút cập nhật ghi chú buổi làm việc và dọn sạch các quy tắc tồn đọng.'
+          );
+        }
+
+        return {
+          pace_summary: pace,
+          bottlenecks: bottlenecks.slice(0, 3),
+          monday_priorities: monday.slice(0, 3),
+        };
+      };
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.json({
+          ...buildFallbackWeekly(),
+          engine: 'local_fallback',
+          engine_note:
+            'Đang tổng kết bằng bộ phân tích cục bộ (chưa cấu hình GEMINI_API_KEY trên máy chủ).',
+          pii_masked_count: maskResult.count,
+        });
+        return;
+      }
+
+      try {
+        const response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: maskResult.masked,
+          config: {
+            systemInstruction:
+              'Bạn là cố vấn điều phối năng suất thực dụng cho Academic & Work OS. Dựa trên số liệu 7 ngày qua, hãy viết bản Tổng kết cuối tuần súc tích, không sáo rỗng, không dùng emoji, ngôn ngữ tiếng Việt sắc gọn gồm đúng 3 phần JSON: pace_summary (1 đoạn ngắn 2–3 câu đánh giá nhịp độ tuần qua), bottlenecks (mảng 2–3 điểm nghẽn cụ thể cần gỡ), monday_priorities (mảng đúng 3 ưu tiên hành động hàng đầu cho sáng thứ Hai).',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                pace_summary: { type: Type.STRING },
+                bottlenecks: { type: Type.ARRAY, items: { type: Type.STRING } },
+                monday_priorities: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['pace_summary', 'bottlenecks', 'monday_priorities'],
+            },
+          },
+        });
+
+        const parsed = safeParseJson<{
+          pace_summary?: string;
+          bottlenecks?: string[];
+          monday_priorities?: string[];
+        }>(response.text || '{}', {});
+
+        const fb = buildFallbackWeekly();
+        res.json({
+          pace_summary: parsed.pace_summary?.trim() || fb.pace_summary,
+          bottlenecks:
+            Array.isArray(parsed.bottlenecks) && parsed.bottlenecks.length > 0
+              ? parsed.bottlenecks.slice(0, 4)
+              : fb.bottlenecks,
+          monday_priorities:
+            Array.isArray(parsed.monday_priorities) && parsed.monday_priorities.length > 0
+              ? parsed.monday_priorities.slice(0, 3)
+              : fb.monday_priorities,
+          engine: 'gemini',
+          engine_note: `Đã phân tích bằng Gemini (${GEMINI_MODEL})${
+            isWork ? ' · Đã áp dụng PII Masking' : ''
+          }.`,
+          pii_masked_count: maskResult.count,
+        });
+      } catch (geminiErr) {
+        console.error('[AI Weekly Review Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
+        res.json({
+          ...buildFallbackWeekly(),
+          engine: 'local_fallback',
+          engine_note: `Gemini API tạm lỗi (${errCode}) — đã tổng kết bằng bộ phân tích cục bộ.`,
+          pii_masked_count: maskResult.count,
+        });
+      }
+    } catch (err) {
+      console.error('Weekly review route error:', err);
+      res.status(500).json({ error: 'Không thể tạo bản tổng kết tuần lúc này.' });
     }
   });
 

@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import type {
   AtomicRule,
   AuditCluster,
+  AuditItem,
   AudioBookmark,
   CheatSheetItem,
   Deliverable,
@@ -13,8 +14,11 @@ import type {
   RuleSeverity,
   Space,
   Stakeholder,
+  WeeklyReviewReport,
+  WeeklyReviewStats,
   WorkspaceType,
 } from '../types/schema';
+import { maskSensitiveData } from '../utils/piiMasker';
 
 export type CaptureMode = 'quick' | 'bulk_import' | 'feedback_to_rule';
 
@@ -1527,4 +1531,238 @@ export async function extractBrowserFilePayload(file: File): Promise<{
 
   const text = await file.text().catch(() => '');
   return { fileName: file.name, text };
+}
+
+export async function runWeeklyReview(params: {
+  workspaceName: string;
+  workspaceType: WorkspaceType;
+  spaces: Space[];
+  deliverables: Deliverable[];
+  auditItems: AuditItem[];
+  auditSessionSpaceMap: Map<string, string>;
+  resolveQuadrant: (d: Deliverable) => 'urgent_important' | 'important' | 'urgent' | 'later';
+}): Promise<WeeklyReviewReport> {
+  const {
+    workspaceName,
+    workspaceType,
+    spaces,
+    deliverables,
+    auditItems,
+    auditSessionSpaceMap,
+    resolveQuadrant,
+  } = params;
+
+  const isWork = workspaceType === 'work';
+  const spaceMap = new Map(spaces.map((s) => [s.id, s]));
+  const spaceIds = new Set(spaces.map((s) => s.id));
+  const now = Date.now();
+  const sevenDaysAgo = now - 7 * 86400_000;
+
+  const isDone = (stage: string) =>
+    stage === 'Đã hoàn thành nộp bài' || stage === 'Đã nghiệm thu (Approved)';
+
+  const completedLast7 = deliverables.filter((d) => {
+    if (!isDone(d.pipeline_stage)) return false;
+    const refTs = new Date(d.due_at || d.created_at).getTime();
+    return Number.isNaN(refTs) || refTs >= sevenDaysAgo - 3 * 86400_000;
+  });
+
+  const openDeliverables = deliverables.filter((d) => !isDone(d.pipeline_stage));
+  const urgentImportant = openDeliverables
+    .filter((d) => resolveQuadrant(d) === 'urgent_important')
+    .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime());
+  const waitingFor = openDeliverables
+    .filter((d) => d.direction === 'waiting_for')
+    .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime());
+
+  // Aggregate recurring fail/warning items across workspace audit sessions
+  const issueCountMap = new Map<string, number>();
+  for (const item of auditItems) {
+    if (item.status === 'pass') continue;
+    const spId = auditSessionSpaceMap.get(item.session_id);
+    if (spId && !spaceIds.has(spId)) continue;
+    const key = (item.rule_content || item.location || 'Lỗi hình thức').trim().slice(0, 110);
+    issueCountMap.set(key, (issueCountMap.get(key) || 0) + 1);
+  }
+
+  const recurringAuditIssues = Array.from(issueCountMap.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+
+  const stats: WeeklyReviewStats = {
+    completedLast7Days: completedLast7.length,
+    openUrgentImportant: urgentImportant.length,
+    openWaitingFor: waitingFor.length,
+    totalOpenDeliverables: openDeliverables.length,
+    recurringAuditIssues,
+  };
+
+  const fmtShort = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+  });
+  const periodLabel = `${fmtShort.format(new Date(sevenDaysAgo))} – ${fmtShort.format(new Date(now))}`;
+
+  const maskText = (t: string) => (isWork ? maskSensitiveData(t) : { maskedText: t, maskedCount: 0 });
+
+  let localMaskedCount = 0;
+  const safeCompletedTitles = completedLast7.map((d) => {
+    const r = maskText(d.title);
+    localMaskedCount += r.maskedCount;
+    return r.maskedText;
+  });
+  const safeUrgentItems = urgentImportant.slice(0, 8).map((d) => {
+    const r = maskText(d.title);
+    localMaskedCount += r.maskedCount;
+    return {
+      title: r.maskedText,
+      due_at: d.due_at,
+      spaceCode: spaceMap.get(d.space_id)?.code || 'CHUNG',
+    };
+  });
+  const safeWaitingItems = waitingFor.slice(0, 6).map((d) => {
+    const r = maskText(d.title);
+    localMaskedCount += r.maskedCount;
+    return {
+      title: r.maskedText,
+      due_at: d.due_at,
+      spaceCode: spaceMap.get(d.space_id)?.code || 'CHUNG',
+    };
+  });
+  const safeIssues = recurringAuditIssues.map((it) => {
+    const r = maskText(it.label);
+    localMaskedCount += r.maskedCount;
+    return { label: r.maskedText, count: it.count };
+  });
+
+  const buildLocalFallback = (note: string): WeeklyReviewReport => {
+    const pace =
+      completedLast7.length >= 3
+        ? `Nhịp độ tuần ${periodLabel} ổn định với ${completedLast7.length} đầu việc đã chốt hoàn tất, còn ${openDeliverables.length} đầu việc đang mở.`
+        : completedLast7.length > 0
+          ? `Tuần ${periodLabel} hoàn tất ${completedLast7.length} đầu việc; vẫn còn ${urgentImportant.length} việc ở ô Quan trọng & Gấp cần xử lý dứt điểm.`
+          : `Trong 7 ngày qua (${periodLabel}) chưa ghi nhận đầu việc nào hoàn tất; hiện có ${openDeliverables.length} đầu việc đang mở (${urgentImportant.length} việc Quan trọng & Gấp).`;
+
+    const bottlenecks: string[] = [];
+    if (safeUrgentItems.length > 0) {
+      bottlenecks.push(
+        `Tồn ${safeUrgentItems.length} đầu việc Quan trọng & Gấp, sát hạn nhất là [${safeUrgentItems[0].spaceCode}] "${safeUrgentItems[0].title}".`
+      );
+    }
+    if (safeWaitingItems.length > 0) {
+      bottlenecks.push(
+        `${safeWaitingItems.length} hạng mục đang chờ phản hồi bên thứ ba (Waiting-For), cần nhắc lịch sự "${safeWaitingItems[0].title}".`
+      );
+    }
+    if (safeIssues.length > 0) {
+      bottlenecks.push(
+        `Lỗi AI Kiểm duyệt lặp lại nhiều nhất (${safeIssues[0].count} lần): ${safeIssues[0].label}.`
+      );
+    }
+    if (bottlenecks.length === 0) {
+      bottlenecks.push(
+        'Chưa phát hiện điểm nghẽn lớn; tiếp tục duy trì lịch chạy AI Audit trước hạn nộp 24 giờ.'
+      );
+    }
+
+    const monday: string[] = [];
+    safeUrgentItems.slice(0, 2).forEach((item) => {
+      monday.push(
+        `Ưu tiên hoàn tất [${item.spaceCode}] ${item.title} và chạy AI Kiểm duyệt trước giờ chốt.`
+      );
+    });
+    if (safeWaitingItems.length > 0 && monday.length < 3) {
+      monday.push(
+        `Gửi nhắc tiến độ lịch sự cho [${safeWaitingItems[0].spaceCode}] ${safeWaitingItems[0].title}.`
+      );
+    }
+    if (safeIssues.length > 0 && monday.length < 3) {
+      monday.push(
+        `Khắc phục triệt để lỗi hay lặp "${safeIssues[0].label}" trong bản nháp kế tiếp.`
+      );
+    }
+    while (monday.length < 3) {
+      monday.push(
+        monday.length === 0
+          ? 'Rà soát Lịch 2 tuần tới và sắp xếp lại thứ tự ưu tiên trên Ma trận Eisenhower.'
+          : monday.length === 1
+            ? 'Áp dụng Mẫu quy trình (SOP) cho bài tập/dự án mới để chia mốc lùi T-N sớm.'
+            : 'Cập nhật ghi chú phiên gần nhất và đồng bộ tệp tài liệu mới vào Kho tài liệu.'
+      );
+    }
+
+    return {
+      generated_at: new Date().toISOString(),
+      period_label: periodLabel,
+      pace_summary: pace,
+      bottlenecks: bottlenecks.slice(0, 3),
+      monday_priorities: monday.slice(0, 3),
+      stats,
+      engine: 'local_fallback',
+      engine_note: note,
+      pii_masked_count: localMaskedCount,
+    };
+  };
+
+  // Offline short-circuit
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return buildLocalFallback(
+      'Đang ngoại tuyến — đã tổng kết nhanh từ bộ phân tích cục bộ.'
+    );
+  }
+
+  // 1. Call server-side /api/ai/weekly-review route
+  try {
+    const res = await fetch('/api/ai/weekly-review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workspaceName,
+        workspaceType,
+        periodLabel,
+        completedTitles: safeCompletedTitles,
+        urgentImportantItems: safeUrgentItems,
+        waitingForItems: safeWaitingItems,
+        recurringAuditIssues: safeIssues,
+        totalOpenDeliverables: openDeliverables.length,
+      }),
+    });
+
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = (await res.json()) as {
+          pace_summary: string;
+          bottlenecks: string[];
+          monday_priorities: string[];
+          engine: 'gemini' | 'local_fallback';
+          engine_note: string;
+          pii_masked_count?: number;
+        };
+        return {
+          generated_at: new Date().toISOString(),
+          period_label: periodLabel,
+          pace_summary: data.pace_summary,
+          bottlenecks: Array.isArray(data.bottlenecks) ? data.bottlenecks : [],
+          monday_priorities: Array.isArray(data.monday_priorities)
+            ? data.monday_priorities
+            : [],
+          stats,
+          engine: data.engine || 'gemini',
+          engine_note: data.engine_note || 'Đã phân tích tổng kết tuần.',
+          pii_masked_count: Math.max(localMaskedCount, data.pii_masked_count || 0),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('[Weekly Review] Falling back to local analysis:', err);
+  }
+
+  return buildLocalFallback(
+    isWork
+      ? 'Đã tổng kết bằng bộ phân tích cục bộ (đã bật PII Masking).'
+      : 'Đã tổng kết bằng bộ phân tích cục bộ.'
+  );
 }

@@ -1,4 +1,4 @@
-import type { AuditStatus, RuleSeverity } from '../types/schema';
+import type { AuditStatus, PipelineStage, RuleSeverity, WorkspaceType } from '../types/schema';
 
 export function normalizeVietnamese(input: string): string {
   return (input || '')
@@ -80,6 +80,25 @@ export function getDeadlineUrgency(
 
 export function isDeliverableDone(stage: string): boolean {
   return stage === 'Đã hoàn thành nộp bài' || stage === 'Đã nghiệm thu (Approved)';
+}
+
+export function getPipelineStages(workspaceType: WorkspaceType): PipelineStage[] {
+  if (workspaceType === 'work') {
+    return [
+      'Dự thảo (Draft)',
+      'Đã qua AI QA',
+      'Kiểm duyệt nội bộ',
+      'Đã gửi đối tác',
+      'Đang sửa đổi (Revision)',
+      'Đã nghiệm thu (Approved)',
+    ];
+  }
+  return [
+    'Chưa bắt đầu',
+    'Đang soạn thảo',
+    'Đã qua AI Audit',
+    'Đã hoàn thành nộp bài',
+  ];
 }
 
 export function getSeverityMeta(severity: RuleSeverity): {
@@ -338,5 +357,87 @@ export function downloadIcsFile(fileName: string, icsContent: string): void {
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Returns YYYY-MM-DD in Asia/Ho_Chi_Minh timezone for any Date or ISO string.
+ */
+export function toVnDateKey(input: Date | string): string {
+  const date = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+export function parseDateKeyToUtcNoon(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0, 0));
+}
+
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const d = parseDateKeyToUtcNoon(dateKey);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+export function formatVnDayMonth(dateKeyOrIso: string): string {
+  if (!dateKeyOrIso) return '—';
+  const key = /^\d{4}-\d{2}-\d{2}$/.test(dateKeyOrIso)
+    ? dateKeyOrIso
+    : toVnDateKey(dateKeyOrIso);
+  if (!key) return '—';
+  const [, m, d] = key.split('-').map(Number);
+  return `${d} thg ${m}`;
+}
+
+export function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/**
+ * Dynamic Year Progress in Asia/Ho_Chi_Minh timezone with exact leap-year math.
+ */
+export function getVietnamYearProgress(now: Date = new Date()): {
+  year: number;
+  dayOfYear: number;
+  totalDays: number;
+  remainingDays: number;
+  percent: number;
+  todayKey: string;
+} {
+  const todayKey = toVnDateKey(now);
+  const [year, month, day] = todayKey.split('-').map(Number);
+  const totalDays = isLeapYear(year) ? 366 : 365;
+  const startUtc = Date.UTC(year, 0, 1);
+  const todayUtc = Date.UTC(year, month - 1, day);
+  const dayOfYear = Math.floor((todayUtc - startUtc) / 86_400_000) + 1;
+  const remainingDays = Math.max(0, totalDays - dayOfYear);
+  const percent = Math.min(100, Math.max(0, Math.round((dayOfYear / totalDays) * 100)));
+  return { year, dayOfYear, totalDays, remainingDays, percent, todayKey };
+}
+
+export function resolveDeliverableQuadrant(del: {
+  eisenhower_quadrant?: 'urgent_important' | 'important' | 'urgent' | 'later';
+  due_at: string;
+  direction?: 'mine' | 'waiting_for';
+}): 'urgent_important' | 'important' | 'urgent' | 'later' {
+  if (del.eisenhower_quadrant) return del.eisenhower_quadrant;
+  const target = new Date(del.due_at).getTime();
+  if (Number.isNaN(target)) return 'later';
+  const diffDays = (target - Date.now()) / 86_400_000;
+  if (del.direction === 'waiting_for') {
+    return diffDays <= 3 ? 'urgent' : 'later';
+  }
+  if (diffDays <= 2) return 'urgent_important';
+  if (diffDays <= 7) return 'important';
+  return 'later';
+}
+
 
 

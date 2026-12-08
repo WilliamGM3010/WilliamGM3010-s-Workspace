@@ -7,8 +7,10 @@ import {
   ExternalLink,
   History,
   Image as ImageIcon,
+  LayoutList,
   Plus,
   ShieldCheck,
+  Table2,
   Trash2,
 } from 'lucide-react';
 import {
@@ -35,6 +37,7 @@ import {
   isDeliverableDone,
 } from '../utils/format';
 import { StudyStudio } from './StudyStudio';
+import { MasterplanSheetView } from './MasterplanSheetView';
 
 interface DeliverablesTabProps {
   workspaceId: string;
@@ -81,6 +84,9 @@ export function DeliverablesTab({
 }: DeliverablesTabProps) {
   // 100% Hooks unconditionally at top
   const [subTab, setSubTab] = useState<DeliverablesSubTab>('list');
+  const [taskViewMode, setTaskViewMode] = useState<'list' | 'masterplan'>(
+    workspaceType === 'work' ? 'masterplan' : 'list'
+  );
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingProofId, setEditingProofId] = useState<string | null>(null);
   const [proofUrlInput, setProofUrlInput] = useState('');
@@ -219,46 +225,76 @@ export function DeliverablesTab({
     downloadIcsFile(`${space.code}_${del.id}.ics`, ics);
   };
 
-  const accentBtn = isWork
-    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
+  const accentBtn = 'bg-[#111111] hover:bg-[#27272A] text-white';
 
   const effectiveSubTab: DeliverablesSubTab = isWork ? 'list' : subTab;
 
   return (
     <div className="space-y-5">
-      {/* Study Mode Sub-Tab Toggle: Deliverables vs Active Study Studio */}
-      {!isWork && (
-        <div className="flex items-center gap-6 border-b border-[#E2DFD7]">
+      {/* Top Bar: Sub-tabs (Study) + Danh sách | Bảng Masterplan Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-3">
+        <div className="flex items-center gap-5">
           <button
             type="button"
             onClick={() => setSubTab('list')}
-            className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`text-xs font-medium pb-1 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               effectiveSubTab === 'list'
-                ? 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
+                ? 'border-[#111111] text-[#111111] font-semibold'
+                : 'border-transparent text-[#71717A] hover:text-[#111111]'
             }`}
           >
-            Đầu việc nộp bài{' '}
-            <span className="font-mono tabular-nums text-[#5C5A54]">
+            Quản lý Task{' '}
+            <span className="font-mono tabular-nums text-[#71717A]">
               ({sortedDeliverables.length})
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('study_studio')}
-            className={`pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
-              effectiveSubTab === 'study_studio'
-                ? 'border-[#1E3A5F] text-[#1A1A1A] font-semibold'
-                : 'border-transparent text-[#5C5A54] hover:text-[#1A1A1A]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Studio Ôn tập Chủ động
-            <span className="font-mono tabular-nums text-[#5C5A54]">({spacePackCount})</span>
-          </button>
+          {!isWork && (
+            <button
+              type="button"
+              onClick={() => setSubTab('study_studio')}
+              className={`text-xs font-medium pb-1 border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                effectiveSubTab === 'study_studio'
+                  ? 'border-[#111111] text-[#111111] font-semibold'
+                  : 'border-transparent text-[#71717A] hover:text-[#111111]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Studio Ôn tập Chủ động
+              <span className="font-mono tabular-nums text-[#71717A]">({spacePackCount})</span>
+            </button>
+          )}
         </div>
-      )}
+
+        {/* View Mode Switcher: Danh sách | Bảng Masterplan */}
+        {effectiveSubTab === 'list' && (
+          <div className="inline-flex items-center p-0.5 bg-[#F4F4F5] border border-[#E4E4E7] rounded-md">
+            <button
+              type="button"
+              onClick={() => setTaskViewMode('list')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                taskViewMode === 'list'
+                  ? 'bg-[#111111] text-white'
+                  : 'text-[#71717A] hover:text-[#111111]'
+              }`}
+            >
+              <LayoutList className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Danh sách
+            </button>
+            <button
+              type="button"
+              onClick={() => setTaskViewMode('masterplan')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                taskViewMode === 'masterplan'
+                  ? 'bg-[#111111] text-white'
+                  : 'text-[#71717A] hover:text-[#111111]'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Bảng Masterplan
+            </button>
+          </div>
+        )}
+      </div>
 
       {effectiveSubTab === 'study_studio' && !isWork ? (
         <StudyStudio
@@ -271,13 +307,24 @@ export function DeliverablesTab({
           onSaveStudyPack={onSaveStudyPack}
           onDeleteStudyPack={onDeleteStudyPack}
         />
+      ) : taskViewMode === 'masterplan' ? (
+        <MasterplanSheetView
+          space={space}
+          workspaceType={workspaceType}
+          deliverables={deliverables}
+          onAddDeliverable={onAddDeliverable}
+          onUpdateDeliverable={onUpdateDeliverable}
+          onDeleteDeliverable={onDeleteDeliverable}
+          onInspectDeliverable={onSelectDeliverableForSidecar}
+          onOpenAuditor={onOpenAuditor}
+        />
       ) : (
         <>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-[#5C5A54] tabular-nums">
+            <div className="text-xs text-[#71717A] tabular-nums">
               Mỗi đầu việc tự động liên kết với{' '}
-              <span className="font-medium text-[#1A1A1A]">{rules.length} quy tắc</span> của không gian{' '}
-              <span className="font-mono text-[#1A1A1A]">{space.code}</span> ({autoRuleCount} tự động ·{' '}
+              <span className="font-medium text-[#111111]">{rules.length} quy tắc</span> của không gian{' '}
+              <span className="font-mono text-[#111111]">{space.code}</span> ({autoRuleCount} tự động ·{' '}
               {manualRuleCount} thủ công).
             </div>
             <button

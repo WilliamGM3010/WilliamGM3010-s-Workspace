@@ -170,10 +170,21 @@ export interface DeadlineHistoryEntry {
   changed_at: string;
 }
 
+export type EisenhowerQuadrant =
+  | 'urgent_important'
+  | 'important'
+  | 'urgent'
+  | 'later';
+
+export type DeliverableColorTag = 'ink' | 'amber' | 'crimson' | 'forest' | 'slate';
+
+export type DeliverableOutputType = 'sheet' | 'doc' | 'slides' | 'design' | 'link';
+
 export interface Deliverable {
   id: string;
   space_id: string;
   title: string;
+  start_at?: string | null;
   due_at: string;
   channel: string;
   submission_url: string;
@@ -181,11 +192,73 @@ export interface Deliverable {
   naming_pattern: string;
   pipeline_stage: PipelineStage;
   direction: 'mine' | 'waiting_for';
+  eisenhower_quadrant?: EisenhowerQuadrant;
+  color_tag?: DeliverableColorTag;
+  phase?: string;
+  task_group?: string;
+  sort_order?: number;
+  pics?: string[];
+  output_title?: string;
+  output_url?: string;
+  output_type?: DeliverableOutputType;
+  note?: string;
   proof_url: string;
   proof_note: string;
   deadline_history_json?: DeadlineHistoryEntry[];
   is_sensitive?: boolean;
   created_at: string;
+}
+
+export interface SopMilestoneTemplate {
+  id: string;
+  offset_days: number; // e.g. -10 for T-10, 0 for T-0
+  title: string;
+  channel: string;
+  required_format: string;
+  eisenhower_quadrant: EisenhowerQuadrant;
+  color_tag: DeliverableColorTag;
+  duration_days?: number; // optional span before milestone date
+}
+
+export interface SopRuleTemplate {
+  id: string;
+  content: string;
+  severity: RuleSeverity;
+  check_mode: RuleCheckMode;
+  activity_type: string;
+  note_type: string;
+}
+
+export interface SopTemplate {
+  id: string;
+  owner_id: string;
+  workspace_type: WorkspaceType;
+  title: string;
+  description: string;
+  milestones_json: SopMilestoneTemplate[];
+  rules_json: SopRuleTemplate[];
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface WeeklyReviewStats {
+  completedLast7Days: number;
+  openUrgentImportant: number;
+  openWaitingFor: number;
+  totalOpenDeliverables: number;
+  recurringAuditIssues: Array<{ label: string; count: number }>;
+}
+
+export interface WeeklyReviewReport {
+  generated_at: string;
+  period_label: string;
+  pace_summary: string;
+  bottlenecks: string[];
+  monday_priorities: string[];
+  stats: WeeklyReviewStats;
+  engine: 'gemini' | 'local_fallback';
+  engine_note: string;
+  pii_masked_count: number;
 }
 
 export type AuditStatus = 'fail' | 'warning' | 'pass';
@@ -238,6 +311,7 @@ export interface DatabaseState {
   documents: DocumentItem[];
   document_chunks: DocumentChunk[];
   study_packs: StudyPack[];
+  sop_templates: SopTemplate[];
   notes: NoteItem[];
   raw_captures: RawCapture[];
   rules: AtomicRule[];

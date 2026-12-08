@@ -1,4 +1,5 @@
 import {
+  createDefaultSopTemplates,
   createInitialSeedData,
   createSupabaseFirstRunSeed,
   SEED_OWNER_ID,
@@ -19,13 +20,19 @@ import type {
   DatabaseState,
   DeadlineHistoryEntry,
   Deliverable,
+  DeliverableColorTag,
+  DeliverableOutputType,
   DocumentChunk,
   DocumentItem,
+  EisenhowerQuadrant,
   FlashcardItem,
   ManualChecklistEntry,
   NoteItem,
   PracticeQuestionItem,
   RawCapture,
+  SopMilestoneTemplate,
+  SopRuleTemplate,
+  SopTemplate,
   Space,
   Stakeholder,
   StudyPack,
@@ -103,6 +110,10 @@ export function loadDatabase(): DatabaseState {
       documents: docs,
       document_chunks: chunks,
       study_packs: Array.isArray(parsed.study_packs) ? parsed.study_packs : [],
+      sop_templates:
+        Array.isArray(parsed.sop_templates) && parsed.sop_templates.length > 0
+          ? parsed.sop_templates
+          : seedFallback.sop_templates,
       notes: parsed.notes || seedFallback.notes,
       raw_captures: parsed.raw_captures || [],
       rules: parsed.rules || seedFallback.rules,
@@ -231,7 +242,7 @@ function toRuleRow(rule: AtomicRule) {
   };
 }
 
-function toDeliverableRow(del: Deliverable, includeHistory = true) {
+function toDeliverableRow(del: Deliverable, includeExtended = true) {
   const base = {
     id: del.id,
     space_id: del.space_id,
@@ -245,13 +256,39 @@ function toDeliverableRow(del: Deliverable, includeHistory = true) {
     direction: del.direction,
     proof_url: del.proof_url || '',
   };
-  if (includeHistory && del.deadline_history_json && del.deadline_history_json.length > 0) {
+  if (includeExtended) {
     return {
       ...base,
-      deadline_history_json: del.deadline_history_json,
+      ...(del.start_at !== undefined ? { start_at: del.start_at } : {}),
+      ...(del.eisenhower_quadrant ? { eisenhower_quadrant: del.eisenhower_quadrant } : {}),
+      ...(del.color_tag ? { color_tag: del.color_tag } : {}),
+      ...(del.phase !== undefined ? { phase: del.phase } : {}),
+      ...(del.task_group !== undefined ? { task_group: del.task_group } : {}),
+      ...(typeof del.sort_order === 'number' ? { sort_order: del.sort_order } : {}),
+      ...(Array.isArray(del.pics) ? { pics: del.pics } : {}),
+      ...(del.output_title !== undefined ? { output_title: del.output_title } : {}),
+      ...(del.output_url !== undefined ? { output_url: del.output_url } : {}),
+      ...(del.output_type !== undefined ? { output_type: del.output_type } : {}),
+      ...(del.note !== undefined ? { note: del.note } : {}),
+      ...(del.deadline_history_json && del.deadline_history_json.length > 0
+        ? { deadline_history_json: del.deadline_history_json }
+        : {}),
     };
   }
   return base;
+}
+
+function toSopTemplateRow(tpl: SopTemplate, ownerId: string) {
+  return {
+    id: tpl.id,
+    owner_id: tpl.owner_id || ownerId,
+    workspace_type: tpl.workspace_type,
+    title: tpl.title,
+    description: tpl.description || '',
+    milestones_json: tpl.milestones_json || [],
+    rules_json: tpl.rules_json || [],
+    created_at: tpl.created_at || new Date().toISOString(),
+  };
 }
 
 function toStudyPackRow(pack: StudyPack, includeGenerated = true) {
@@ -718,6 +755,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         docRes,
         chunkRes,
         packRes,
+        sopRes,
         noteRes,
         capRes,
         ruleRes,
@@ -731,6 +769,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         supabase.from('documents').select('*'),
         supabase.from('document_chunks').select('id, document_id, page_number, content_snippet'),
         supabase.from('study_packs').select('*'),
+        supabase.from('sop_templates').select('*'),
         supabase.from('notes').select('*'),
         supabase.from('raw_captures').select('*'),
         supabase.from('rules').select('*'),
@@ -938,16 +977,92 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
 
       const ruleTextMap = new Map(rules.map((r) => [r.id, r.content]));
 
+      // Hydrate or auto-seed sop_templates when empty
+      const activeOwnerId = await resolveCurrentOwnerId();
+      let sop_templates: SopTemplate[] = [];
+      if (sopRes.error) {
+        sop_templates =
+          localCache.sop_templates.length > 0
+            ? localCache.sop_templates
+            : createDefaultSopTemplates(activeOwnerId);
+      } else if (!sopRes.data || sopRes.data.length === 0) {
+        const defaults = createDefaultSopTemplates(activeOwnerId);
+        sop_templates = defaults;
+        try {
+          await supabase
+            .from('sop_templates')
+            .upsert(
+              defaults.map((t) => toSopTemplateRow(t, activeOwnerId)),
+              { onConflict: 'id', ignoreDuplicates: true }
+            );
+        } catch {
+          // Table may have stricter RLS or optional columns — local defaults remain usable
+        }
+      } else {
+        sop_templates = (sopRes.data as Record<string, unknown>[]).map((row) => ({
+          id: String(row.id),
+          owner_id: String(row.owner_id || activeOwnerId),
+          workspace_type: row.workspace_type === 'work' ? 'work' : 'study',
+          title: String(row.title || 'Mẫu quy trình'),
+          description: String(row.description || ''),
+          milestones_json: Array.isArray(row.milestones_json)
+            ? (row.milestones_json as SopMilestoneTemplate[])
+            : [],
+          rules_json: Array.isArray(row.rules_json)
+            ? (row.rules_json as SopRuleTemplate[])
+            : [],
+          created_at: String(row.created_at || new Date().toISOString()),
+          updated_at: row.updated_at ? String(row.updated_at) : undefined,
+        }));
+      }
+
       const deliverables: Deliverable[] = ((delRes.data as Record<string, unknown>[]) || []).map(
         (row) => {
           const id = String(row.id);
           const spaceId = String(row.space_id);
           const cached = localDelivMap.get(id);
           const sp = spaces.find((s) => s.id === spaceId);
+          const validQuadrants: EisenhowerQuadrant[] = [
+            'urgent_important',
+            'important',
+            'urgent',
+            'later',
+          ];
+          const validColors: DeliverableColorTag[] = [
+            'ink',
+            'amber',
+            'crimson',
+            'forest',
+            'slate',
+          ];
+          const rowQuad = validQuadrants.includes(row.eisenhower_quadrant as EisenhowerQuadrant)
+            ? (row.eisenhower_quadrant as EisenhowerQuadrant)
+            : cached?.eisenhower_quadrant;
+          const rowColor = validColors.includes(row.color_tag as DeliverableColorTag)
+            ? (row.color_tag as DeliverableColorTag)
+            : cached?.color_tag;
+
+          const validOutputTypes: DeliverableOutputType[] = [
+            'sheet',
+            'doc',
+            'slides',
+            'design',
+            'link',
+          ];
+          const rowOutputType = validOutputTypes.includes(
+            row.output_type as DeliverableOutputType
+          )
+            ? (row.output_type as DeliverableOutputType)
+            : cached?.output_type;
+
           return {
             id,
             space_id: spaceId,
             title: String(row.title || ''),
+            start_at:
+              typeof row.start_at === 'string'
+                ? row.start_at
+                : cached?.start_at ?? null,
             due_at: String(row.due_at || new Date().toISOString()),
             channel: String(row.channel || ''),
             submission_url: String(row.submission_url || ''),
@@ -956,6 +1071,25 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
             pipeline_stage:
               (row.pipeline_stage as Deliverable['pipeline_stage']) || 'Chưa bắt đầu',
             direction: row.direction === 'waiting_for' ? 'waiting_for' : 'mine',
+            eisenhower_quadrant: rowQuad,
+            color_tag: rowColor,
+            phase:
+              typeof row.phase === 'string' ? row.phase : cached?.phase,
+            task_group:
+              typeof row.task_group === 'string' ? row.task_group : cached?.task_group,
+            sort_order:
+              typeof row.sort_order === 'number' ? row.sort_order : cached?.sort_order,
+            pics: Array.isArray(row.pics)
+              ? (row.pics as string[]).map((p) => String(p))
+              : cached?.pics,
+            output_title:
+              typeof row.output_title === 'string'
+                ? row.output_title
+                : cached?.output_title,
+            output_url:
+              typeof row.output_url === 'string' ? row.output_url : cached?.output_url,
+            output_type: rowOutputType,
+            note: typeof row.note === 'string' ? row.note : cached?.note,
             proof_url: String(row.proof_url || ''),
             proof_note: (row.proof_note as string) || cached?.proof_note || '',
             deadline_history_json: Array.isArray(row.deadline_history_json)
@@ -1046,6 +1180,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
         documents,
         document_chunks,
         study_packs,
+        sop_templates,
         notes,
         raw_captures,
         rules,
@@ -1467,5 +1602,42 @@ export async function syncUpdateAuditSessionChecklist(
     if (error) console.warn('[Supabase] update audit_sessions checklist:', error.message);
   } catch (err) {
     console.warn('[Supabase] update audit_sessions checklist network error:', err);
+  }
+}
+
+export async function syncCreateSopTemplate(tpl: SopTemplate): Promise<void> {
+  if (!supabase) return;
+  try {
+    const ownerId = await resolveCurrentOwnerId();
+    const { error } = await supabase
+      .from('sop_templates')
+      .insert(toSopTemplateRow(tpl, ownerId));
+    if (error) console.warn('[Supabase] insert sop_templates:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] insert sop_templates network error:', err);
+  }
+}
+
+export async function syncUpdateSopTemplate(tpl: SopTemplate): Promise<void> {
+  if (!supabase) return;
+  try {
+    const ownerId = await resolveCurrentOwnerId();
+    const { error } = await supabase
+      .from('sop_templates')
+      .update(toSopTemplateRow(tpl, ownerId))
+      .eq('id', tpl.id);
+    if (error) console.warn('[Supabase] update sop_templates:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] update sop_templates network error:', err);
+  }
+}
+
+export async function syncDeleteSopTemplate(templateId: string): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.from('sop_templates').delete().eq('id', templateId);
+    if (error) console.warn('[Supabase] delete sop_templates:', error.message);
+  } catch (err) {
+    console.warn('[Supabase] delete sop_templates network error:', err);
   }
 }

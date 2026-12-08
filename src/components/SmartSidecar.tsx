@@ -1,14 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
+  Calendar,
+  Check,
   CheckCircle2,
   ClipboardList,
   Clock,
   Copy,
   ExternalLink,
+  FileBarChart2,
   FileText,
   Layers,
+  Lock,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -23,26 +28,42 @@ import type {
   AuditItem,
   AuditSession,
   Deliverable,
+  DeliverableColorTag,
   DocumentChunk,
   DocumentFileType,
   DocumentItem,
+  EisenhowerQuadrant,
+  PipelineStage,
   Space,
   Stakeholder,
   StudyPack,
+  WeeklyReviewReport,
   WorkspaceType,
 } from '../types/schema';
 import type { SpaceTabKey } from './SpaceWorkspace';
+import { generateId } from '../services/storage';
 import {
   formatVnDateShort,
   formatVnDateTime,
+  formatVnDayMonth,
   getAuditStatusMeta,
   getDeadlineUrgency,
+  getPipelineStages,
   getSeverityMeta,
   highlightMatchedSegments,
   isDeliverableDone,
+  resolveDeliverableQuadrant,
+  toVnDateKey,
 } from '../utils/format';
 
-export type SidecarMainView = 'today' | 'repository' | 'auditor' | 'space' | 'contacts';
+export type SidecarMainView =
+  | 'today'
+  | 'spaces'
+  | 'repository'
+  | 'auditor'
+  | 'space'
+  | 'contacts'
+  | 'sop';
 
 interface SmartSidecarProps {
   desktopOpen: boolean;
@@ -68,8 +89,20 @@ interface SmartSidecarProps {
   selectedDocQuery: string;
   documentChunks: DocumentChunk[];
   selectedAuditDeliverableId: string | null;
+  selectedCalendarDate: string | null;
+  selectedDeliverableId: string | null;
+  weeklyReviewOpen: boolean;
+  weeklyReviewReport: WeeklyReviewReport | null;
+  weeklyReviewLoading: boolean;
   privacyMode: boolean;
   onSelectAuditDeliverableId: (deliverableId: string) => void;
+  onClearCalendarDate: () => void;
+  onClearSelectedDeliverable: () => void;
+  onCloseWeeklyReview: () => void;
+  onRefreshWeeklyReview: () => void;
+  onSelectDeliverable: (deliverableId: string) => void;
+  onCreateDeliverable: (deliverable: Deliverable) => void;
+  onUpdateDeliverable: (deliverable: Deliverable) => void;
   onClearSelectedDoc: () => void;
   onDeleteDocument: (docId: string) => void;
   onSendDocToAuditor: (doc: DocumentItem) => void;
@@ -110,6 +143,29 @@ function HighlightSnippet({ text, query }: { text: string; query: string }) {
   );
 }
 
+const QUADRANT_CHOICES: Array<{ value: EisenhowerQuadrant; label: string }> = [
+  { value: 'urgent_important', label: 'Quan trọng & Gấp' },
+  { value: 'important', label: 'Quan trọng' },
+  { value: 'urgent', label: 'Gấp' },
+  { value: 'later', label: 'Để sau' },
+];
+
+const COLOR_SWATCHES: Array<{ value: DeliverableColorTag; label: string; hex: string }> = [
+  { value: 'ink', label: 'Xanh mực', hex: '#1E3A5F' },
+  { value: 'crimson', label: 'Đỏ trầm', hex: '#B91C1C' },
+  { value: 'amber', label: 'Hổ phách', hex: '#B45309' },
+  { value: 'forest', label: 'Xanh rừng', hex: '#1B4332' },
+  { value: 'slate', label: 'Xám đá', hex: '#57534E' },
+];
+
+const COLOR_HEX_MAP: Record<DeliverableColorTag, string> = {
+  ink: '#1E3A5F',
+  crimson: '#B91C1C',
+  amber: '#B45309',
+  forest: '#1B4332',
+  slate: '#57534E',
+};
+
 export function SmartSidecar({
   desktopOpen,
   mobileOpen,
@@ -134,8 +190,20 @@ export function SmartSidecar({
   selectedDocQuery,
   documentChunks,
   selectedAuditDeliverableId,
+  selectedCalendarDate,
+  selectedDeliverableId,
+  weeklyReviewOpen,
+  weeklyReviewReport,
+  weeklyReviewLoading,
   privacyMode,
   onSelectAuditDeliverableId,
+  onClearCalendarDate,
+  onClearSelectedDeliverable,
+  onCloseWeeklyReview,
+  onRefreshWeeklyReview,
+  onSelectDeliverable,
+  onCreateDeliverable,
+  onUpdateDeliverable,
   onClearSelectedDoc,
   onDeleteDocument,
   onSendDocToAuditor,
@@ -148,18 +216,85 @@ export function SmartSidecar({
 }: SmartSidecarProps) {
   // === 100% React Hooks declared unconditionally at top ===
   const [copiedDocId, setCopiedDocId] = useState<string | null>(null);
+  const [copiedReview, setCopiedReview] = useState(false);
   const [insertedRuleId, setInsertedRuleId] = useState<string | null>(null);
   const matchedChunkRef = useRef<HTMLDivElement | null>(null);
 
+  // Quick-add form inside Selected Calendar Day panel
+  const [dayNewTitle, setDayNewTitle] = useState('');
+  const [dayNewSpaceId, setDayNewSpaceId] = useState('');
+  const [dayNewQuadrant, setDayNewQuadrant] = useState<EisenhowerQuadrant>('important');
+  const [dayNewColor, setDayNewColor] = useState<DeliverableColorTag>('ink');
+  const [dayNewStartDate, setDayNewStartDate] = useState('');
+
+  // Editable state inside Selected Deliverable Inspector panel
+  const [editTitle, setEditTitle] = useState('');
+  const [editStartDate, setEditStartDate] = useState('');
+  const [editDueDate, setEditDueDate] = useState('');
+  const [editQuadrant, setEditQuadrant] = useState<EisenhowerQuadrant>('important');
+  const [editColor, setEditColor] = useState<DeliverableColorTag>('ink');
+  const [editStage, setEditStage] = useState<PipelineStage>('Chưa bắt đầu');
+  const [savedInspectorFlag, setSavedInspectorFlag] = useState(false);
+
   const isWork = workspaceType === 'work';
-  const accentBg = isWork
-    ? 'bg-[#1B4332] hover:bg-[#133124] text-white'
-    : 'bg-[#1E3A5F] hover:bg-[#162C49] text-white';
-  const accentText = isWork ? 'text-[#1B4332]' : 'text-[#1E3A5F]';
-  const accentBorder = isWork ? 'border-[#1B4332]' : 'border-[#1E3A5F]';
+  const accentBg = 'bg-[#111111] hover:bg-[#27272A] text-white';
+  const accentText = 'text-[#111111]';
+  const accentBorder = 'border-[#111111]';
 
   const allSpaceMap = useMemo(() => new Map(allSpaces.map((s) => [s.id, s])), [allSpaces]);
   const ruleMap = useMemo(() => new Map(rules.map((r) => [r.id, r])), [rules]);
+  const pipelineStages = useMemo(() => getPipelineStages(workspaceType), [workspaceType]);
+
+  // Selected Home deliverable for inspector
+  const selectedHomeDeliverable = useMemo(() => {
+    if (!selectedDeliverableId) return null;
+    return deliverables.find((d) => d.id === selectedDeliverableId) || null;
+  }, [deliverables, selectedDeliverableId]);
+
+  // Deliverables spanning or due on selectedCalendarDate
+  const deliverablesOnSelectedDay = useMemo(() => {
+    if (!selectedCalendarDate) return [];
+    return deliverables
+      .filter((d) => {
+        const dueKey = toVnDateKey(d.due_at);
+        const startKey = d.start_at ? toVnDateKey(d.start_at) : dueKey;
+        const lo = startKey <= dueKey ? startKey : dueKey;
+        return selectedCalendarDate >= lo && selectedCalendarDate <= dueKey;
+      })
+      .sort((a, b) => {
+        const aDone = isDeliverableDone(a.pipeline_stage) ? 1 : 0;
+        const bDone = isDeliverableDone(b.pipeline_stage) ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
+      });
+  }, [deliverables, selectedCalendarDate]);
+
+  // Sync inspector fields when selected deliverable changes
+  useEffect(() => {
+    if (!selectedHomeDeliverable) return;
+    setEditTitle(selectedHomeDeliverable.title);
+    const dueKey = toVnDateKey(selectedHomeDeliverable.due_at);
+    const startKey = selectedHomeDeliverable.start_at
+      ? toVnDateKey(selectedHomeDeliverable.start_at)
+      : dueKey;
+    setEditStartDate(startKey);
+    setEditDueDate(dueKey);
+    setEditQuadrant(resolveDeliverableQuadrant(selectedHomeDeliverable));
+    setEditColor(selectedHomeDeliverable.color_tag || (isWork ? 'forest' : 'ink'));
+    setEditStage(selectedHomeDeliverable.pipeline_stage);
+    setSavedInspectorFlag(false);
+  }, [selectedHomeDeliverable, isWork]);
+
+  // Sync quick-add day defaults when selectedCalendarDate or spaces change
+  useEffect(() => {
+    if (selectedCalendarDate) {
+      setDayNewStartDate(selectedCalendarDate);
+    }
+    if (spaces.length > 0 && !spaces.some((s) => s.id === dayNewSpaceId)) {
+      setDayNewSpaceId(spaces[0].id);
+    }
+    setDayNewColor(isWork ? 'forest' : 'ink');
+  }, [selectedCalendarDate, spaces, dayNewSpaceId, isWork]);
 
   // Document chunks for selected document preview
   const selectedDocChunks = useMemo(() => {
@@ -253,6 +388,87 @@ export function SmartSidecar({
     }, 1500);
   };
 
+  const handleToggleHomeDeliverableDone = (del: Deliverable) => {
+    const done = isDeliverableDone(del.pipeline_stage);
+    const doneStage = isWork ? 'Đã nghiệm thu (Approved)' : 'Đã hoàn thành nộp bài';
+    const openStage = isWork ? 'Dự thảo (Draft)' : 'Đang soạn thảo';
+    onUpdateDeliverable({
+      ...del,
+      pipeline_stage: done ? openStage : doneStage,
+    });
+  };
+
+  const handleSaveInspector = (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedHomeDeliverable || !editTitle.trim() || !editDueDate) return;
+    const dueIso = `${editDueDate}T23:59:00+07:00`;
+    const startIso =
+      editStartDate && editStartDate < editDueDate
+        ? `${editStartDate}T08:00:00+07:00`
+        : null;
+    onUpdateDeliverable({
+      ...selectedHomeDeliverable,
+      title: editTitle.trim(),
+      start_at: startIso,
+      due_at: dueIso,
+      eisenhower_quadrant: editQuadrant,
+      color_tag: editColor,
+      pipeline_stage: editStage || selectedHomeDeliverable.pipeline_stage,
+    });
+    setSavedInspectorFlag(true);
+    window.setTimeout(() => setSavedInspectorFlag(false), 1600);
+  };
+
+  const handleQuickAddForSelectedDay = (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedCalendarDate || !dayNewTitle.trim()) return;
+    const targetSpaceId = dayNewSpaceId || spaces[0]?.id;
+    if (!targetSpaceId) return;
+    const startKey =
+      dayNewStartDate && dayNewStartDate < selectedCalendarDate ? dayNewStartDate : null;
+    const created: Deliverable = {
+      id: generateId('del'),
+      space_id: targetSpaceId,
+      title: dayNewTitle.trim(),
+      start_at: startKey ? `${startKey}T08:00:00+07:00` : null,
+      due_at: `${selectedCalendarDate}T23:59:00+07:00`,
+      channel: isWork ? 'Email / Slack' : 'LMS',
+      submission_url: '',
+      required_format: '.pdf',
+      naming_pattern: '',
+      pipeline_stage: isWork ? 'Dự thảo (Draft)' : 'Chưa bắt đầu',
+      direction: 'mine',
+      eisenhower_quadrant: dayNewQuadrant,
+      color_tag: dayNewColor,
+      is_sensitive: isWork,
+      proof_url: '',
+      proof_note: '',
+      created_at: new Date().toISOString(),
+    };
+    onCreateDeliverable(created);
+    setDayNewTitle('');
+  };
+
+  const handleCopyWeeklyReview = () => {
+    if (!weeklyReviewReport) return;
+    const lines = [
+      `TỔNG KẾT TUẦN (${weeklyReviewReport.period_label})`,
+      `Đã xong 7 ngày: ${weeklyReviewReport.stats.completedLast7Days} | Tồn Q1: ${weeklyReviewReport.stats.openUrgentImportant} | Waiting-For: ${weeklyReviewReport.stats.openWaitingFor}`,
+      '',
+      '1. Nhịp độ tuần qua:',
+      weeklyReviewReport.pace_summary,
+      '',
+      '2. Điểm nghẽn cần gỡ:',
+      ...weeklyReviewReport.bottlenecks.map((b) => `- ${b}`),
+      '',
+      '3. 3 ưu tiên sáng thứ Hai:',
+      ...weeklyReviewReport.monday_priorities.map((p, i) => `${i + 1}. ${p}`),
+    ];
+    navigator.clipboard?.writeText(lines.join('\n'));
+    setCopiedReview(true);
+    window.setTimeout(() => setCopiedReview(false), 1600);
+  };
+
   const isDocPreviewMode =
     Boolean(selectedDoc) &&
     (activeView === 'repository' ||
@@ -260,6 +476,13 @@ export function SmartSidecar({
 
   const headerTitle = useMemo(() => {
     if (isDocPreviewMode) return 'XEM TRƯỚC TÀI LIỆU';
+    if (activeView === 'today') {
+      if (weeklyReviewOpen) return 'TỔNG KẾT TUẦN (AI)';
+      if (selectedHomeDeliverable) return 'CHI TIẾT ĐẦU VIỆC';
+      if (selectedCalendarDate) return `LỊCH NGÀY ${formatVnDayMonth(selectedCalendarDate).toUpperCase()}`;
+      return 'NGỮ CẢNH HÔM NAY';
+    }
+    if (activeView === 'sop') return 'MẪU QUY TRÌNH (SOP)';
     if (activeView === 'space') {
       if (activeSpaceTab === 'notes') return 'QUY TẮC & TÁC CHIẾN';
       if (activeSpaceTab === 'documents') return 'XEM TRƯỚC & TRÍCH ĐOẠN';
@@ -270,9 +493,595 @@ export function SmartSidecar({
     if (activeView === 'auditor') return 'QUY TẮC ĐỐI CHIẾU';
     if (activeView === 'contacts') return 'QUY ƯỚC LIÊN HỆ';
     return 'NGỮ CẢNH HÔM NAY';
-  }, [isDocPreviewMode, activeView, activeSpaceTab]);
+  }, [
+    isDocPreviewMode,
+    activeView,
+    activeSpaceTab,
+    weeklyReviewOpen,
+    selectedHomeDeliverable,
+    selectedCalendarDate,
+  ]);
 
   const renderBody = () => {
+    // 0A. Home -> AI Weekly Review Panel
+    if (activeView === 'today' && weeklyReviewOpen) {
+      return (
+        <div className="p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18181B]">
+              <FileBarChart2 className={`w-3.5 h-3.5 ${accentText}`} strokeWidth={1.5} />
+              Tổng kết tuần
+            </div>
+            <button
+              type="button"
+              onClick={onCloseWeeklyReview}
+              aria-label="Đóng tổng kết tuần"
+              className="p-1 text-[#8A857C] hover:text-[#18181B] rounded cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+
+          {weeklyReviewLoading ? (
+            <div className="bg-white border border-[#E2DFD7] rounded-md p-4 space-y-3 text-xs">
+              <div className="flex items-center gap-2 text-[#18181B] font-medium">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#57534E]" strokeWidth={1.5} />
+                Đang tổng hợp dữ liệu 7 ngày qua...
+              </div>
+              <p className="text-[11px] text-[#57534E] leading-relaxed">
+                Hệ thống đang đối chiếu các đầu việc đã hoàn tất, việc tồn ở ô Quan trọng &amp; Gấp, hàng chờ Waiting-For và lỗi AI Kiểm duyệt lặp lại.
+              </p>
+              {isWork && (
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#1B4332] pt-1 border-t border-[#E2DFD7]">
+                  <Lock className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+                  Đang che dữ liệu nhạy cảm (PII Masking)
+                </div>
+              )}
+            </div>
+          ) : weeklyReviewReport ? (
+            <>
+              {/* Compact 4-KPI Strip */}
+              <div className="bg-white border border-[#E2DFD7] rounded-md p-3 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-mono text-[#8A857C] tabular-nums">
+                  <span>Chu kỳ {weeklyReviewReport.period_label}</span>
+                  <span>{weeklyReviewReport.engine === 'gemini' ? 'Gemini AI' : 'Phân tích cục bộ'}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 text-center border-t border-[#E2DFD7] pt-2.5 font-mono tabular-nums">
+                  <div>
+                    <div className="text-sm font-semibold text-[#166534]">
+                      {weeklyReviewReport.stats.completedLast7Days}
+                    </div>
+                    <div className="text-[10px] font-sans text-[#8A857C]">Đã xong</div>
+                  </div>
+                  <div className="border-l border-[#E2DFD7]">
+                    <div className="text-sm font-semibold text-[#B91C1C]">
+                      {weeklyReviewReport.stats.openUrgentImportant}
+                    </div>
+                    <div className="text-[10px] font-sans text-[#8A857C]">Tồn Q1</div>
+                  </div>
+                  <div className="border-l border-[#E2DFD7]">
+                    <div className="text-sm font-semibold text-[#B45309]">
+                      {weeklyReviewReport.stats.openWaitingFor}
+                    </div>
+                    <div className="text-[10px] font-sans text-[#8A857C]">Chờ phản hồi</div>
+                  </div>
+                  <div className="border-l border-[#E2DFD7]">
+                    <div className="text-sm font-semibold text-[#18181B]">
+                      {weeklyReviewReport.stats.totalOpenDeliverables}
+                    </div>
+                    <div className="text-[10px] font-sans text-[#8A857C]">Đang mở</div>
+                  </div>
+                </div>
+                {isWork && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#1B4332] pt-2 border-t border-[#E2DFD7]">
+                    <Lock className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+                    <span>
+                      PII Masking đã kích hoạt
+                      {weeklyReviewReport.pii_masked_count > 0
+                        ? ` (${weeklyReviewReport.pii_masked_count} trường nhạy cảm được ẩn)`
+                        : ' cho Work Mode'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Section 1: Pace */}
+              <div className="bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-1.5 text-xs">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+                  1. Nhịp độ tuần qua
+                </div>
+                <p className="text-[#18181B] leading-relaxed">
+                  {weeklyReviewReport.pace_summary}
+                </p>
+              </div>
+
+              {/* Section 2: Bottlenecks */}
+              <div className="bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-2 text-xs">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#B91C1C]">
+                  2. Điểm nghẽn cần gỡ
+                </div>
+                <ul className="space-y-2">
+                  {weeklyReviewReport.bottlenecks.map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2 text-[#18181B] leading-relaxed"
+                    >
+                      <span className="font-mono text-[11px] text-[#8A857C] mt-0.5 shrink-0">
+                        —
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Section 3: Monday Top 3 */}
+              <div className="bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-2 text-xs">
+                <div className={`text-[10px] font-semibold uppercase tracking-[0.06em] ${accentText}`}>
+                  3. 3 ưu tiên sáng thứ Hai
+                </div>
+                <ol className="space-y-2">
+                  {weeklyReviewReport.monday_priorities.map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2 text-[#18181B] leading-relaxed"
+                    >
+                      <span className="font-mono text-[11px] font-semibold text-[#57534E] tabular-nums mt-0.5 shrink-0">
+                        0{idx + 1}
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="text-[11px] text-[#8A857C] leading-relaxed px-0.5">
+                {weeklyReviewReport.engine_note}
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCopyWeeklyReview}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E2DFD7] hover:bg-[#F7F6F2] rounded cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  {copiedReview ? 'Đã chép' : 'Sao chép'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onRefreshWeeklyReview}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${accentBg}`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Phân tích lại
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="bg-white border border-[#E2DFD7] rounded-md p-4 text-xs text-[#57534E] space-y-2.5">
+              <p>Nhấn nút bên dưới để AI rà soát dữ liệu 7 ngày qua và đề xuất ưu tiên đầu tuần.</p>
+              <button
+                type="button"
+                onClick={onRefreshWeeklyReview}
+                className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded cursor-pointer ${accentBg}`}
+              >
+                <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                Chạy Tổng kết tuần
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // 0B. Home -> Selected Deliverable Inspector & Editor
+    if (activeView === 'today' && selectedHomeDeliverable) {
+      const sp = allSpaceMap.get(selectedHomeDeliverable.space_id);
+      const isDone = isDeliverableDone(selectedHomeDeliverable.pipeline_stage);
+      const urgency = getDeadlineUrgency(selectedHomeDeliverable.due_at, isDone);
+      const shouldBlur =
+        privacyMode && (selectedHomeDeliverable.is_sensitive || sp?.is_sensitive || isWork);
+
+      return (
+        <div className="p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {selectedCalendarDate && (
+                <button
+                  type="button"
+                  onClick={onClearSelectedDeliverable}
+                  title="Quay lại lịch ngày đã chọn"
+                  className="p-1 text-[#57534E] hover:text-[#18181B] rounded cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </button>
+              )}
+              <span className="font-mono text-[11px] font-semibold text-[#18181B] truncate">
+                {sp?.code || 'TASK'}
+              </span>
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  urgency.tone === 'error'
+                    ? 'text-[#B42318] font-medium'
+                    : urgency.tone === 'warning'
+                      ? 'text-[#B54708] font-medium'
+                      : 'text-[#8A857C]'
+                }`}
+              >
+                {urgency.label}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onClearSelectedDeliverable}
+              aria-label="Đóng chi tiết đầu việc"
+              className="p-1 text-[#8A857C] hover:text-[#18181B] rounded cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleSaveInspector}
+            className={`bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-3 text-xs ${
+              shouldBlur ? 'privacy-blur' : ''
+            }`}
+          >
+            {/* Completion toggle */}
+            <label className="flex items-center gap-2 pb-2.5 border-b border-[#E2DFD7] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isDone}
+                onChange={() => handleToggleHomeDeliverableDone(selectedHomeDeliverable)}
+                className="accent-[#1E3A5F]"
+              />
+              <span className={isDone ? 'text-[#166534] font-medium' : 'text-[#57534E]'}>
+                {isDone ? 'Đã hoàn thành đầu việc' : 'Đánh dấu hoàn thành ngay'}
+              </span>
+            </label>
+
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+                Tên đầu việc
+              </label>
+              <input
+                type="text"
+                required
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+                  Ngày bắt đầu
+                </label>
+                <input
+                  type="date"
+                  value={editStartDate}
+                  onChange={(e) => setEditStartDate(e.target.value)}
+                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+                  Hạn chót (T-0)
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editDueDate}
+                  onChange={(e) => setEditDueDate(e.target.value)}
+                  className="w-full px-2 py-1.5 text-[11px] font-mono tabular-nums bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+                Ô Ma trận Eisenhower
+              </label>
+              <select
+                value={editQuadrant}
+                onChange={(e) => setEditQuadrant(e.target.value as EisenhowerQuadrant)}
+                className="w-full px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+              >
+                {QUADRANT_CHOICES.map((q) => (
+                  <option key={q.value} value={q.value}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1">
+                Tiến độ quy trình
+              </label>
+              <select
+                value={editStage}
+                onChange={(e) => setEditStage(e.target.value as PipelineStage)}
+                className="w-full px-2.5 py-1.5 text-xs bg-[#F9F9F9] border border-[#E4E4E7] rounded text-[#111111]"
+              >
+                {pipelineStages.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C] mb-1.5">
+                Dải màu trên Lịch 2 tuần
+              </label>
+              <div className="flex items-center gap-2">
+                {COLOR_SWATCHES.map((sw) => {
+                  const active = editColor === sw.value;
+                  return (
+                    <button
+                      key={sw.value}
+                      type="button"
+                      title={sw.label}
+                      onClick={() => setEditColor(sw.value)}
+                      className={`w-6 h-6 rounded border flex items-center justify-center cursor-pointer ${
+                        active ? 'border-[#18181B] ring-1 ring-[#18181B]' : 'border-[#E2DFD7]'
+                      }`}
+                      style={{ backgroundColor: sw.hex }}
+                    >
+                      {active && <Check className="w-3 h-3 text-white" strokeWidth={2} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${accentBg}`}
+            >
+              {savedInspectorFlag ? (
+                <>
+                  <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Đã lưu thay đổi
+                </>
+              ) : (
+                'Lưu cập nhật đầu việc'
+              )}
+            </button>
+          </form>
+
+          {/* Direct Jumps */}
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectSpace(selectedHomeDeliverable.space_id, 'deliverables');
+                onSelectAuditDeliverableId(selectedHomeDeliverable.id);
+                onCloseMobile();
+              }}
+              className="w-full inline-flex items-center justify-between px-3 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E2DFD7] hover:bg-[#F7F6F2] rounded cursor-pointer"
+            >
+              <span>Mở không gian {sp?.code || ''}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#8A857C]" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenAuditor(selectedHomeDeliverable.id);
+                onCloseMobile();
+              }}
+              className="w-full inline-flex items-center justify-between px-3 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E2DFD7] hover:bg-[#F7F6F2] rounded cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.5} />
+                Chạy AI Kiểm duyệt bản nháp
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#8A857C]" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // 0C. Home -> Selected Calendar Day Panel (Task list + Quick Add)
+    if (activeView === 'today' && selectedCalendarDate) {
+      return (
+        <div className="p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18181B]">
+              <Calendar className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.5} />
+              <span>Ngày {formatVnDayMonth(selectedCalendarDate)}</span>
+              <span className="font-mono text-[11px] font-normal text-[#8A857C] tabular-nums">
+                ({deliverablesOnSelectedDay.length})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onClearCalendarDate}
+              aria-label="Đóng chi tiết ngày"
+              className="p-1 text-[#8A857C] hover:text-[#18181B] rounded cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+
+          {deliverablesOnSelectedDay.length === 0 ? (
+            <div className="bg-white border border-[#E2DFD7] rounded-md p-3.5 text-xs text-[#57534E]">
+              Không có đầu việc nào rơi vào ngày {formatVnDayMonth(selectedCalendarDate)}.
+            </div>
+          ) : (
+            <div className="bg-white border border-[#E2DFD7] rounded-md divide-y divide-[#E2DFD7]">
+              {deliverablesOnSelectedDay.map((del) => {
+                const sp = allSpaceMap.get(del.space_id);
+                const done = isDeliverableDone(del.pipeline_stage);
+                const stripeHex =
+                  COLOR_HEX_MAP[del.color_tag || (isWork ? 'forest' : 'ink')];
+                const shouldBlur =
+                  privacyMode && (del.is_sensitive || sp?.is_sensitive || isWork);
+                return (
+                  <div
+                    key={del.id}
+                    className="p-3 flex items-start gap-2.5 hover:bg-[#F7F6F2] transition-colors"
+                    style={{ borderLeft: `2px solid ${stripeHex}` }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={done}
+                      onChange={() => handleToggleHomeDeliverableDone(del)}
+                      aria-label={`Đánh dấu hoàn thành ${del.title}`}
+                      className="mt-0.5 accent-[#1E3A5F] shrink-0 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onSelectDeliverable(del.id)}
+                      className={`flex-1 min-w-0 text-left space-y-0.5 cursor-pointer ${
+                        shouldBlur ? 'privacy-blur' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-[#8A857C]">
+                        <span className="font-semibold text-[#57534E]">{sp?.code || 'TASK'}</span>
+                        <span>{del.pipeline_stage}</span>
+                      </div>
+                      <div
+                        className={`text-xs font-medium leading-snug ${
+                          done ? 'line-through text-[#8A857C]' : 'text-[#18181B]'
+                        }`}
+                      >
+                        {del.title}
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Quick Add Task onto Selected Day */}
+          <form
+            onSubmit={handleQuickAddForSelectedDay}
+            className="bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-2.5 text-xs"
+          >
+            <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+              Thêm việc nhanh vào ngày này
+            </div>
+            <input
+              type="text"
+              required
+              value={dayNewTitle}
+              onChange={(e) => setDayNewTitle(e.target.value)}
+              placeholder="Tên bài nộp hoặc đầu việc..."
+              className="w-full px-2.5 py-1.5 text-xs bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={dayNewSpaceId || spaces[0]?.id || ''}
+                onChange={(e) => setDayNewSpaceId(e.target.value)}
+                className="w-full px-2 py-1.5 text-[11px] bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+              >
+                {spaces.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={dayNewQuadrant}
+                onChange={(e) => setDayNewQuadrant(e.target.value as EisenhowerQuadrant)}
+                className="w-full px-2 py-1.5 text-[11px] bg-[#F7F6F2] border border-[#E2DFD7] rounded text-[#18181B]"
+              >
+                {QUADRANT_CHOICES.map((q) => (
+                  <option key={q.value} value={q.value}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {COLOR_SWATCHES.map((sw) => (
+                  <button
+                    key={sw.value}
+                    type="button"
+                    title={sw.label}
+                    onClick={() => setDayNewColor(sw.value)}
+                    className={`w-5 h-5 rounded border flex items-center justify-center cursor-pointer ${
+                      dayNewColor === sw.value
+                        ? 'border-[#18181B] ring-1 ring-[#18181B]'
+                        : 'border-[#E2DFD7]'
+                    }`}
+                    style={{ backgroundColor: sw.hex }}
+                  >
+                    {dayNewColor === sw.value && (
+                      <Check className="w-2.5 h-2.5 text-white" strokeWidth={2} />
+                    )}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={spaces.length === 0}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded cursor-pointer disabled:opacity-50 ${accentBg}`}
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                Thêm việc
+              </button>
+            </div>
+          </form>
+        </div>
+      );
+    }
+
+    // 0D. SOP Templates View Context Panel
+    if (activeView === 'sop') {
+      return (
+        <div className="p-4 space-y-4">
+          <div className="bg-white border border-[#E2DFD7] rounded-md p-4 space-y-2.5 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-[#18181B]">
+              <Layers className="w-4 h-4 text-[#57534E]" strokeWidth={1.5} />
+              Cơ chế lùi mốc T-N tự động
+            </div>
+            <p className="text-[#57534E] leading-relaxed">
+              Mỗi Mẫu quy trình định nghĩa sẵn các mốc công việc lùi từ ngày hạn chót{' '}
+              <span className="font-mono text-[#18181B]">T-0</span> (ví dụ{' '}
+              <span className="font-mono text-[#18181B]">T-10</span>,{' '}
+              <span className="font-mono text-[#18181B]">T-5</span>,{' '}
+              <span className="font-mono text-[#18181B]">T-2</span>) cùng bộ quy tắc AI Kiểm duyệt đi kèm.
+            </p>
+            <p className="text-[#57534E] leading-relaxed">
+              Khi áp dụng vào một Môn học hoặc Dự án, toàn bộ mốc việc sẽ đồng bộ tức thì lên{' '}
+              <span className="font-medium text-[#18181B]">Lịch 2 tuần</span> và{' '}
+              <span className="font-medium text-[#18181B]">Ma trận Eisenhower</span> ở trang Hôm nay.
+            </p>
+          </div>
+          <div className="bg-white border border-[#E2DFD7] rounded-md p-3.5 space-y-1.5 text-xs">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
+              Không gian khả dụng ({spaces.length})
+            </div>
+            <div className="divide-y divide-[#E2DFD7]">
+              {spaces.slice(0, 5).map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectSpace(sp.id, 'deliverables');
+                    onCloseMobile();
+                  }}
+                  className="w-full py-2 flex items-center justify-between gap-2 text-left hover:text-[#18181B] cursor-pointer"
+                >
+                  <span className="truncate text-[#18181B]">{sp.name}</span>
+                  <span className="font-mono text-[11px] text-[#8A857C] shrink-0">{sp.code}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     // 1. Live Document Preview & Matched Snippet Mode
     if (isDocPreviewMode && selectedDoc) {
       const docSpace = allSpaceMap.get(selectedDoc.space_id);
@@ -1004,50 +1813,32 @@ export function SmartSidecar({
     );
   };
 
-  const panelFrame = (isMobileSheet: boolean) => (
-    <div className="h-full flex flex-col bg-[#F0EEE8]">
-      <div className="h-11 px-4 border-b border-[#E2DFD7] flex items-center justify-between shrink-0">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A857C]">
-          {headerTitle}
-        </span>
-        {isMobileSheet && (
+  const isOpen = desktopOpen || mobileOpen;
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-[#111111]/20 flex justify-end"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onCloseMobile();
+      }}
+    >
+      <aside className="w-full max-w-md h-full bg-white border-l border-[#111111]/15 flex flex-col">
+        <div className="h-14 px-5 border-b border-[#E4E4E7] flex items-center justify-between shrink-0 bg-white">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#71717A] font-mono">
+            {headerTitle}
+          </span>
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Đóng ngăn phụ"
-            className="p-1 text-[#57534E] hover:text-[#18181B] rounded cursor-pointer"
+            className="p-1.5 text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] rounded transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
-        )}
-      </div>
-      <div className="flex-1 min-h-0 overflow-y-auto">{renderBody()}</div>
-    </div>
-  );
-
-  return (
-    <>
-      {/* Desktop Smart Right Sidecar (w-[340px], Layer 1 #F0EEE8) */}
-      {desktopOpen && (
-        <aside className="hidden xl:flex flex-col w-[340px] shrink-0 h-full border-l border-[#E2DFD7] bg-[#F0EEE8]">
-          {panelFrame(false)}
-        </aside>
-      )}
-
-      {/* Mobile / Tablet Bottom Sheet */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-50 xl:hidden bg-[#18181B]/25 flex items-end"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) onCloseMobile();
-          }}
-        >
-          <div className="w-full max-h-[82vh] h-[75vh] bg-[#F0EEE8] border-t border-[#E2DFD7] rounded-t-lg overflow-hidden flex flex-col">
-            <div className="w-10 h-1 bg-[#D5D1C7] rounded-full mx-auto mt-2 shrink-0" />
-            <div className="flex-1 min-h-0">{panelFrame(true)}</div>
-          </div>
         </div>
-      )}
-    </>
+        <div className="flex-1 min-h-0 overflow-y-auto bg-[#F9F9F9]">{renderBody()}</div>
+      </aside>
+    </div>
   );
 }
