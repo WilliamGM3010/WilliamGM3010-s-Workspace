@@ -365,6 +365,9 @@ function toDeliverableRow(del: Deliverable, includeExtended = true) {
       ...(del.output_url !== undefined ? { output_url: del.output_url } : {}),
       ...(del.output_type !== undefined ? { output_type: del.output_type } : {}),
       ...(del.note !== undefined ? { note: del.note } : {}),
+      ...(del.google_event_id !== undefined ? { google_event_id: del.google_event_id } : {}),
+      ...(del.last_synced_at !== undefined ? { last_synced_at: del.last_synced_at } : {}),
+      ...(del.external_source !== undefined ? { external_source: del.external_source } : {}),
       ...(del.deadline_history_json && del.deadline_history_json.length > 0
         ? { deadline_history_json: del.deadline_history_json }
         : {}),
@@ -1258,6 +1261,18 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
             deadline_history_json: Array.isArray(row.deadline_history_json)
               ? (row.deadline_history_json as DeadlineHistoryEntry[])
               : cached?.deadline_history_json || [],
+            google_event_id:
+              typeof row.google_event_id === 'string'
+                ? row.google_event_id
+                : cached?.google_event_id ?? null,
+            last_synced_at:
+              typeof row.last_synced_at === 'string'
+                ? row.last_synced_at
+                : cached?.last_synced_at ?? null,
+            external_source:
+              row.external_source === 'google_calendar' || row.external_source === 'web'
+                ? row.external_source
+                : cached?.external_source ?? null,
             is_sensitive: sp?.is_sensitive ?? false,
             created_at: String(row.created_at || new Date().toISOString()),
           };

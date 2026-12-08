@@ -2678,6 +2678,245 @@ Quy tắc bắt buộc:
     }
   });
 
+  // --------------------------------------------------------------------------
+  // POST /api/google-token-refresh — Silent Google Calendar OAuth token refresh
+  // --------------------------------------------------------------------------
+  app.post('/api/google-token-refresh', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const refreshToken =
+      typeof body.refresh_token === 'string' ? body.refresh_token.trim() : '';
+
+    if (refreshToken.length < 10 || refreshToken.length > 2048) {
+      res.status(400).json({ error: 'Thiếu hoặc sai định dạng refresh_token.' });
+      return;
+    }
+
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+
+    if (!clientId || !clientSecret) {
+      res.status(503).json({
+        error:
+          'Chưa cấu hình GOOGLE_CLIENT_ID hoặc GOOGLE_CLIENT_SECRET trên máy chủ để gia hạn token ngầm.',
+        missingServerCredentials: true,
+      });
+      return;
+    }
+
+    try {
+      const form = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      });
+
+      const googleRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString(),
+      });
+
+      const data = (await googleRes.json().catch(() => ({}))) as {
+        access_token?: string;
+        expires_in?: number;
+        error?: string;
+      };
+
+      if (!googleRes.ok || !data.access_token) {
+        const isRevoked = data.error === 'invalid_grant';
+        res.status(isRevoked ? 401 : 502).json({
+          error: isRevoked
+            ? 'Phiên Google Calendar đã hết hạn hoặc bị thu hồi. Vui lòng kết nối lại.'
+            : 'Không thể gia hạn phiên Google Calendar lúc này.',
+          needsReconnect: isRevoked,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        access_token: data.access_token,
+        expires_in: Number(data.expires_in) || 3600,
+      });
+    } catch {
+      res.status(502).json({
+        error: 'Không thể kết nối máy chủ xác thực Google để gia hạn token.',
+      });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // GET /api/calendar-feed — RFC 5545 webcal:// / .ics feed via Supabase RPC
+  // --------------------------------------------------------------------------
+  app.get('/api/calendar-feed', async (req: Request, res: Response) => {
+    const rawToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    const rawScope = typeof req.query.scope === 'string' ? req.query.scope.trim() : 'all';
+    const scope: 'all' | 'study' | 'work' =
+      rawScope === 'study' || rawScope === 'work' ? rawScope : 'all';
+
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(rawToken)) {
+      res.status(400).json({ error: 'Thiếu hoặc sai định dạng mã bí mật (token).' });
+      return;
+    }
+
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const supabaseKey = (
+      process.env.SUPABASE_ANON_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      ''
+    ).trim();
+
+    if (!supabaseUrl || !supabaseKey) {
+      res.status(503).json({
+        error: 'Chưa cấu hình SUPABASE_URL hoặc SUPABASE_ANON_KEY trên máy chủ.',
+      });
+      return;
+    }
+
+    const rpcUrl = `${supabaseUrl}/rest/v1/rpc/get_calendar_feed_by_token`;
+    const rpcHeaders = {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+
+    const candidatePayloads: Array<Record<string, string>> = [
+      { p_token: rawToken, p_scope: scope },
+      { feed_token: rawToken, feed_scope: scope },
+      { sync_token: rawToken, scope },
+      { token: rawToken, scope },
+    ];
+
+    let rows: Array<Record<string, unknown>> | null = null;
+    let lastStatus = 500;
+
+    for (const payload of candidatePayloads) {
+      try {
+        const rpcRes = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: rpcHeaders,
+          body: JSON.stringify(payload),
+        });
+        lastStatus = rpcRes.status;
+        if (rpcRes.ok) {
+          const data = (await rpcRes.json()) as unknown;
+          rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+          break;
+        }
+        if (rpcRes.status === 401 || rpcRes.status === 403) break;
+      } catch {
+        lastStatus = 502;
+        break;
+      }
+    }
+
+    if (rows === null) {
+      res.status(lastStatus === 401 || lastStatus === 403 ? 401 : 502).json({
+        error: 'Không thể tải dữ liệu lịch từ RPC get_calendar_feed_by_token.',
+      });
+      return;
+    }
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toStamp = (d: Date) =>
+      `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(
+        d.getUTCHours()
+      )}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
+    const esc = (val: string) =>
+      (val || '')
+        .replace(/\r/g, '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+
+    const nowStamp = toStamp(new Date());
+    const calName =
+      scope === 'study'
+        ? 'Academic & Work OS (Study)'
+        : scope === 'work'
+          ? 'Academic & Work OS (Work)'
+          : 'Academic & Work OS';
+
+    const events = rows
+      .filter((r) => typeof r.due_at === 'string' && String(r.due_at).trim().length > 0)
+      .map((r, idx) => {
+        const due = new Date(String(r.due_at));
+        const validDue = Number.isNaN(due.getTime()) ? new Date(Date.now() + 86_400_000) : due;
+        let start = new Date(validDue.getTime() - 30 * 60 * 1000);
+        if (typeof r.start_at === 'string' && r.start_at) {
+          const parsedStart = new Date(r.start_at);
+          if (!Number.isNaN(parsedStart.getTime()) && parsedStart.getTime() < validDue.getTime()) {
+            start = parsedStart;
+          }
+        }
+        const safeUid = String(r.id || `evt-${idx}`).replace(/[^A-Za-z0-9._-]/g, '');
+        const title = String(r.title || 'Đầu việc Academic & Work OS').trim();
+        const prefix = r.space_code ? `[${String(r.space_code).trim()}] ` : '';
+        const descParts = [
+          r.space_name ? `Không gian: ${String(r.space_name)}` : '',
+          r.channel ? `Kênh nộp: ${String(r.channel)}` : '',
+          r.required_format ? `Định dạng: ${String(r.required_format)}` : '',
+          r.naming_pattern ? `Tên tệp: ${String(r.naming_pattern)}` : '',
+          r.pipeline_stage ? `Trạng thái: ${String(r.pipeline_stage)}` : '',
+          r.note ? `Ghi chú: ${String(r.note)}` : '',
+        ].filter(Boolean);
+
+        return [
+          'BEGIN:VEVENT',
+          `UID:${safeUid}@academic-work-os`,
+          `DTSTAMP:${nowStamp}`,
+          `DTSTART:${toStamp(start)}`,
+          `DTEND:${toStamp(validDue)}`,
+          `SUMMARY:${esc(`${prefix}${title}`)}`,
+          `DESCRIPTION:${esc(descParts.join('\n'))}`,
+          'BEGIN:VALARM',
+          'TRIGGER:-P3D',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${esc('Nhắc trước 3 ngày: ' + title)}`,
+          'END:VALARM',
+          'BEGIN:VALARM',
+          'TRIGGER:-PT24H',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${esc('Nhắc trước 24 giờ: ' + title)}`,
+          'END:VALARM',
+          'BEGIN:VALARM',
+          'TRIGGER:-PT2H',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${esc('Nhắc trước 2 giờ: ' + title)}`,
+          'END:VALARM',
+          'END:VEVENT',
+        ].join('\r\n');
+      });
+
+    const icsBody = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Academic & Work OS//Calendar Feed//VN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${esc(calName)}`,
+      'X-WR-TIMEZONE:Asia/Ho_Chi_Minh',
+      'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
+      'X-PUBLISHED-TTL:PT15M',
+      ...events,
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'inline; filename="academic-work-os.ics"');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.status(200).send(icsBody);
+  });
+
   // Vite middleware in dev, static dist in prod
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

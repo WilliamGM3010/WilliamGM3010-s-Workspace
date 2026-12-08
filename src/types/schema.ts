@@ -210,6 +210,9 @@ export interface Deliverable {
   proof_url: string;
   proof_note: string;
   deadline_history_json?: DeadlineHistoryEntry[];
+  google_event_id?: string | null;
+  last_synced_at?: string | null;
+  external_source?: 'web' | 'google_calendar' | null;
   is_sensitive?: boolean;
   is_sample?: boolean;
   created_at: string;
@@ -264,6 +267,7 @@ export interface FeatureFlags {
   enable_personal_vault: boolean;
   enable_vault_utilities: boolean;
   enable_smart_kickoff: boolean;
+  enable_calendar_sync: boolean;
   // Nhóm 3: Trợ lý AI & Quyền riêng tư
   show_ai_launchpad: boolean;
   aiCaptureModal: boolean;
@@ -286,12 +290,29 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   enable_personal_vault: true,
   enable_vault_utilities: true,
   enable_smart_kickoff: true,
+  enable_calendar_sync: true,
   show_ai_launchpad: true,
   aiCaptureModal: true,
   aiPreflightAuditor: true,
   aiWeeklyReview: true,
   privacyPiiMasking: true,
 };
+
+export type CalendarSyncScope = 'all' | 'study' | 'work';
+
+export interface CalendarSyncSettings {
+  two_way_enabled: boolean;
+  auto_sync_enabled: boolean;
+  include_completed: boolean;
+  sync_scope: CalendarSyncScope;
+  google_calendar_id: string;
+  google_refresh_token: string | null;
+  google_sync_token: string | null;
+  calendar_sync_token: string;
+  default_space_id: string;
+  last_synced_at: string | null;
+  connected_email: string | null;
+}
 
 export interface WeeklyReviewStats {
   completedLast7Days: number;

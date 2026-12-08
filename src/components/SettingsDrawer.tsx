@@ -9,6 +9,8 @@ interface SettingsDrawerProps {
   onShowToast: (message: string) => void;
   onClearSampleData: () => Promise<void>;
   onFactoryReset: () => Promise<void>;
+  onOpenCalendarSync?: () => void;
+  calendarSyncConnected?: boolean;
 }
 
 interface FlagItemConfig {
@@ -94,6 +96,11 @@ const FLAG_GROUPS: Array<{
         label: 'Trợ lý Khởi tạo Lộ trình (Smart Kickoff)',
         description: 'Hiển thị nút Khởi tạo lộ trình (AI) và tab Lộ trình triển khai liên thông Masterplan, Ghi chú họp & Mini-Quiz.',
       },
+      {
+        key: 'enable_calendar_sync',
+        label: 'Đồng bộ Lịch 2 chiều',
+        description: 'Đồng bộ thời gian thực đầu việc giữa Web, Google Calendar và Apple Calendar kèm link đăng ký .ics dự phòng.',
+      },
     ],
   },
   {
@@ -165,6 +172,8 @@ export function SettingsDrawer({
   onShowToast,
   onClearSampleData,
   onFactoryReset,
+  onOpenCalendarSync,
+  calendarSyncConnected = false,
 }: SettingsDrawerProps) {
   // === 100% React Hooks unconditionally declared at top ===
   const {
@@ -276,6 +285,35 @@ export function SettingsDrawer({
                         ariaLabel={item.label}
                       />
                     </div>
+
+                    {/* Sub-option for Calendar Sync configuration */}
+                    {item.key === 'enable_calendar_sync' &&
+                      flags.enable_calendar_sync &&
+                      onOpenCalendarSync && (
+                        <div className="ml-3 pl-3 border-l border-[#E4E4E7] flex items-center justify-between gap-3 py-1">
+                          <div className="flex items-center gap-2 text-[11px] text-[#71717A]">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                calendarSyncConnected ? 'bg-[#15803D]' : 'bg-[#A1A1AA]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {calendarSyncConnected ? 'Đang đồng bộ 2 chiều' : 'Chưa kết nối lịch'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenCalendarSync();
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded transition-colors cursor-pointer"
+                          >
+                            Cài đặt đồng bộ
+                          </button>
+                        </div>
+                      )}
 
                     {/* Sub-option for AI Launchpad persistence across all pages */}
                     {item.key === 'show_ai_launchpad' && flags.show_ai_launchpad && (

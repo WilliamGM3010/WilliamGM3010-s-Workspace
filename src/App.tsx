@@ -31,6 +31,8 @@ import type {
   AtomicRule,
   AuditItem,
   AuditSession,
+  CalendarSyncScope,
+  CalendarSyncSettings,
   DatabaseState,
   Deliverable,
   DocumentChunk,
@@ -81,8 +83,28 @@ import {
   syncUpdateStudyPack,
 } from './services/storage';
 import { runWeeklyReview } from './services/ai';
+import {
+  captureProviderTokensFromSession,
+  connectGoogleCalendarOAuth,
+  deleteDeliverableFromGoogleCalendar,
+  disconnectGoogleCalendar,
+  generateSecureSyncToken,
+  hasActiveGoogleCalendarConnection,
+  isDeliverableInSyncScope,
+  loadCalendarSyncSettingsFromSupabase,
+  loadCalendarSyncSettingsLocal,
+  pullFromGoogleCalendar,
+  pushDeliverableToGoogleCalendar,
+  runFullTwoWaySync,
+  saveCalendarSyncSettingsToSupabase,
+} from './services/calendarTwoWaySync';
 import { isSupabaseEnabled, supabase } from './lib/supabase';
-import { isDeliverableDone, resolveDeliverableQuadrant } from './utils/format';
+import {
+  buildDeliverableIcs,
+  downloadIcsFile,
+  isDeliverableDone,
+  resolveDeliverableQuadrant,
+} from './utils/format';
 import { TodayView } from './components/TodayView';
 import { DocumentRepository } from './components/DocumentRepository';
 import { SpaceWorkspace, type SpaceTabKey } from './components/SpaceWorkspace';
@@ -94,6 +116,7 @@ import { PersonalVaultView } from './components/PersonalVaultView';
 import { SmartSidecar, type SidecarMainView } from './components/SmartSidecar';
 import { AiLaunchpadBar } from './components/AiLaunchpadBar';
 import { SettingsDrawer } from './components/SettingsDrawer';
+import { CalendarSyncModal } from './components/CalendarSyncModal';
 import { useFeatureFlags } from './contexts/FeatureFlagsContext';
 import { useVault } from './contexts/VaultContext';
 
@@ -124,6 +147,18 @@ export default function App() {
   const { isUnlocked: vaultIsUnlocked, lockVault } = useVault();
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   const [dataResetVersion, setDataResetVersion] = useState(0);
+
+  // Two-Way Google / Apple Calendar Sync state
+  const [calendarSyncModalOpen, setCalendarSyncModalOpen] = useState(false);
+  const [calendarSyncSettings, setCalendarSyncSettings] = useState<CalendarSyncSettings>(() =>
+    loadCalendarSyncSettingsLocal()
+  );
+  const [calendarSyncBusy, setCalendarSyncBusy] = useState(false);
+  const [calendarSyncError, setCalendarSyncError] = useState<string | null>(null);
+  const dbRef = useRef(db);
+  const calendarSyncSettingsRef = useRef(calendarSyncSettings);
+  const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+  const lastFocusPullAtRef = useRef<number>(0);
 
   // Account Popover & Auth session (optional Supabase Google Auth)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -178,8 +213,27 @@ export default function App() {
   const [clockTick, setClockTick] = useState(() => Date.now());
 
   useEffect(() => {
+    dbRef.current = db;
     saveDatabase(db);
   }, [db]);
+
+  useEffect(() => {
+    calendarSyncSettingsRef.current = calendarSyncSettings;
+  }, [calendarSyncSettings]);
+
+  useEffect(() => {
+    activeWorkspaceIdRef.current = activeWorkspaceId;
+  }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    let active = true;
+    void loadCalendarSyncSettingsFromSupabase().then((loaded) => {
+      if (active) setCalendarSyncSettings(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -192,14 +246,21 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (!active || !data?.user) return;
-      setAuthUserEmail(data.user.email || null);
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active || !data?.session) return;
+      const u = data.session.user;
+      setAuthUserEmail(u?.email || null);
       setAuthUserName(
-        (data.user.user_metadata?.full_name as string | undefined) ||
-          data.user.email?.split('@')[0] ||
-          null
+        (u?.user_metadata?.full_name as string | undefined) || u?.email?.split('@')[0] || null
       );
+      if (data.session.provider_token || data.session.provider_refresh_token) {
+        void captureProviderTokensFromSession(
+          data.session,
+          calendarSyncSettingsRef.current
+        ).then((next) => {
+          if (active && next) setCalendarSyncSettings(next);
+        });
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
@@ -208,6 +269,13 @@ export default function App() {
       setAuthUserName(
         (u?.user_metadata?.full_name as string | undefined) || u?.email?.split('@')[0] || null
       );
+      if (session && (session.provider_token || session.provider_refresh_token)) {
+        void captureProviderTokensFromSession(session, calendarSyncSettingsRef.current).then(
+          (next) => {
+            if (active && next) setCalendarSyncSettings(next);
+          }
+        );
+      }
       if (u && supabase) {
         void (async () => {
           try {
@@ -323,11 +391,278 @@ export default function App() {
         setDrawerOpen(false);
         setAccountMenuOpen(false);
         setSettingsDrawerOpen(false);
+        setCalendarSyncModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [flags.aiCaptureModal]);
+
+  const calendarSyncConnected = useMemo(
+    () => hasActiveGoogleCalendarConnection(calendarSyncSettings),
+    [calendarSyncSettings]
+  );
+
+  // Direction 1 (Web -> Google Calendar): instant background push on deliverable create/update/complete
+  const scheduleDeliverableCalendarPush = useCallback((deliverable: Deliverable) => {
+    const settings = calendarSyncSettingsRef.current;
+    if (!settings.two_way_enabled || !settings.auto_sync_enabled) return;
+    const snapshot = dbRef.current;
+    void pushDeliverableToGoogleCalendar({
+      deliverable,
+      settings,
+      spaces: snapshot.spaces,
+      workspaces: snapshot.workspaces,
+    }).then((res) => {
+      if (res.skipped || res.error) return;
+      if (res.google_event_id === undefined && !res.last_synced_at) return;
+      const nowIso = res.last_synced_at || new Date().toISOString();
+      const nextEventId = res.google_event_id ?? null;
+      setDb((prev) => {
+        const idx = prev.deliverables.findIndex((item) => item.id === deliverable.id);
+        if (idx === -1) return prev;
+        const current = prev.deliverables[idx];
+        const updatedDel: Deliverable = {
+          ...current,
+          google_event_id: nextEventId,
+          last_synced_at: nowIso,
+          external_source: current.external_source || 'web',
+        };
+        syncUpdateDeliverable(updatedDel);
+        const nextList = [...prev.deliverables];
+        nextList[idx] = updatedDel;
+        return { ...prev, deliverables: nextList };
+      });
+    });
+  }, []);
+
+  // Direction 1 (Web -> Google Calendar): instant delete when a deliverable is removed
+  const scheduleDeliverableCalendarDelete = useCallback((deliverable: Deliverable | undefined) => {
+    if (!deliverable || !deliverable.google_event_id) return;
+    const settings = calendarSyncSettingsRef.current;
+    if (!settings.two_way_enabled || !settings.auto_sync_enabled) return;
+    void deleteDeliverableFromGoogleCalendar(deliverable, settings);
+  }, []);
+
+  // Direction 2 (Google / Apple Calendar -> Web) + full two-way sync pass
+  const runCalendarSyncPass = useCallback(
+    async (options?: { manual?: boolean }) => {
+      const manual = Boolean(options?.manual);
+      const settings = calendarSyncSettingsRef.current;
+      if (!settings.two_way_enabled) {
+        if (manual) {
+          setCalendarSyncError('Chưa kết nối Google Calendar 2 chiều.');
+        }
+        return;
+      }
+      if (!manual && !settings.auto_sync_enabled) return;
+
+      setCalendarSyncBusy(true);
+      if (manual) setCalendarSyncError(null);
+      try {
+        const snapshot = dbRef.current;
+        const params = {
+          settings,
+          deliverables: snapshot.deliverables,
+          spaces: snapshot.spaces,
+          workspaces: snapshot.workspaces,
+          activeWorkspaceId: activeWorkspaceIdRef.current,
+        };
+
+        let pushedUpdates: Deliverable[] = [];
+        let created: Deliverable[] = [];
+        let updated: Deliverable[] = [];
+        let nextSettings = settings;
+        let error: string | undefined;
+
+        if (manual) {
+          const fullRes = await runFullTwoWaySync(params);
+          pushedUpdates = fullRes.pushedUpdates;
+          created = fullRes.created;
+          updated = fullRes.updated;
+          nextSettings = fullRes.nextSettings;
+          error = fullRes.error;
+        } else {
+          const pullRes = await pullFromGoogleCalendar(params);
+          created = pullRes.created;
+          updated = pullRes.updated;
+          nextSettings = pullRes.nextSettings;
+          error = pullRes.error;
+        }
+
+        setCalendarSyncSettings(nextSettings);
+
+        if (error) {
+          setCalendarSyncError(error);
+          if (manual) showToast(error);
+          return;
+        }
+        setCalendarSyncError(null);
+
+        // Apply remote & linked changes directly to state + Supabase (never re-trigger push)
+        if (pushedUpdates.length > 0 || updated.length > 0 || created.length > 0) {
+          const updatesById = new Map<string, Deliverable>();
+          for (const item of pushedUpdates) updatesById.set(item.id, item);
+          for (const item of updated) updatesById.set(item.id, item);
+
+          setDb((prev) => {
+            const existingIds = new Set(prev.deliverables.map((d) => d.id));
+            const existingGoogleIds = new Set(
+              prev.deliverables
+                .map((d) => d.google_event_id)
+                .filter((id): id is string => Boolean(id))
+            );
+            const mergedExisting = prev.deliverables.map((d) => updatesById.get(d.id) || d);
+            const freshCreated = created.filter(
+              (c) =>
+                !existingIds.has(c.id) &&
+                (!c.google_event_id || !existingGoogleIds.has(c.google_event_id))
+            );
+            return {
+              ...prev,
+              deliverables: [...freshCreated, ...mergedExisting],
+            };
+          });
+
+          updatesById.forEach((item) => {
+            syncUpdateDeliverable(item);
+          });
+          if (created.length > 0) {
+            syncCreateDeliverablesBatch(created);
+          }
+        }
+
+        if (manual) {
+          const parts: string[] = [];
+          if (pushedUpdates.length > 0) parts.push(`đẩy ${pushedUpdates.length} lịch`);
+          if (created.length > 0) parts.push(`nhận ${created.length} lịch mới`);
+          if (updated.length > 0) parts.push(`cập nhật ${updated.length} lịch`);
+          showToast(
+            parts.length > 0
+              ? `Đồng bộ 2 chiều hoàn tất: ${parts.join(', ')}.`
+              : 'Đồng bộ 2 chiều hoàn tất — mọi lịch đã khớp.'
+          );
+        }
+      } finally {
+        setCalendarSyncBusy(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Automatic background pull: on app load, every 60s when visible, and on tab focus/visibilitychange
+  useEffect(() => {
+    if (!flags.enable_calendar_sync) return;
+    if (!calendarSyncSettings.two_way_enabled || !calendarSyncSettings.auto_sync_enabled) return;
+
+    const initialTimer = window.setTimeout(() => {
+      void runCalendarSyncPass({ manual: false });
+    }, 1400);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void runCalendarSyncPass({ manual: false });
+      }
+    }, 60_000);
+
+    const handleResumePull = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFocusPullAtRef.current < 10_000) return;
+      lastFocusPullAtRef.current = now;
+      void runCalendarSyncPass({ manual: false });
+    };
+
+    window.addEventListener('focus', handleResumePull);
+    document.addEventListener('visibilitychange', handleResumePull);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleResumePull);
+      document.removeEventListener('visibilitychange', handleResumePull);
+    };
+  }, [
+    flags.enable_calendar_sync,
+    calendarSyncSettings.two_way_enabled,
+    calendarSyncSettings.auto_sync_enabled,
+    runCalendarSyncPass,
+  ]);
+
+  const handleConnectGoogleCalendar = useCallback(async () => {
+    setCalendarSyncError(null);
+    const { error } = await connectGoogleCalendarOAuth();
+    if (error) {
+      setCalendarSyncError(error);
+      showToast(error);
+    }
+  }, [showToast]);
+
+  const handleDisconnectGoogleCalendar = useCallback(async () => {
+    const next = await disconnectGoogleCalendar(calendarSyncSettingsRef.current);
+    setCalendarSyncSettings(next);
+    setCalendarSyncError(null);
+    showToast('Đã ngắt kết nối đồng bộ 2 chiều Google Calendar.');
+  }, [showToast]);
+
+  const handleUpdateCalendarSettings = useCallback(
+    async (patch: Partial<CalendarSyncSettings>) => {
+      const next: CalendarSyncSettings = {
+        ...calendarSyncSettingsRef.current,
+        ...patch,
+      };
+      setCalendarSyncSettings(next);
+      await saveCalendarSyncSettingsToSupabase(next);
+    },
+    []
+  );
+
+  const handleRegenerateCalendarFeedToken = useCallback(async () => {
+    const nextToken = generateSecureSyncToken();
+    const next: CalendarSyncSettings = {
+      ...calendarSyncSettingsRef.current,
+      calendar_sync_token: nextToken,
+    };
+    setCalendarSyncSettings(next);
+    await saveCalendarSyncSettingsToSupabase(next);
+    showToast('Đã tạo lại mã bí mật cho link .ics. Link cũ đã ngừng hoạt động.');
+  }, [showToast]);
+
+  const handleDownloadScopedIcs = useCallback(
+    (scope: CalendarSyncScope) => {
+      const snapshot = dbRef.current;
+      const settings = calendarSyncSettingsRef.current;
+      const filtered = snapshot.deliverables.filter(
+        (d) =>
+          Boolean(d.due_at) &&
+          (settings.include_completed || !isDeliverableDone(d.pipeline_stage)) &&
+          isDeliverableInSyncScope(d, snapshot.spaces, snapshot.workspaces, scope)
+      );
+      if (filtered.length === 0) {
+        showToast('Không có lịch hạn phù hợp trong phạm vi đang chọn để xuất file .ics.');
+        return;
+      }
+      const spaceMap = new Map(snapshot.spaces.map((s) => [s.id, s]));
+      const icsContent = buildDeliverableIcs(
+        filtered.map((d) => {
+          const sp = spaceMap.get(d.space_id);
+          return {
+            id: d.id,
+            title: d.title,
+            due_at: d.due_at,
+            channel: d.channel,
+            required_format: d.required_format,
+            naming_pattern: d.naming_pattern,
+            spaceCode: sp?.code,
+            spaceName: sp?.name,
+          };
+        })
+      );
+      downloadIcsFile(`academic-work-os-${scope}.ics`, icsContent);
+      showToast(`Đã tải xuống file .ics (${filtered.length} lịch hạn).`);
+    },
+    [showToast]
+  );
 
   // Immediately lock Personal Vault and wipe decrypted RAM whenever Privacy Mode is enabled
   useEffect(() => {
@@ -705,6 +1040,7 @@ export default function App() {
       deliverables: [del, ...prev.deliverables],
     }));
     void syncCreateDeliverable(del);
+    scheduleDeliverableCalendarPush(del);
     showToast(`Đã thêm đầu việc "${del.title}".`);
   };
 
@@ -714,6 +1050,7 @@ export default function App() {
       deliverables: prev.deliverables.map((d) => (d.id === del.id ? del : d)),
     }));
     void syncUpdateDeliverable(del);
+    scheduleDeliverableCalendarPush(del);
   };
 
   const handleCreateSopTemplate = (tpl: SopTemplate) => {
@@ -756,6 +1093,7 @@ export default function App() {
     }));
     void syncCreateDeliverablesBatch(payload.deliverables);
     void syncCreateRulesBatch(payload.rules);
+    payload.deliverables.forEach((d) => scheduleDeliverableCalendarPush(d));
     setActiveView('today');
     showToast(
       `Đã áp dụng "${payload.templateTitle}": tạo ${payload.deliverables.length} mốc việc & ${payload.rules.length} quy tắc.`
@@ -815,8 +1153,10 @@ export default function App() {
     void syncCreateRawCapture(rawCaptureRecord);
     void syncCreateRulesBatch(payload.rules);
     void syncCreateDeliverablesBatch(payload.deliverables);
+    payload.deliverables.forEach((d) => scheduleDeliverableCalendarPush(d));
     updatedDeliverableRows.forEach((d) => {
       void syncUpdateDeliverable(d);
+      scheduleDeliverableCalendarPush(d);
     });
 
     const parts: string[] = [];
@@ -877,10 +1217,12 @@ export default function App() {
   };
 
   const handleMarkDeliverableAudited = (deliverableId: string) => {
-    const nextStage = isWork ? 'Đã qua AI QA' : 'Đã qua AI Audit';
+    const nextStage: Deliverable['pipeline_stage'] = isWork ? 'Đã qua AI QA' : 'Đã qua AI Audit';
     const existing = db.deliverables.find((d) => d.id === deliverableId);
     if (existing) {
-      void syncUpdateDeliverable({ ...existing, pipeline_stage: nextStage });
+      const updated: Deliverable = { ...existing, pipeline_stage: nextStage };
+      void syncUpdateDeliverable(updated);
+      scheduleDeliverableCalendarPush(updated);
     }
     setDb((prev) => ({
       ...prev,
@@ -1376,6 +1718,9 @@ export default function App() {
               }));
               void syncUpdateSpace(updated);
             }}
+            calendarSyncConnected={calendarSyncConnected}
+            calendarSyncBusy={calendarSyncBusy}
+            onOpenCalendarSync={() => setCalendarSyncModalOpen(true)}
           />
         )}
 
@@ -1690,11 +2035,13 @@ export default function App() {
             onAddDeliverable={handleCreateDeliverable}
             onUpdateDeliverable={handleUpdateDeliverable}
             onDeleteDeliverable={(delId) => {
+              const targetDel = dbRef.current.deliverables.find((d) => d.id === delId);
               setDb((prev) => ({
                 ...prev,
                 deliverables: prev.deliverables.filter((d) => d.id !== delId),
               }));
               void syncDeleteDeliverable(delId);
+              scheduleDeliverableCalendarDelete(targetDel);
             }}
             onOpenAuditor={(delId, prefillDoc) => handleOpenAuditor(delId, prefillDoc)}
             onOpenVault={() => setActiveView('vault')}
@@ -1863,7 +2210,31 @@ export default function App() {
         onShowToast={showToast}
         onClearSampleData={handleClearSampleData}
         onFactoryReset={handleFactoryReset}
+        onOpenCalendarSync={() => setCalendarSyncModalOpen(true)}
+        calendarSyncConnected={calendarSyncConnected}
       />
+
+      {/* Two-Way Calendar Sync Modal */}
+      {flags.enable_calendar_sync && (
+        <CalendarSyncModal
+          isOpen={calendarSyncModalOpen}
+          settings={calendarSyncSettings}
+          isConnected={calendarSyncConnected}
+          isSyncing={calendarSyncBusy}
+          syncError={calendarSyncError}
+          spaces={db.spaces}
+          workspaces={db.workspaces}
+          activeWorkspaceId={activeWorkspace.id}
+          onClose={() => setCalendarSyncModalOpen(false)}
+          onConnectGoogle={handleConnectGoogleCalendar}
+          onDisconnectGoogle={handleDisconnectGoogleCalendar}
+          onSyncNow={() => runCalendarSyncPass({ manual: true })}
+          onUpdateSettings={handleUpdateCalendarSettings}
+          onRegenerateFeedToken={handleRegenerateCalendarFeedToken}
+          onDownloadLocalIcs={handleDownloadScopedIcs}
+          onShowToast={showToast}
+        />
+      )}
 
       {/* New Course / Project Modal */}
       {showNewSpaceModal && (

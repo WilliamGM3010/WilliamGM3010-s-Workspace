@@ -89,6 +89,9 @@ interface TodayViewProps {
   onUpdateStakeholder: (stakeholder: Stakeholder) => void;
   onDeleteStakeholder: (stakeholderId: string) => void;
   onUpdateSpace: (space: Space) => void;
+  calendarSyncConnected?: boolean;
+  calendarSyncBusy?: boolean;
+  onOpenCalendarSync?: () => void;
 }
 
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -253,6 +256,9 @@ export function TodayView({
   onUpdateStakeholder,
   onDeleteStakeholder,
   onUpdateSpace,
+  calendarSyncConnected = false,
+  calendarSyncBusy = false,
+  onOpenCalendarSync,
 }: TodayViewProps) {
   // === 100% React Hooks declared unconditionally at top ===
   const { flags } = useFeatureFlags();
@@ -1038,14 +1044,20 @@ export function TodayView({
               </button>
             )}
 
-            {deliverables.length > 0 && (
+            {flags.enable_calendar_sync && (
               <button
                 type="button"
-                onClick={handleDownloadAllIcs}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#71717A] hover:text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                onClick={onOpenCalendarSync || handleDownloadAllIcs}
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#111111] bg-white border border-[#E4E4E7] hover:border-[#111111] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    calendarSyncConnected ? 'bg-[#15803D]' : 'bg-[#A1A1AA]'
+                  }`}
+                  aria-hidden="true"
+                />
                 <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Xuất .ics
+                {calendarSyncBusy ? 'Đang đồng bộ...' : 'Đồng bộ Lịch'}
               </button>
             )}
 
