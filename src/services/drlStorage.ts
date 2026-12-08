@@ -146,15 +146,37 @@ function createInitialDrlState(): DrlStoreState {
 }
 
 export function loadDrlLocal(): DrlStoreState {
+  const sampleCleared = (() => {
+    try {
+      return window.localStorage.getItem('os_sample_data_cleared') === 'true';
+    } catch {
+      return false;
+    }
+  })();
+
   try {
     const raw = window.localStorage.getItem(DRL_STORAGE_KEY);
     if (!raw) {
+      if (sampleCleared) {
+        return { semesters: [], activities: [] };
+      }
       const init = createInitialDrlState();
       window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(init));
       return init;
     }
     const parsed = JSON.parse(raw) as Partial<DrlStoreState>;
-    if (!parsed || !Array.isArray(parsed.semesters) || parsed.semesters.length === 0) {
+    if (!parsed || !Array.isArray(parsed.semesters)) {
+      if (sampleCleared) {
+        return { semesters: [], activities: [] };
+      }
+      const init = createInitialDrlState();
+      window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(init));
+      return init;
+    }
+    if (parsed.semesters.length === 0) {
+      if (sampleCleared) {
+        return { semesters: [], activities: [] };
+      }
       const init = createInitialDrlState();
       window.localStorage.setItem(DRL_STORAGE_KEY, JSON.stringify(init));
       return init;
@@ -164,7 +186,7 @@ export function loadDrlLocal(): DrlStoreState {
       activities: Array.isArray(parsed.activities) ? parsed.activities : [],
     };
   } catch {
-    return createInitialDrlState();
+    return sampleCleared ? { semesters: [], activities: [] } : createInitialDrlState();
   }
 }
 

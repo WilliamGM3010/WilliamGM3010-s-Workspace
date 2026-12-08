@@ -94,6 +94,7 @@ export async function encryptVaultPayload(
     value: data.value ?? '',
     note: data.note ?? '',
     expiry_date: data.expiry_date ?? '',
+    is_pinned: Boolean(data.is_pinned),
   });
   const encoded = new TextEncoder().encode(payloadJson);
 
@@ -110,7 +111,7 @@ export async function encryptVaultPayload(
 }
 
 /**
- * Decrypts an AES-256-GCM ciphertext back into { value, note, expiry_date }.
+ * Decrypts an AES-256-GCM ciphertext back into { value, note, expiry_date, is_pinned }.
  * Throws an error if the key is incorrect or ciphertext was tampered with.
  */
 export async function decryptVaultPayload(
@@ -134,6 +135,7 @@ export async function decryptVaultPayload(
     value: typeof parsed.value === 'string' ? parsed.value : '',
     note: typeof parsed.note === 'string' ? parsed.note : '',
     expiry_date: typeof parsed.expiry_date === 'string' ? parsed.expiry_date : '',
+    is_pinned: Boolean(parsed.is_pinned),
   };
 }
 

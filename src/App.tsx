@@ -46,6 +46,8 @@ import type {
 } from './types/schema';
 import {
   bootstrapDatabaseFromSupabase,
+  clearSampleDataAll,
+  factoryResetWorkingData,
   generateId,
   loadDatabase,
   resetDatabaseToSeed,
@@ -121,6 +123,7 @@ export default function App() {
   const { flags, aiLaunchpadAlwaysVisible, setAiLaunchpadAlwaysVisible } = useFeatureFlags();
   const { isUnlocked: vaultIsUnlocked, lockVault } = useVault();
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
+  const [dataResetVersion, setDataResetVersion] = useState(0);
 
   // Account Popover & Auth session (optional Supabase Google Auth)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -262,6 +265,47 @@ export default function App() {
       setToastMessage((curr) => (curr === msg ? null : curr));
     }, 3200);
   }, []);
+
+  const handleClearSampleData = useCallback(async () => {
+    const { nextState, removedCount } = await clearSampleDataAll(db);
+    setDb(nextState);
+    setSelectedCalendarDate(null);
+    setSelectedDeliverableId(null);
+    setWeeklyReviewReport(null);
+    setSidecarDocId(null);
+    setPreviewDocId(null);
+    setActiveSpaceId((prevId) => {
+      if (nextState.spaces.some((s) => s.id === prevId)) return prevId;
+      return nextState.spaces[0]?.id || '';
+    });
+    setActiveView((prevView) => {
+      if (prevView === 'space' && !nextState.spaces.some((s) => s.id === activeSpaceId)) {
+        return 'today';
+      }
+      return prevView;
+    });
+    showToast(
+      removedCount > 0
+        ? `Đã xóa sạch ${removedCount} bản ghi dữ liệu mẫu. Không gian cá nhân đã sẵn sàng.`
+        : 'Không còn dữ liệu mẫu. Hệ thống đã khóa tự tạo lại dữ liệu mẫu.'
+    );
+  }, [activeSpaceId, db, showToast]);
+
+  const handleFactoryReset = useCallback(async () => {
+    const cleanState = await factoryResetWorkingData(db);
+    setDb(cleanState);
+    setActiveSpaceId('');
+    setActiveView('today');
+    setSelectedCalendarDate(null);
+    setSelectedDeliverableId(null);
+    setWeeklyReviewReport(null);
+    setWeeklyReviewOpen(false);
+    setSidecarDocId(null);
+    setSidecarAuditDeliverableId(null);
+    setPreviewDocId(null);
+    setDataResetVersion((v) => v + 1);
+    showToast('Đã xóa trắng toàn bộ dữ liệu làm việc & ĐRL (Kho cá nhân Vault được giữ nguyên).');
+  }, [db, showToast]);
 
   // Global keyboard shortcuts: Ctrl+K / Cmd+K, Ctrl+\, Escape
   useEffect(() => {
@@ -1544,6 +1588,7 @@ export default function App() {
 
         {activeView === 'drl' && flags.enable_drl_tracker && (
           <DrlTrackerView
+            key={dataResetVersion}
             ownerId={activeWorkspace.owner_id}
             onShowToast={showToast}
           />
@@ -1816,6 +1861,8 @@ export default function App() {
         isOpen={settingsDrawerOpen}
         onClose={() => setSettingsDrawerOpen(false)}
         onShowToast={showToast}
+        onClearSampleData={handleClearSampleData}
+        onFactoryReset={handleFactoryReset}
       />
 
       {/* New Course / Project Modal */}

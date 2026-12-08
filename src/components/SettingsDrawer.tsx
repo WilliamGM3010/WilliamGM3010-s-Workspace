@@ -1,4 +1,5 @@
-import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, RotateCcw, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import type { FeatureFlags } from '../types/schema';
 
@@ -6,6 +7,8 @@ interface SettingsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onShowToast: (message: string) => void;
+  onClearSampleData: () => Promise<void>;
+  onFactoryReset: () => Promise<void>;
 }
 
 interface FlagItemConfig {
@@ -86,6 +89,11 @@ const FLAG_GROUPS: Array<{
         label: 'Bộ 6 Tiện ích khai thác Vault',
         description: 'Quick Kit sao chép tuần tự, Mẫu văn bản, VietQR, Xuất CV, Radar hạn giấy tờ và Tạo tên file.',
       },
+      {
+        key: 'enable_smart_kickoff',
+        label: 'Trợ lý Khởi tạo Lộ trình (Smart Kickoff)',
+        description: 'Hiển thị nút Khởi tạo lộ trình (AI) và tab Lộ trình triển khai liên thông Masterplan, Ghi chú họp & Mini-Quiz.',
+      },
     ],
   },
   {
@@ -151,7 +159,13 @@ function MonochromeSwitch({
   );
 }
 
-export function SettingsDrawer({ isOpen, onClose, onShowToast }: SettingsDrawerProps) {
+export function SettingsDrawer({
+  isOpen,
+  onClose,
+  onShowToast,
+  onClearSampleData,
+  onFactoryReset,
+}: SettingsDrawerProps) {
   // === 100% React Hooks unconditionally declared at top ===
   const {
     flags,
@@ -160,8 +174,46 @@ export function SettingsDrawer({ isOpen, onClose, onShowToast }: SettingsDrawerP
     aiLaunchpadAlwaysVisible,
     setAiLaunchpadAlwaysVisible,
   } = useFeatureFlags();
+  const [confirmClearSample, setConfirmClearSample] = useState(false);
+  const [clearSampleBusy, setClearSampleBusy] = useState(false);
+  const [confirmFactoryOpen, setConfirmFactoryOpen] = useState(false);
+  const [factoryConfirmInput, setFactoryConfirmInput] = useState('');
+  const [factoryBusy, setFactoryBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setConfirmClearSample(false);
+      setConfirmFactoryOpen(false);
+      setFactoryConfirmInput('');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const canConfirmFactory = factoryConfirmInput.trim() === 'XOA' && !factoryBusy;
+
+  const handleConfirmClearSample = async () => {
+    if (clearSampleBusy) return;
+    setClearSampleBusy(true);
+    try {
+      await onClearSampleData();
+      setConfirmClearSample(false);
+    } finally {
+      setClearSampleBusy(false);
+    }
+  };
+
+  const handleConfirmFactoryReset = async () => {
+    if (!canConfirmFactory) return;
+    setFactoryBusy(true);
+    try {
+      await onFactoryReset();
+      setConfirmFactoryOpen(false);
+      setFactoryConfirmInput('');
+    } finally {
+      setFactoryBusy(false);
+    }
+  };
 
   return (
     <div
@@ -250,6 +302,133 @@ export function SettingsDrawer({ isOpen, onClose, onShowToast }: SettingsDrawerP
               </div>
             </div>
           ))}
+
+          {/* QUẢN LÝ DỮ LIỆU (Clear Sample Data & Factory Reset) */}
+          <div className="border-t border-[#E4E4E7] pt-5 mt-6 space-y-4">
+            <h3 className="font-mono text-[11px] uppercase tracking-widest text-[#71717A]">
+              QUẢN LÝ DỮ LIỆU
+            </h3>
+
+            {/* 1. Xóa toàn bộ dữ liệu mẫu */}
+            <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#FFFFFF] space-y-2.5">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-[#111111]">
+                  Xóa toàn bộ dữ liệu mẫu
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#71717A]">
+                  Dọn sạch các môn học, dự án, ghi chú, quy tắc và đầu việc khởi tạo mẫu. Giữ nguyên
+                  dữ liệu bạn tự tạo và 2 không gian trống Study / Work.
+                </p>
+              </div>
+
+              {!confirmClearSample ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmFactoryOpen(false);
+                    setConfirmClearSample(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Xóa toàn bộ dữ liệu mẫu
+                </button>
+              ) : (
+                <div className="border border-[#111111] rounded-md p-3 bg-[#F9F9F9] space-y-2.5">
+                  <p className="text-[11px] leading-relaxed text-[#111111]">
+                    Xác nhận dọn sạch toàn bộ bản ghi mẫu trên cả Supabase và trình duyệt? Dữ liệu
+                    mẫu sẽ không tự tạo lại ở các lần mở sau.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={clearSampleBusy}
+                      onClick={() => void handleConfirmClearSample()}
+                      className="px-3 py-1.5 text-xs font-medium bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {clearSampleBusy ? 'Đang dọn dẹp...' : 'Xác nhận xóa mẫu'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clearSampleBusy}
+                      onClick={() => setConfirmClearSample(false)}
+                      className="px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Xóa trắng dữ liệu làm việc (Factory Reset) */}
+            <div className="border border-[#E4E4E7] rounded-lg p-3.5 bg-[#FFFFFF] space-y-2.5">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B91C1C]">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>Xóa trắng dữ liệu làm việc (Factory Reset)</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#71717A]">
+                  Xóa toàn bộ môn học, dự án, công việc, tài liệu, ghi chú, lịch sử AI Audit và ĐRL
+                  về trạng thái trống hoàn toàn (KHÔNG xóa dữ liệu mã hóa trong Kho cá nhân Vault).
+                </p>
+              </div>
+
+              {!confirmFactoryOpen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClearSample(false);
+                    setFactoryConfirmInput('');
+                    setConfirmFactoryOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-[#FFFFFF] border border-[#B91C1C] hover:bg-[#B91C1C] hover:text-[#FFFFFF] rounded-md transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Xóa trắng toàn bộ dữ liệu
+                </button>
+              ) : (
+                <div className="border border-[#B91C1C] rounded-md p-3 bg-[#F9F9F9] space-y-2.5">
+                  <label className="block space-y-1.5">
+                    <span className="block text-[11px] text-[#111111]">
+                      Nhập chính xác chữ{' '}
+                      <span className="font-mono font-bold text-[#B91C1C]">XOA</span> để xác nhận
+                      xóa trắng toàn bộ dữ liệu làm việc:
+                    </span>
+                    <input
+                      type="text"
+                      value={factoryConfirmInput}
+                      onChange={(e) => setFactoryConfirmInput(e.target.value)}
+                      placeholder="XOA"
+                      autoComplete="off"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#B91C1C] focus:outline-none rounded-md text-[#111111]"
+                    />
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!canConfirmFactory}
+                      onClick={() => void handleConfirmFactoryReset()}
+                      className="px-3 py-1.5 text-xs font-medium bg-[#B91C1C] hover:bg-[#991B1B] text-[#FFFFFF] rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {factoryBusy ? 'Đang xóa trắng...' : 'Xác nhận xóa trắng'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={factoryBusy}
+                      onClick={() => {
+                        setConfirmFactoryOpen(false);
+                        setFactoryConfirmInput('');
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] rounded-md transition-colors cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Footer */}

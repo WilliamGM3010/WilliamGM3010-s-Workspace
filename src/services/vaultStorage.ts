@@ -7,7 +7,6 @@ import type {
   VaultFieldType,
   VaultTemplate,
 } from '../types/schema';
-import { generateId } from './storage';
 
 export interface VaultEncryptedBundle {
   config: VaultConfig | null;
@@ -27,7 +26,20 @@ export const VAULT_ICON_OPTIONS: VaultDomainIcon[] = [
   'FolderLock',
 ];
 
-export function createDefaultVaultDomains(userId: string): VaultDomain[] {
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string | undefined | null): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
+const VAULT_CONFIG_COLUMNS =
+  'owner_id, kdf_salt, kdf_iterations, verify_iv, verify_ciphertext, auto_lock_minutes, updated_at';
+const VAULT_DOMAIN_COLUMNS = 'id, owner_id, name, description, icon_name, sort_order';
+const VAULT_ENTRY_COLUMNS =
+  'id, owner_id, domain_id, label, field_key, field_type, is_sensitive, iv, ciphertext, sort_order, updated_at';
+const VAULT_TEMPLATE_COLUMNS = 'id, owner_id, name, category, body_template, updated_at';
+
+export function createDefaultVaultDomains(userId: string): Omit<VaultDomain, 'id'>[] {
   const nowIso = new Date().toISOString();
   const defs: Array<{ name: string; description: string; icon: VaultDomainIcon }> = [
     {
@@ -58,7 +70,6 @@ export function createDefaultVaultDomains(userId: string): VaultDomain[] {
   ];
 
   return defs.map((d, idx) => ({
-    id: generateId('vdom'),
     user_id: userId,
     name: d.name,
     description: d.description,
@@ -68,11 +79,10 @@ export function createDefaultVaultDomains(userId: string): VaultDomain[] {
   }));
 }
 
-export function createDefaultVaultTemplates(userId: string): VaultTemplate[] {
+export function createDefaultVaultTemplates(userId: string): Omit<VaultTemplate, 'id'>[] {
   const nowIso = new Date().toISOString();
   return [
     {
-      id: generateId('vtpl'),
       user_id: userId,
       title: 'Email gửi Giảng viên / Đối tác',
       category: 'Email',
@@ -91,7 +101,6 @@ export function createDefaultVaultTemplates(userId: string): VaultTemplate[] {
       updated_at: nowIso,
     },
     {
-      id: generateId('vtpl'),
       user_id: userId,
       title: 'Chữ ký Email chuyên nghiệp',
       category: 'Chữ ký',
@@ -106,7 +115,6 @@ export function createDefaultVaultTemplates(userId: string): VaultTemplate[] {
       updated_at: nowIso,
     },
     {
-      id: generateId('vtpl'),
       user_id: userId,
       title: 'Giới thiệu bản thân ngắn (Short Bio — VN & EN)',
       category: 'Bio',
@@ -121,7 +129,6 @@ export function createDefaultVaultTemplates(userId: string): VaultTemplate[] {
       updated_at: nowIso,
     },
     {
-      id: generateId('vtpl'),
       user_id: userId,
       title: 'Chuẩn đặt tên file nộp bài',
       category: 'Nộp bài',
@@ -152,95 +159,112 @@ function normalizeFieldType(val: unknown): VaultFieldType {
   return 'text';
 }
 
+function mapDomainRow(row: Record<string, unknown>, fallbackOwnerId: string, idx: number): VaultDomain {
+  return {
+    id: String(row.id),
+    user_id: String(row.owner_id || fallbackOwnerId),
+    name: String(row.name || 'Miền thông tin'),
+    description: String(row.description || ''),
+    icon: normalizeIcon(row.icon_name),
+    sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : idx,
+    created_at: new Date().toISOString(),
+  };
+}
+
+function mapEntryRow(
+  row: Record<string, unknown>,
+  fallbackOwnerId: string,
+  idx: number
+): VaultEntryRecord {
+  const updatedAt = row.updated_at ? String(row.updated_at) : undefined;
+  return {
+    id: String(row.id),
+    user_id: String(row.owner_id || fallbackOwnerId),
+    domain_id: String(row.domain_id || ''),
+    label: String(row.label || ''),
+    field_key: String(row.field_key || ''),
+    field_type: normalizeFieldType(row.field_type),
+    iv: String(row.iv || ''),
+    ciphertext: String(row.ciphertext || ''),
+    is_sensitive: row.is_sensitive !== false,
+    is_pinned: false,
+    sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : idx,
+    created_at: updatedAt || new Date().toISOString(),
+    updated_at: updatedAt,
+  };
+}
+
+function mapTemplateRow(row: Record<string, unknown>, fallbackOwnerId: string): VaultTemplate {
+  const updatedAt = row.updated_at ? String(row.updated_at) : undefined;
+  return {
+    id: String(row.id),
+    user_id: String(row.owner_id || fallbackOwnerId),
+    title: String(row.name || 'Mẫu mới'),
+    category: String(row.category || 'Chung'),
+    body: String(row.body_template || ''),
+    created_at: updatedAt || new Date().toISOString(),
+    updated_at: updatedAt,
+  };
+}
+
 export async function fetchVaultEncryptedBundle(userId: string): Promise<VaultEncryptedBundle> {
   if (!supabase || !userId) {
     return { config: null, domains: [], entries: [], templates: [] };
   }
 
   const [cfgRes, domRes, entRes, tplRes] = await Promise.all([
-    supabase.from('vault_config').select('*').eq('user_id', userId).maybeSingle(),
+    supabase
+      .from('vault_config')
+      .select(VAULT_CONFIG_COLUMNS)
+      .eq('owner_id', userId)
+      .maybeSingle(),
     supabase
       .from('vault_domains')
-      .select('*')
-      .eq('user_id', userId)
+      .select(VAULT_DOMAIN_COLUMNS)
+      .eq('owner_id', userId)
       .order('sort_order', { ascending: true }),
     supabase
       .from('vault_entries')
-      .select('*')
-      .eq('user_id', userId)
+      .select(VAULT_ENTRY_COLUMNS)
+      .eq('owner_id', userId)
       .order('sort_order', { ascending: true }),
     supabase
       .from('vault_templates')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: true }),
+      .select(VAULT_TEMPLATE_COLUMNS)
+      .eq('owner_id', userId)
+      .order('updated_at', { ascending: true }),
   ]);
 
   const configRow = cfgRes.error ? null : (cfgRes.data as Record<string, unknown> | null);
   const config: VaultConfig | null = configRow
     ? {
-        id: String(configRow.id || userId),
-        user_id: String(configRow.user_id || userId),
-        salt: String(configRow.salt || ''),
-        iterations: Number(configRow.iterations) || 250_000,
+        id: String(configRow.owner_id || userId),
+        user_id: String(configRow.owner_id || userId),
+        salt: String(configRow.kdf_salt || ''),
+        iterations: Number(configRow.kdf_iterations) || 250_000,
         verify_iv: String(configRow.verify_iv || ''),
         verify_ciphertext: String(configRow.verify_ciphertext || ''),
         auto_lock_minutes: Number(configRow.auto_lock_minutes) || 5,
-        created_at: String(configRow.created_at || new Date().toISOString()),
+        created_at: String(configRow.updated_at || new Date().toISOString()),
         updated_at: configRow.updated_at ? String(configRow.updated_at) : undefined,
       }
     : null;
 
   const domains: VaultDomain[] = domRes.error
     ? []
-    : (domRes.data || []).map((r, idx) => {
-        const row = r as Record<string, unknown>;
-        return {
-          id: String(row.id),
-          user_id: String(row.user_id || userId),
-          name: String(row.name || 'Miền thông tin'),
-          description: String(row.description || ''),
-          icon: normalizeIcon(row.icon),
-          sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : idx,
-          created_at: String(row.created_at || new Date().toISOString()),
-        };
-      });
+    : (domRes.data || []).map((r, idx) =>
+        mapDomainRow(r as Record<string, unknown>, userId, idx)
+      );
 
   const entries: VaultEntryRecord[] = entRes.error
     ? []
-    : (entRes.data || []).map((r, idx) => {
-        const row = r as Record<string, unknown>;
-        return {
-          id: String(row.id),
-          user_id: String(row.user_id || userId),
-          domain_id: String(row.domain_id || ''),
-          label: String(row.label || ''),
-          field_key: String(row.field_key || ''),
-          field_type: normalizeFieldType(row.field_type),
-          iv: String(row.iv || ''),
-          ciphertext: String(row.ciphertext || ''),
-          is_sensitive: row.is_sensitive !== false,
-          is_pinned: Boolean(row.is_pinned),
-          sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : idx,
-          created_at: String(row.created_at || new Date().toISOString()),
-          updated_at: row.updated_at ? String(row.updated_at) : undefined,
-        };
-      });
+    : (entRes.data || []).map((r, idx) =>
+        mapEntryRow(r as Record<string, unknown>, userId, idx)
+      );
 
   const templates: VaultTemplate[] = tplRes.error
     ? []
-    : (tplRes.data || []).map((r) => {
-        const row = r as Record<string, unknown>;
-        return {
-          id: String(row.id),
-          user_id: String(row.user_id || userId),
-          title: String(row.title || 'Mẫu mới'),
-          category: String(row.category || 'Chung'),
-          body: String(row.body || ''),
-          created_at: String(row.created_at || new Date().toISOString()),
-          updated_at: row.updated_at ? String(row.updated_at) : undefined,
-        };
-      });
+    : (tplRes.data || []).map((r) => mapTemplateRow(r as Record<string, unknown>, userId));
 
   return { config, domains, entries, templates };
 }
@@ -248,10 +272,9 @@ export async function fetchVaultEncryptedBundle(userId: string): Promise<VaultEn
 export async function saveVaultConfig(config: VaultConfig): Promise<{ error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
   const payload = {
-    id: config.id,
-    user_id: config.user_id,
-    salt: config.salt,
-    iterations: config.iterations,
+    owner_id: config.user_id,
+    kdf_salt: config.salt,
+    kdf_iterations: config.iterations,
     verify_iv: config.verify_iv,
     verify_ciphertext: config.verify_ciphertext,
     auto_lock_minutes: config.auto_lock_minutes,
@@ -259,88 +282,279 @@ export async function saveVaultConfig(config: VaultConfig): Promise<{ error?: st
   };
   const { error } = await supabase
     .from('vault_config')
-    .upsert(payload, { onConflict: 'user_id' });
-  if (error) {
-    const retry = await supabase.from('vault_config').upsert(payload, { onConflict: 'id' });
-    if (retry.error) return { error: retry.error.message };
+    .upsert(payload, { onConflict: 'owner_id' });
+  return error ? { error: error.message } : {};
+}
+
+export async function insertVaultDomainsBatch(
+  domains: Array<Omit<VaultDomain, 'id'>>,
+  ownerId: string
+): Promise<{ data?: VaultDomain[]; error?: string }> {
+  if (!supabase || domains.length === 0) return { data: [] };
+  const rows = domains.map((d, idx) => ({
+    owner_id: ownerId,
+    name: d.name,
+    description: d.description,
+    icon_name: d.icon,
+    sort_order: Number.isFinite(d.sort_order) ? d.sort_order : idx,
+  }));
+  const { data, error } = await supabase
+    .from('vault_domains')
+    .insert(rows)
+    .select(VAULT_DOMAIN_COLUMNS);
+  if (error) return { error: error.message };
+  return {
+    data: (data || []).map((r, idx) => mapDomainRow(r as Record<string, unknown>, ownerId, idx)),
+  };
+}
+
+export async function saveVaultDomain(domain: {
+  id?: string;
+  user_id: string;
+  name: string;
+  description: string;
+  icon: VaultDomainIcon;
+  sort_order: number;
+}): Promise<{ data?: VaultDomain; error?: string }> {
+  if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
+  const payload = {
+    owner_id: domain.user_id,
+    name: domain.name,
+    description: domain.description,
+    icon_name: domain.icon,
+    sort_order: domain.sort_order,
+  };
+
+  if (isUuid(domain.id)) {
+    const { data, error } = await supabase
+      .from('vault_domains')
+      .update(payload)
+      .eq('id', domain.id)
+      .eq('owner_id', domain.user_id)
+      .select(VAULT_DOMAIN_COLUMNS)
+      .single();
+    if (error) return { error: error.message };
+    return {
+      data: mapDomainRow(data as Record<string, unknown>, domain.user_id, domain.sort_order),
+    };
   }
-  return {};
+
+  const { data, error } = await supabase
+    .from('vault_domains')
+    .insert(payload)
+    .select(VAULT_DOMAIN_COLUMNS)
+    .single();
+  if (error) return { error: error.message };
+  return {
+    data: mapDomainRow(data as Record<string, unknown>, domain.user_id, domain.sort_order),
+  };
 }
 
-export async function upsertVaultDomainsBatch(domains: VaultDomain[]): Promise<{ error?: string }> {
+export async function reorderVaultDomainsRemote(
+  domains: VaultDomain[],
+  ownerId: string
+): Promise<{ error?: string }> {
   if (!supabase || domains.length === 0) return {};
-  const { error } = await supabase.from('vault_domains').upsert(domains, { onConflict: 'id' });
-  return error ? { error: error.message } : {};
+  const results = await Promise.all(
+    domains
+      .filter((d) => isUuid(d.id))
+      .map((d) =>
+        supabase!
+          .from('vault_domains')
+          .update({
+            owner_id: ownerId,
+            name: d.name,
+            description: d.description,
+            icon_name: d.icon,
+            sort_order: d.sort_order,
+          })
+          .eq('id', d.id)
+          .eq('owner_id', ownerId)
+      )
+  );
+  const firstErr = results.find((r) => r.error)?.error;
+  return firstErr ? { error: firstErr.message } : {};
 }
 
-export async function upsertVaultDomain(domain: VaultDomain): Promise<{ error?: string }> {
+export async function deleteVaultDomainRemote(
+  domainId: string,
+  userId: string
+): Promise<{ error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
-  const { error } = await supabase.from('vault_domains').upsert(domain, { onConflict: 'id' });
-  return error ? { error: error.message } : {};
-}
-
-export async function deleteVaultDomainRemote(domainId: string, userId: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
-  await supabase.from('vault_entries').delete().eq('domain_id', domainId).eq('user_id', userId);
+  if (!isUuid(domainId)) return {};
+  await supabase
+    .from('vault_entries')
+    .delete()
+    .eq('domain_id', domainId)
+    .eq('owner_id', userId);
   const { error } = await supabase
     .from('vault_domains')
     .delete()
     .eq('id', domainId)
-    .eq('user_id', userId);
+    .eq('owner_id', userId);
   return error ? { error: error.message } : {};
 }
 
-export async function upsertVaultEntry(entry: VaultEntryRecord): Promise<{ error?: string }> {
+export async function saveVaultEntry(entry: {
+  id?: string;
+  user_id: string;
+  domain_id: string;
+  label: string;
+  field_key: string;
+  field_type: VaultFieldType;
+  is_sensitive: boolean;
+  iv: string;
+  ciphertext: string;
+  sort_order: number;
+  updated_at?: string;
+}): Promise<{ data?: VaultEntryRecord; error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
-  const { error } = await supabase.from('vault_entries').upsert(entry, { onConflict: 'id' });
-  if (error) {
-    // Graceful fallback if optional columns (field_key, is_pinned) aren't migrated yet
-    const { field_key: _fk, is_pinned: _pin, ...base } = entry;
-    const retry = await supabase.from('vault_entries').upsert(base, { onConflict: 'id' });
-    if (retry.error) return { error: retry.error.message };
+  const nowIso = entry.updated_at || new Date().toISOString();
+  const payload = {
+    owner_id: entry.user_id,
+    domain_id: entry.domain_id,
+    label: entry.label,
+    field_key: entry.field_key,
+    field_type: entry.field_type,
+    is_sensitive: entry.is_sensitive,
+    iv: entry.iv,
+    ciphertext: entry.ciphertext,
+    sort_order: entry.sort_order,
+    updated_at: nowIso,
+  };
+
+  if (isUuid(entry.id)) {
+    const { data, error } = await supabase
+      .from('vault_entries')
+      .update(payload)
+      .eq('id', entry.id)
+      .eq('owner_id', entry.user_id)
+      .select(VAULT_ENTRY_COLUMNS)
+      .single();
+    if (error) return { error: error.message };
+    return {
+      data: mapEntryRow(data as Record<string, unknown>, entry.user_id, entry.sort_order),
+    };
   }
-  return {};
+
+  const { data, error } = await supabase
+    .from('vault_entries')
+    .insert(payload)
+    .select(VAULT_ENTRY_COLUMNS)
+    .single();
+  if (error) return { error: error.message };
+  return {
+    data: mapEntryRow(data as Record<string, unknown>, entry.user_id, entry.sort_order),
+  };
 }
 
-export async function upsertVaultEntriesBatch(
-  entries: VaultEntryRecord[]
+export async function updateVaultEntriesBatch(
+  entries: VaultEntryRecord[],
+  ownerId: string
 ): Promise<{ error?: string }> {
   if (!supabase || entries.length === 0) return {};
-  const { error } = await supabase.from('vault_entries').upsert(entries, { onConflict: 'id' });
-  if (error) {
-    const fallbackRows = entries.map(({ field_key: _fk, is_pinned: _pin, ...base }) => base);
-    const retry = await supabase.from('vault_entries').upsert(fallbackRows, { onConflict: 'id' });
-    if (retry.error) return { error: retry.error.message };
-  }
-  return {};
+  const nowIso = new Date().toISOString();
+  const results = await Promise.all(
+    entries.map((entry) => {
+      const payload = {
+        owner_id: ownerId,
+        domain_id: entry.domain_id,
+        label: entry.label,
+        field_key: entry.field_key,
+        field_type: entry.field_type,
+        is_sensitive: entry.is_sensitive,
+        iv: entry.iv,
+        ciphertext: entry.ciphertext,
+        sort_order: entry.sort_order,
+        updated_at: entry.updated_at || nowIso,
+      };
+      if (isUuid(entry.id)) {
+        return supabase!
+          .from('vault_entries')
+          .update(payload)
+          .eq('id', entry.id)
+          .eq('owner_id', ownerId);
+      }
+      return supabase!.from('vault_entries').insert(payload);
+    })
+  );
+  const firstErr = results.find((r) => r.error)?.error;
+  return firstErr ? { error: firstErr.message } : {};
 }
 
-export async function deleteVaultEntryRemote(entryId: string, userId: string): Promise<{ error?: string }> {
+export async function deleteVaultEntryRemote(
+  entryId: string,
+  userId: string
+): Promise<{ error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
+  if (!isUuid(entryId)) return {};
   const { error } = await supabase
     .from('vault_entries')
     .delete()
     .eq('id', entryId)
-    .eq('user_id', userId);
+    .eq('owner_id', userId);
   return error ? { error: error.message } : {};
 }
 
-export async function upsertVaultTemplatesBatch(
-  templates: VaultTemplate[]
-): Promise<{ error?: string }> {
-  if (!supabase || templates.length === 0) return {};
-  const { error } = await supabase
+export async function insertVaultTemplatesBatch(
+  templates: Array<Omit<VaultTemplate, 'id'>>,
+  ownerId: string
+): Promise<{ data?: VaultTemplate[]; error?: string }> {
+  if (!supabase || templates.length === 0) return { data: [] };
+  const nowIso = new Date().toISOString();
+  const rows = templates.map((t) => ({
+    owner_id: ownerId,
+    name: t.title,
+    category: t.category,
+    body_template: t.body,
+    updated_at: t.updated_at || nowIso,
+  }));
+  const { data, error } = await supabase
     .from('vault_templates')
-    .upsert(templates, { onConflict: 'id' });
-  return error ? { error: error.message } : {};
+    .insert(rows)
+    .select(VAULT_TEMPLATE_COLUMNS);
+  if (error) return { error: error.message };
+  return {
+    data: (data || []).map((r) => mapTemplateRow(r as Record<string, unknown>, ownerId)),
+  };
 }
 
-export async function upsertVaultTemplate(template: VaultTemplate): Promise<{ error?: string }> {
+export async function saveVaultTemplate(template: {
+  id?: string;
+  user_id: string;
+  title: string;
+  category: string;
+  body: string;
+  updated_at?: string;
+}): Promise<{ data?: VaultTemplate; error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
-  const { error } = await supabase
+  const payload = {
+    owner_id: template.user_id,
+    name: template.title,
+    category: template.category,
+    body_template: template.body,
+    updated_at: template.updated_at || new Date().toISOString(),
+  };
+
+  if (isUuid(template.id)) {
+    const { data, error } = await supabase
+      .from('vault_templates')
+      .update(payload)
+      .eq('id', template.id)
+      .eq('owner_id', template.user_id)
+      .select(VAULT_TEMPLATE_COLUMNS)
+      .single();
+    if (error) return { error: error.message };
+    return { data: mapTemplateRow(data as Record<string, unknown>, template.user_id) };
+  }
+
+  const { data, error } = await supabase
     .from('vault_templates')
-    .upsert(template, { onConflict: 'id' });
-  return error ? { error: error.message } : {};
+    .insert(payload)
+    .select(VAULT_TEMPLATE_COLUMNS)
+    .single();
+  if (error) return { error: error.message };
+  return { data: mapTemplateRow(data as Record<string, unknown>, template.user_id) };
 }
 
 export async function deleteVaultTemplateRemote(
@@ -348,11 +562,12 @@ export async function deleteVaultTemplateRemote(
   userId: string
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: 'Chưa cấu hình Supabase.' };
+  if (!isUuid(templateId)) return {};
   const { error } = await supabase
     .from('vault_templates')
     .delete()
     .eq('id', templateId)
-    .eq('user_id', userId);
+    .eq('owner_id', userId);
   return error ? { error: error.message } : {};
 }
 
@@ -380,7 +595,17 @@ export function exportEncryptedVaultBackup(bundle: VaultEncryptedBundle): void {
     encryption: 'AES-256-GCM + PBKDF2-SHA256',
     zero_knowledge_notice:
       'File sao lưu này chỉ chứa dữ liệu đã mã hóa (ciphertext, iv, salt). Cần Mã khóa chính gốc để giải mã.',
-    vault_config: bundle.config,
+    vault_config: bundle.config
+      ? {
+          owner_id: bundle.config.user_id,
+          kdf_salt: bundle.config.salt,
+          kdf_iterations: bundle.config.iterations,
+          verify_iv: bundle.config.verify_iv,
+          verify_ciphertext: bundle.config.verify_ciphertext,
+          auto_lock_minutes: bundle.config.auto_lock_minutes,
+          updated_at: bundle.config.updated_at,
+        }
+      : null,
     vault_domains: bundle.domains,
     vault_entries: bundle.entries,
     vault_templates: bundle.templates,

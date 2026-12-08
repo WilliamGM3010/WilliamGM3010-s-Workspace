@@ -263,6 +263,7 @@ export interface FeatureFlags {
   enable_drl_tracker: boolean;
   enable_personal_vault: boolean;
   enable_vault_utilities: boolean;
+  enable_smart_kickoff: boolean;
   // Nhóm 3: Trợ lý AI & Quyền riêng tư
   show_ai_launchpad: boolean;
   aiCaptureModal: boolean;
@@ -284,6 +285,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   enable_drl_tracker: true,
   enable_personal_vault: true,
   enable_vault_utilities: true,
+  enable_smart_kickoff: true,
   show_ai_launchpad: true,
   aiCaptureModal: true,
   aiPreflightAuditor: true,
@@ -485,6 +487,7 @@ export interface VaultDecryptedPayload {
   value: string;
   note?: string;
   expiry_date?: string;
+  is_pinned?: boolean;
 }
 
 export interface VaultEntryDecrypted extends VaultEntryRecord {
@@ -502,6 +505,90 @@ export interface VaultTemplate {
   body: string;
   created_at: string;
   updated_at?: string;
+}
+
+// ============================================================================
+// SMART KICKOFF PLAYBOOK (TRỢ LÝ KHỞI TẠO & TRIỂN KHAI LỘ TRÌNH)
+// ============================================================================
+
+export type PlaybookType =
+  | 'event_activity'
+  | 'study_mastery'
+  | 'nckh'
+  | 'essay'
+  | 'report'
+  | 'custom';
+
+export type PlaybookStepStatus = 'todo' | 'in_progress' | 'done';
+
+export interface PlaybookChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface PlaybookQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+  short_answer_hint?: string;
+}
+
+export interface PlaybookStudySection {
+  id: string;
+  title: string;
+  summary: string;
+  key_concepts: string[];
+  mastered: boolean;
+  quiz_questions: PlaybookQuizQuestion[];
+  quiz_score: number | null;
+  quiz_passed: boolean;
+}
+
+export interface PlaybookStep {
+  id: string;
+  order: number;
+  phase: string;
+  title: string;
+  description: string;
+  suggested_due_at: string; // YYYY-MM-DD
+  status: PlaybookStepStatus;
+  checklist: PlaybookChecklistItem[];
+  is_meeting_step?: boolean;
+  meeting_agenda?: string;
+  is_audit_step?: boolean;
+  is_retrospective_step?: boolean;
+  is_outline_step?: boolean;
+  is_study_sections_step?: boolean;
+  is_mini_quiz_step?: boolean;
+  is_final_exam_step?: boolean;
+  synced_deliverable_id?: string | null;
+}
+
+export interface KickoffPlaybook {
+  id: string;
+  owner_id: string;
+  space_id: string;
+  workspace_type: WorkspaceType;
+  playbook_type: PlaybookType;
+  title: string;
+  goal: string;
+  target_deadline: string; // YYYY-MM-DD
+  source_document_ids: string[];
+  source_note_ids: string[];
+  source_rule_ids: string[];
+  steps_json: PlaybookStep[];
+  study_sections_json: PlaybookStudySection[];
+  final_exam_json: PlaybookQuizQuestion[];
+  final_exam_score: number | null;
+  synced_to_masterplan: boolean;
+  engine: 'gemini' | 'local_fallback';
+  engine_note: string;
+  pii_masked_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 

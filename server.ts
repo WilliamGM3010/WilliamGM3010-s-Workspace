@@ -2310,6 +2310,374 @@ Trường ai_reasoning: 1 câu tiếng Việt ngắn gọn nêu rõ căn cứ th
     }
   });
 
+  // Smart Kickoff Playbook Generator (Gemini 2.5 Flash JSON mode + Work Mode PII Masking)
+  app.post('/api/playbook/generate', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        spaceCode?: unknown;
+        spaceName?: unknown;
+        workspaceType?: unknown;
+        playbookType?: unknown;
+        customTypeLabel?: unknown;
+        goal?: unknown;
+        targetDeadline?: unknown;
+        contextItems?: unknown;
+        applyPiiMasking?: unknown;
+      };
+
+      const validTypes = new Set([
+        'event_activity',
+        'study_mastery',
+        'nckh',
+        'essay',
+        'report',
+        'custom',
+      ]);
+      const playbookType =
+        typeof body.playbookType === 'string' && validTypes.has(body.playbookType)
+          ? body.playbookType
+          : 'event_activity';
+      const workspaceType = body.workspaceType === 'work' ? 'work' : 'study';
+      const spaceCode =
+        typeof body.spaceCode === 'string' ? body.spaceCode.trim().slice(0, 40) : 'SPACE';
+      const spaceName =
+        typeof body.spaceName === 'string' ? body.spaceName.trim().slice(0, 140) : 'Không gian làm việc';
+      const customTypeLabel =
+        typeof body.customTypeLabel === 'string' ? body.customTypeLabel.trim().slice(0, 120) : '';
+      const rawGoal = typeof body.goal === 'string' ? body.goal.trim().slice(0, 1200) : '';
+      const targetDeadline =
+        typeof body.targetDeadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.targetDeadline.trim())
+          ? body.targetDeadline.trim()
+          : '';
+
+      if (!targetDeadline) {
+        res.status(400).json({ error: 'Vui lòng chọn ngày đích (Target Deadline) hợp lệ dạng YYYY-MM-DD.' });
+        return;
+      }
+
+      const rawContextItems = Array.isArray(body.contextItems) ? body.contextItems.slice(0, 15) : [];
+      const sanitizedContextItems = rawContextItems
+        .filter((it): it is { kind?: unknown; title?: unknown; excerpt?: unknown; sourceSpace?: unknown } =>
+          Boolean(it && typeof it === 'object')
+        )
+        .map((it) => ({
+          kind: typeof it.kind === 'string' ? it.kind.slice(0, 24) : 'doc',
+          title: typeof it.title === 'string' ? it.title.trim().slice(0, 160) : 'Tài liệu',
+          sourceSpace: typeof it.sourceSpace === 'string' ? it.sourceSpace.trim().slice(0, 60) : '',
+          excerpt: typeof it.excerpt === 'string' ? it.excerpt.trim().slice(0, 900) : '',
+        }));
+
+      const shouldMask = workspaceType === 'work' && body.applyPiiMasking !== false;
+      let totalMasked = 0;
+      const maskText = (input: string): string => {
+        if (!shouldMask) return input;
+        const m = maskPiiForWorkMode(input);
+        totalMasked += m.count;
+        return m.masked;
+      };
+
+      const safeGoal = maskText(rawGoal || `Triển khai hiệu quả ${spaceCode} — ${spaceName}`);
+      const safeContextBlock = sanitizedContextItems
+        .map(
+          (item, idx) =>
+            `[${idx + 1}] (${item.kind}${item.sourceSpace ? ` · ${item.sourceSpace}` : ''}) ${maskText(item.title)}\n${maskText(item.excerpt)}`
+        )
+        .join('\n\n')
+        .slice(0, 14000);
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.',
+          fallbackRecommended: true,
+          pii_masked_count: totalMasked,
+        });
+        return;
+      }
+
+      const vnNow = getVietnamNowInfo();
+      const todayKey = vnNow.iso.slice(0, 10);
+
+      const stageSpecMap: Record<string, string> = {
+        event_activity: `BẮT BUỘC tạo ĐÚNG 8 bước theo thứ tự sau (order 1..8):
+1. Xây dựng Masterplan
+2. Họp triển khai (bắt buộc is_meeting_step=true và soạn sẵn meeting_agenda chi tiết gồm: Mục tiêu buổi họp, Danh mục thảo luận chính, Câu hỏi cần chốt, Dự kiến phân công & Output sau họp)
+3. Phân công nhiệm vụ
+4. Theo dõi & bám sát tiến độ deadline liên tục
+5. Nghiệm thu Output (bắt buộc is_audit_step=true)
+6. Rehearsal các buổi (nếu có) / Chạy thử (Test)
+7. Triển khai & Ra kết quả chính thức
+8. Báo cáo tổng kết & Rút kinh nghiệm (bắt buộc is_retrospective_step=true)`,
+        study_mastery: `BẮT BUỘC tạo ĐÚNG 5 bước khép kín theo thứ tự sau (order 1..5):
+1. Research tài liệu đã học, ghi chú & nạp lên Kho tài liệu web
+2. Xây dựng Outline kiến thức cần học (bắt buộc is_outline_step=true)
+3. Học sâu từng phần một (bắt buộc is_study_sections_step=true)
+4. Kiểm tra từng phần một (Mini-Quiz) (bắt buộc is_mini_quiz_step=true)
+5. Tổng kiểm tra lại toàn phần (Final Mock Test) (bắt buộc is_final_exam_step=true)
+ĐẶC BIỆT cho study_mastery:
+- Đọc kỹ các tài liệu/ghi chú được cung cấp để chia thành 3–5 phần kiến thức cụ thể trong mảng study_sections_json (mỗi phần gồm title, summary ngắn gọn, 3–5 key_concepts, và 3–4 câu hỏi trắc nghiệm 4 đáp án A/B/C/D trong quiz_questions kèm correct_index 0..3 và explanation rõ ràng).
+- Tạo thêm 6–8 câu hỏi tổng hợp bao phủ toàn bộ các phần trong mảng final_exam_json.`,
+        nckh: `BẮT BUỘC tạo ĐÚNG 7 bước theo thứ tự sau (order 1..7):
+1. Chốt đề tài & Tổng quan tài liệu
+2. Đề cương & Phương pháp
+3. Thu thập & Làm sạch dữ liệu
+4. Phân tích dữ liệu
+5. Viết toàn văn & Trích dẫn
+6. AI Audit hình thức/bảng biểu (is_audit_step=true)
+7. Slide & Rehearsal phản biện (is_retrospective_step=true)`,
+        essay: `BẮT BUỘC tạo ĐÚNG 6 bước theo thứ tự sau (order 1..6):
+1. Phân tích đề bài & Rubric
+2. Gom nguồn tham khảo
+3. Lập Dàn ý chi tiết
+4. Viết nháp từng phần
+5. Biên tập & Chuẩn hóa định dạng
+6. AI Audit & Nộp bài (is_audit_step=true)`,
+        report: `BẮT BUỘC tạo ĐÚNG 6 bước theo thứ tự sau (order 1..6):
+1. Chốt Brief & Cấu trúc
+2. Thu thập số liệu & Minh chứng
+3. Biểu đồ & Insight
+4. Soạn thảo & Executive Summary
+5. AI QA đối chiếu Brief & Duyệt nội bộ (is_audit_step=true)
+6. Revision & Bàn giao (is_retrospective_step=true)`,
+        custom: `Tạo 5–7 bước triển khai logic theo loại hình tùy chỉnh "${customTypeLabel || 'Lộ trình tùy chỉnh'}". Bước họp đặt is_meeting_step=true + soạn meeting_agenda, bước nghiệm thu/kiểm duyệt đặt is_audit_step=true, bước tổng kết đặt is_retrospective_step=true.`,
+      };
+
+      const systemInstruction = `Bạn là Trợ lý Khởi tạo & Triển khai Lộ trình (Smart Kickoff Playbook) cho hệ thống Academic & Work OS.
+Hôm nay theo múi giờ Việt Nam (Asia/Ho_Chi_Minh): ${todayKey}.
+Ngày đích (Target Deadline): ${targetDeadline}.
+Hãy tạo lộ trình cá nhân hóa SÁT VỚI DỮ LIỆU THỰC TẾ trong tài liệu/ghi chú/quy tắc đã chọn (không viết chung chung sáo rỗng, không dùng emoji).
+${stageSpecMap[playbookType]}
+Quy tắc bắt buộc:
+- Phân bổ suggested_due_at (định dạng YYYY-MM-DD) tăng dần hợp lý từ ${todayKey} đến ${targetDeadline}.
+- Mỗi bước có 3–5 mục checklist hành động cụ thể bám sát nội dung môn học / dự án.
+- Nếu không phải study_mastery, trả study_sections_json: [] và final_exam_json: [].
+- Ngôn ngữ: Tiếng Việt chuyên nghiệp, sắc nét, không dùng emoji.`;
+
+      const prompt = [
+        `Không gian: ${spaceCode} — ${spaceName} (${workspaceType === 'work' ? 'Work Mode' : 'Study Mode'})`,
+        `Loại lộ trình: ${playbookType}${customTypeLabel ? ` (${customTypeLabel})` : ''}`,
+        `Mục tiêu & mô tả: ${safeGoal}`,
+        `Ngày đích: ${targetDeadline}`,
+        safeContextBlock
+          ? `Ngữ cảnh tài liệu / ghi chú / quy tắc tham chiếu:\n${safeContextBlock}`
+          : 'Chưa có tài liệu đính kèm — hãy thiết kế khung hành động sắc nét theo tên môn học/dự án và mục tiêu.',
+      ].join('\n\n');
+
+      try {
+        const response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                steps: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      order: { type: Type.INTEGER },
+                      phase: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      suggested_due_at: { type: Type.STRING },
+                      checklist: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                      is_meeting_step: { type: Type.BOOLEAN },
+                      meeting_agenda: { type: Type.STRING },
+                      is_audit_step: { type: Type.BOOLEAN },
+                      is_retrospective_step: { type: Type.BOOLEAN },
+                      is_outline_step: { type: Type.BOOLEAN },
+                      is_study_sections_step: { type: Type.BOOLEAN },
+                      is_mini_quiz_step: { type: Type.BOOLEAN },
+                      is_final_exam_step: { type: Type.BOOLEAN },
+                    },
+                    required: ['order', 'phase', 'title', 'description', 'suggested_due_at', 'checklist'],
+                  },
+                },
+                study_sections: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      summary: { type: Type.STRING },
+                      key_concepts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      quiz_questions: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            question: { type: Type.STRING },
+                            options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                            correct_index: { type: Type.INTEGER },
+                            explanation: { type: Type.STRING },
+                          },
+                          required: ['question', 'options', 'correct_index', 'explanation'],
+                        },
+                      },
+                    },
+                    required: ['title', 'summary', 'key_concepts', 'quiz_questions'],
+                  },
+                },
+                final_exam: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correct_index: { type: Type.INTEGER },
+                      explanation: { type: Type.STRING },
+                    },
+                    required: ['question', 'options', 'correct_index', 'explanation'],
+                  },
+                },
+              },
+              required: ['title', 'steps', 'study_sections', 'final_exam'],
+            },
+          },
+        });
+
+        const parsed = safeParseJson<{
+          title?: string;
+          steps?: Array<Record<string, unknown>>;
+          study_sections?: Array<Record<string, unknown>>;
+          final_exam?: Array<Record<string, unknown>>;
+        }>(response.text || '{}', {});
+
+        res.json({
+          title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : '',
+          steps: Array.isArray(parsed.steps) ? parsed.steps : [],
+          study_sections: Array.isArray(parsed.study_sections) ? parsed.study_sections : [],
+          final_exam: Array.isArray(parsed.final_exam) ? parsed.final_exam : [],
+          pii_masked_count: totalMasked,
+          engine: 'gemini',
+          engine_note: `Khởi tạo cá nhân hóa bằng Gemini (${GEMINI_MODEL}) từ ${sanitizedContextItems.length} nguồn ngữ cảnh.`,
+        });
+      } catch (geminiErr) {
+        console.error('[Playbook Generate Gemini Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
+        res.status(502).json({
+          error: `Gemini API tạm gián đoạn (${errCode}).`,
+          fallbackRecommended: true,
+          pii_masked_count: totalMasked,
+        });
+      }
+    } catch (err) {
+      console.error('Playbook generate route error:', err);
+      res.status(500).json({ error: 'Không thể khởi tạo lộ trình lúc này.' });
+    }
+  });
+
+  // Smart Kickoff Study Mastery Quiz Generator (Mini-Quiz per section or Final Mock Exam)
+  app.post('/api/playbook/quiz', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        mode?: unknown;
+        spaceName?: unknown;
+        sectionTitle?: unknown;
+        sectionSummary?: unknown;
+        keyConcepts?: unknown;
+        allSections?: unknown;
+        contextExcerpt?: unknown;
+        workspaceType?: unknown;
+      };
+
+      const mode = body.mode === 'final' ? 'final' : 'section';
+      const spaceName =
+        typeof body.spaceName === 'string' ? body.spaceName.trim().slice(0, 140) : 'Học phần';
+      const sectionTitle =
+        typeof body.sectionTitle === 'string' ? body.sectionTitle.trim().slice(0, 200) : '';
+      const sectionSummary =
+        typeof body.sectionSummary === 'string' ? body.sectionSummary.trim().slice(0, 1000) : '';
+      const keyConcepts = Array.isArray(body.keyConcepts)
+        ? body.keyConcepts.slice(0, 10).map((c) => String(c || '').slice(0, 120))
+        : [];
+      const allSections = Array.isArray(body.allSections)
+        ? body.allSections.slice(0, 12).map((s) => String(s || '').slice(0, 240))
+        : [];
+      const rawExcerpt =
+        typeof body.contextExcerpt === 'string' ? body.contextExcerpt.trim().slice(0, 6000) : '';
+      const safeExcerpt =
+        body.workspaceType === 'work' ? maskPiiForWorkMode(rawExcerpt).masked : rawExcerpt;
+
+      if (mode === 'section' && !sectionTitle) {
+        res.status(400).json({ error: 'Thiếu tiêu đề phần kiến thức cần tạo câu hỏi.' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.',
+          fallbackRecommended: true,
+        });
+        return;
+      }
+
+      const questionCount = mode === 'final' ? 8 : 4;
+      const prompt =
+        mode === 'final'
+          ? `Tạo bộ đề Tổng kiểm tra toàn phần (${questionCount} câu trắc nghiệm 4 lựa chọn A/B/C/D) bao phủ toàn bộ Outline môn "${spaceName}":\n${allSections.join('\n')}\n\nTài liệu tham chiếu:\n${safeExcerpt || '(Theo các phần Outline trên)'}`
+          : `Tạo bộ Mini-Quiz kiểm tra hiểu sâu (${questionCount} câu trắc nghiệm 4 lựa chọn A/B/C/D) cho phần "${sectionTitle}" trong môn "${spaceName}".\nTóm tắt: ${sectionSummary}\nKhái niệm cốt lõi: ${keyConcepts.join(', ')}\n\nTài liệu tham chiếu:\n${safeExcerpt || '(Theo tóm tắt và khái niệm cốt lõi)'}`;
+
+      try {
+        const response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'Bạn là giảng viên ra đề kiểm tra học thuật. Tạo câu hỏi sắc bén (kiểm tra hiểu bản chất, phân biệt khái niệm và ứng dụng tình huống), mỗi câu có đúng 4 phương án ngắn gọn, correct_index từ 0 đến 3 và explanation giải thích rõ lý do đúng/sai bằng tiếng Việt. Không dùng emoji.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correct_index: { type: Type.INTEGER },
+                      explanation: { type: Type.STRING },
+                    },
+                    required: ['question', 'options', 'correct_index', 'explanation'],
+                  },
+                },
+              },
+              required: ['questions'],
+            },
+          },
+        });
+
+        const parsed = safeParseJson<{ questions?: Array<Record<string, unknown>> }>(
+          response.text || '{}',
+          {}
+        );
+        res.json({
+          questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+          engine: 'gemini',
+        });
+      } catch (geminiErr) {
+        console.error('[Playbook Quiz Gemini Error]', geminiErr);
+        res.status(502).json({
+          error: `Gemini API tạm gián đoạn (${formatShortGeminiError(geminiErr)}).`,
+          fallbackRecommended: true,
+        });
+      }
+    } catch (err) {
+      console.error('Playbook quiz route error:', err);
+      res.status(500).json({ error: 'Không thể tạo bài kiểm tra lúc này.' });
+    }
+  });
+
   // Vite middleware in dev, static dist in prod
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

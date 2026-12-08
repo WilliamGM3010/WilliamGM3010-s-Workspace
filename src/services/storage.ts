@@ -2,6 +2,7 @@ import {
   createDefaultSopTemplates,
   createInitialSeedData,
   createSupabaseFirstRunSeed,
+  SEED_IDS,
   SEED_OWNER_ID,
 } from '../data/seed';
 import {
@@ -42,6 +43,70 @@ import { generateEmbeddings, splitDocumentIntoChunks } from './ai';
 import { extractMatchSnippet, normalizeVietnamese } from '../utils/format';
 
 const STORAGE_KEY = 'academic_work_os_mvp_v2';
+const SAMPLE_DATA_CLEARED_KEY = 'os_sample_data_cleared';
+const DRL_LOCAL_STORAGE_KEY = 'os_drl_tracker_v1';
+const PLAYBOOK_LOCAL_STORAGE_KEY = 'os_kickoff_playbooks_v1';
+
+export function isSampleDataClearedLocal(): boolean {
+  try {
+    return window.localStorage.getItem(SAMPLE_DATA_CLEARED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setSampleDataClearedLocal(cleared: boolean): void {
+  try {
+    if (cleared) {
+      window.localStorage.setItem(SAMPLE_DATA_CLEARED_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(SAMPLE_DATA_CLEARED_KEY);
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function createCleanEmptyDatabase(
+  existingWorkspaces?: Workspace[],
+  ownerId: string = SEED_OWNER_ID
+): DatabaseState {
+  const defaultWorkspaces: Workspace[] =
+    existingWorkspaces && existingWorkspaces.length > 0
+      ? existingWorkspaces
+      : [
+          {
+            id: SEED_IDS.WS_STUDY,
+            owner_id: ownerId,
+            name: 'Học tập — Học kỳ 1 (2026–2027)',
+            type: 'study',
+            allow_public_share: true,
+          },
+          {
+            id: SEED_IDS.WS_WORK,
+            owner_id: ownerId,
+            name: 'Công việc cá nhân (Riêng tư)',
+            type: 'work',
+            allow_public_share: false,
+          },
+        ];
+
+  return {
+    workspaces: defaultWorkspaces,
+    spaces: [],
+    stakeholders: [],
+    documents: [],
+    document_chunks: [],
+    study_packs: [],
+    sop_templates: [],
+    notes: [],
+    raw_captures: [],
+    rules: [],
+    deliverables: [],
+    audit_sessions: [],
+    audit_items: [],
+  };
+}
 
 export interface SupabaseAdapterConfig {
   url: string;
@@ -69,19 +134,49 @@ export function generateId(_prefix?: string): string {
 // ============================================================================
 
 export function loadDatabase(): DatabaseState {
+  const sampleCleared = isSampleDataClearedLocal();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
+      if (sampleCleared) {
+        const clean = createCleanEmptyDatabase();
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+        return clean;
+      }
       const seed = createInitialSeedData();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
       return seed;
     }
     const parsed = JSON.parse(raw) as Partial<DatabaseState>;
     if (!parsed || !Array.isArray(parsed.workspaces) || parsed.workspaces.length === 0) {
+      if (sampleCleared) {
+        const clean = createCleanEmptyDatabase();
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+        return clean;
+      }
       const seed = createInitialSeedData();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
       return seed;
     }
+
+    if (sampleCleared) {
+      return {
+        workspaces: parsed.workspaces,
+        spaces: Array.isArray(parsed.spaces) ? parsed.spaces : [],
+        stakeholders: Array.isArray(parsed.stakeholders) ? parsed.stakeholders : [],
+        documents: Array.isArray(parsed.documents) ? parsed.documents : [],
+        document_chunks: Array.isArray(parsed.document_chunks) ? parsed.document_chunks : [],
+        study_packs: Array.isArray(parsed.study_packs) ? parsed.study_packs : [],
+        sop_templates: Array.isArray(parsed.sop_templates) ? parsed.sop_templates : [],
+        notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+        raw_captures: Array.isArray(parsed.raw_captures) ? parsed.raw_captures : [],
+        rules: Array.isArray(parsed.rules) ? parsed.rules : [],
+        deliverables: Array.isArray(parsed.deliverables) ? parsed.deliverables : [],
+        audit_sessions: Array.isArray(parsed.audit_sessions) ? parsed.audit_sessions : [],
+        audit_items: Array.isArray(parsed.audit_items) ? parsed.audit_items : [],
+      };
+    }
+
     const seedFallback = createInitialSeedData();
     const docs = parsed.documents || seedFallback.documents;
     let chunks = parsed.document_chunks;
@@ -122,7 +217,7 @@ export function loadDatabase(): DatabaseState {
       audit_items: parsed.audit_items || [],
     };
   } catch {
-    return createInitialSeedData();
+    return sampleCleared ? createCleanEmptyDatabase() : createInitialSeedData();
   }
 }
 
@@ -639,7 +734,61 @@ export async function runHybridSearch(params: {
 
 let bootstrapInFlight: Promise<DatabaseState | null> | null = null;
 
-async function seedSupabaseOnce(): Promise<boolean> {
+export async function loadSampleDataClearedFromSupabase(): Promise<boolean> {
+  if (!supabase) return isSampleDataClearedLocal();
+  try {
+    const ownerId = await resolveCurrentOwnerId();
+    for (const col of ['owner_id', 'user_id', 'id'] as const) {
+      const { data, error } = await supabase
+        .from('app_settings')
+        .select('sample_data_cleared')
+        .eq(col, ownerId)
+        .maybeSingle();
+      if (!error && data && typeof data.sample_data_cleared === 'boolean') {
+        if (data.sample_data_cleared) {
+          setSampleDataClearedLocal(true);
+        }
+        return data.sample_data_cleared;
+      }
+    }
+  } catch {
+    // app_settings table is optional
+  }
+  return isSampleDataClearedLocal();
+}
+
+export async function saveSampleDataClearedToSupabase(cleared: boolean): Promise<void> {
+  setSampleDataClearedLocal(cleared);
+  if (!supabase) return;
+  try {
+    const ownerId = await resolveCurrentOwnerId();
+    const nowIso = new Date().toISOString();
+    const attempts: Array<{ col: 'owner_id' | 'user_id' | 'id'; payload: Record<string, unknown> }> = [
+      {
+        col: 'owner_id',
+        payload: { owner_id: ownerId, sample_data_cleared: cleared, updated_at: nowIso },
+      },
+      {
+        col: 'user_id',
+        payload: { user_id: ownerId, sample_data_cleared: cleared, updated_at: nowIso },
+      },
+      {
+        col: 'id',
+        payload: { id: ownerId, sample_data_cleared: cleared, updated_at: nowIso },
+      },
+    ];
+    for (const attempt of attempts) {
+      const { error } = await supabase
+        .from('app_settings')
+        .upsert(attempt.payload, { onConflict: attempt.col });
+      if (!error) return;
+    }
+  } catch {
+    // app_settings table is optional; localStorage still blocks sample re-seeding
+  }
+}
+
+async function seedSupabaseOnce(sampleCleared: boolean): Promise<boolean> {
   if (!supabase) return false;
   const ownerId = await resolveCurrentOwnerId();
   const seed = createSupabaseFirstRunSeed(ownerId);
@@ -663,6 +812,11 @@ async function seedSupabaseOnce(): Promise<boolean> {
   if (wsErr) {
     console.warn('[Supabase] Seed workspaces failed:', wsErr.message);
     return false;
+  }
+
+  // Strictly block re-seeding sample data if user already cleared samples or ran Factory Reset
+  if (sampleCleared || isSampleDataClearedLocal()) {
+    return true;
   }
 
   const { error: stErr } = await supabase
@@ -730,6 +884,9 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
 
   bootstrapInFlight = (async (): Promise<DatabaseState | null> => {
     try {
+      const sampleCleared =
+        isSampleDataClearedLocal() || (await loadSampleDataClearedFromSupabase());
+
       const { data: wsCheck, error: wsCheckErr } = await supabase
         .from('workspaces')
         .select('id')
@@ -744,7 +901,7 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
       }
 
       if (!wsCheck || wsCheck.length === 0) {
-        const seeded = await seedSupabaseOnce();
+        const seeded = await seedSupabaseOnce(sampleCleared);
         if (!seeded) return null;
       }
 
@@ -977,26 +1134,32 @@ export async function bootstrapDatabaseFromSupabase(): Promise<DatabaseState | n
 
       const ruleTextMap = new Map(rules.map((r) => [r.id, r.content]));
 
-      // Hydrate or auto-seed sop_templates when empty
+      // Hydrate or auto-seed sop_templates when empty (skip auto-seed when sample data was cleared)
       const activeOwnerId = await resolveCurrentOwnerId();
       let sop_templates: SopTemplate[] = [];
       if (sopRes.error) {
         sop_templates =
           localCache.sop_templates.length > 0
             ? localCache.sop_templates
-            : createDefaultSopTemplates(activeOwnerId);
+            : sampleCleared
+              ? []
+              : createDefaultSopTemplates(activeOwnerId);
       } else if (!sopRes.data || sopRes.data.length === 0) {
-        const defaults = createDefaultSopTemplates(activeOwnerId);
-        sop_templates = defaults;
-        try {
-          await supabase
-            .from('sop_templates')
-            .upsert(
-              defaults.map((t) => toSopTemplateRow(t, activeOwnerId)),
-              { onConflict: 'id', ignoreDuplicates: true }
-            );
-        } catch {
-          // Table may have stricter RLS or optional columns — local defaults remain usable
+        if (sampleCleared) {
+          sop_templates = [];
+        } else {
+          const defaults = createDefaultSopTemplates(activeOwnerId);
+          sop_templates = defaults;
+          try {
+            await supabase
+              .from('sop_templates')
+              .upsert(
+                defaults.map((t) => toSopTemplateRow(t, activeOwnerId)),
+                { onConflict: 'id', ignoreDuplicates: true }
+              );
+          } catch {
+            // Table may have stricter RLS or optional columns — local defaults remain usable
+          }
         }
       } else {
         sop_templates = (sopRes.data as Record<string, unknown>[]).map((row) => ({
@@ -1640,4 +1803,364 @@ export async function syncDeleteSopTemplate(templateId: string): Promise<void> {
   } catch (err) {
     console.warn('[Supabase] delete sop_templates network error:', err);
   }
+}
+
+// ============================================================================
+// DATA MANAGEMENT: CLEAR SAMPLE DATA & FACTORY RESET (NEVER TOUCHES VAULT)
+// ============================================================================
+
+const SEED_SPACE_IDS = new Set<string>([
+  SEED_IDS.SP_NCKH,
+  SEED_IDS.SP_ECON,
+  SEED_IDS.SP_NOVA,
+]);
+
+const SEED_SPACE_CODES_OR_NAMES = new Set<string>([
+  'nckh301',
+  'econ204',
+  'nova-q4',
+  'phương pháp nghiên cứu khoa học',
+  'kinh tế lượng ứng dụng',
+  'chiến dịch ra mắt q4 — nova retail',
+]);
+
+const SEED_STAKEHOLDER_IDS = new Set<string>([
+  SEED_IDS.ST_QUAN,
+  SEED_IDS.ST_LAN,
+  SEED_IDS.ST_HA,
+]);
+
+const SEED_STAKEHOLDER_NAMES = new Set<string>([
+  'ts. nguyễn minh quân',
+  'pgs.ts. trần thị lan',
+  'lê thu hà',
+]);
+
+const SEED_DOC_IDS = new Set<string>([
+  SEED_IDS.DOC_1,
+  SEED_IDS.DOC_2,
+  SEED_IDS.DOC_3,
+  SEED_IDS.DOC_4,
+  SEED_IDS.DOC_5,
+  SEED_IDS.DOC_6,
+]);
+
+const SEED_NOTE_IDS = new Set<string>([
+  SEED_IDS.NOTE_1,
+  SEED_IDS.NOTE_2,
+  SEED_IDS.NOTE_3,
+  SEED_IDS.NOTE_4,
+]);
+
+const SEED_RULE_IDS = new Set<string>([
+  SEED_IDS.RULE_1,
+  SEED_IDS.RULE_2,
+  SEED_IDS.RULE_3,
+  SEED_IDS.RULE_4,
+  SEED_IDS.RULE_5,
+  SEED_IDS.RULE_6,
+  SEED_IDS.RULE_7,
+  SEED_IDS.RULE_8,
+  SEED_IDS.RULE_9,
+  SEED_IDS.RULE_10,
+  SEED_IDS.RULE_11,
+]);
+
+const SEED_DELIVERABLE_IDS = new Set<string>([
+  SEED_IDS.DEL_1,
+  SEED_IDS.DEL_2,
+  SEED_IDS.DEL_3,
+  SEED_IDS.DEL_4,
+  SEED_IDS.DEL_5,
+  SEED_IDS.DEL_6,
+  SEED_IDS.DEL_7,
+  SEED_IDS.DEL_8,
+  SEED_IDS.DEL_9,
+  SEED_IDS.DEL_10,
+]);
+
+const SEED_SOP_IDS = new Set<string>([SEED_IDS.SOP_STUDY, SEED_IDS.SOP_WORK]);
+
+const SEED_SOP_TITLES = new Set<string>([
+  'quy trình tiểu luận / nckh chuẩn',
+  'quy trình chạy kế hoạch truyền thông / sự kiện',
+]);
+
+async function safeDeleteByIds(table: string, column: string, ids: string[]): Promise<void> {
+  if (!supabase || ids.length === 0) return;
+  try {
+    await supabase.from(table).delete().in(column, ids);
+  } catch {
+    // ignore optional table or FK errors
+  }
+}
+
+async function safeDeleteWhereIsSample(table: string): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.from(table).delete().eq('is_sample', true);
+  } catch {
+    // ignore if is_sample column is absent on remote table
+  }
+}
+
+/**
+ * Deletes all initial sample records (is_sample = true or matching seed IDs/names)
+ * from both Supabase and localStorage, keeping user-created data & the 2 Workspaces.
+ * Sets sample_data_cleared = true so sample data is never auto-seeded again.
+ */
+export async function clearSampleDataAll(
+  currentState: DatabaseState
+): Promise<{ nextState: DatabaseState; removedCount: number }> {
+  const sampleSpaceIds = new Set<string>(SEED_SPACE_IDS);
+  for (const sp of currentState.spaces) {
+    if (
+      sp.is_sample ||
+      SEED_SPACE_IDS.has(sp.id) ||
+      SEED_SPACE_CODES_OR_NAMES.has((sp.code || '').trim().toLowerCase()) ||
+      SEED_SPACE_CODES_OR_NAMES.has((sp.name || '').trim().toLowerCase())
+    ) {
+      sampleSpaceIds.add(sp.id);
+    }
+  }
+
+  const sampleStakeholderIds = new Set<string>(SEED_STAKEHOLDER_IDS);
+  for (const st of currentState.stakeholders) {
+    if (
+      st.is_sample ||
+      SEED_STAKEHOLDER_IDS.has(st.id) ||
+      SEED_STAKEHOLDER_NAMES.has((st.name || '').trim().toLowerCase())
+    ) {
+      sampleStakeholderIds.add(st.id);
+    }
+  }
+
+  const sampleDocIds = new Set<string>(SEED_DOC_IDS);
+  for (const doc of currentState.documents) {
+    if (doc.is_sample || SEED_DOC_IDS.has(doc.id) || sampleSpaceIds.has(doc.space_id)) {
+      sampleDocIds.add(doc.id);
+    }
+  }
+
+  const sampleNoteIds = new Set<string>(SEED_NOTE_IDS);
+  for (const note of currentState.notes) {
+    if (note.is_sample || SEED_NOTE_IDS.has(note.id) || sampleSpaceIds.has(note.space_id)) {
+      sampleNoteIds.add(note.id);
+    }
+  }
+
+  const sampleRuleIds = new Set<string>(SEED_RULE_IDS);
+  for (const rule of currentState.rules) {
+    if (rule.is_sample || SEED_RULE_IDS.has(rule.id) || sampleSpaceIds.has(rule.space_id)) {
+      sampleRuleIds.add(rule.id);
+    }
+  }
+
+  const sampleDeliverableIds = new Set<string>(SEED_DELIVERABLE_IDS);
+  for (const del of currentState.deliverables) {
+    if (del.is_sample || SEED_DELIVERABLE_IDS.has(del.id) || sampleSpaceIds.has(del.space_id)) {
+      sampleDeliverableIds.add(del.id);
+    }
+  }
+
+  const sampleSopIds = new Set<string>(SEED_SOP_IDS);
+  for (const sop of currentState.sop_templates) {
+    if (
+      sop.is_sample ||
+      SEED_SOP_IDS.has(sop.id) ||
+      SEED_SOP_TITLES.has((sop.title || '').trim().toLowerCase())
+    ) {
+      sampleSopIds.add(sop.id);
+    }
+  }
+
+  const sampleAuditSessionIds = new Set<string>();
+  for (const sess of currentState.audit_sessions) {
+    if (sampleDeliverableIds.has(sess.deliverable_id) || sampleSpaceIds.has(sess.space_id)) {
+      sampleAuditSessionIds.add(sess.id);
+    }
+  }
+
+  const keptSpaces = currentState.spaces.filter((sp) => !sampleSpaceIds.has(sp.id));
+  const keptStakeholders = currentState.stakeholders.filter(
+    (st) => !sampleStakeholderIds.has(st.id)
+  );
+  const keptDocuments = currentState.documents.filter((doc) => !sampleDocIds.has(doc.id));
+  const keptChunks = currentState.document_chunks.filter((ch) => !sampleDocIds.has(ch.document_id));
+  const keptNotes = currentState.notes.filter((note) => !sampleNoteIds.has(note.id));
+  const keptRules = currentState.rules.filter((rule) => !sampleRuleIds.has(rule.id));
+  const keptDeliverables = currentState.deliverables.filter(
+    (del) => !sampleDeliverableIds.has(del.id)
+  );
+  const keptSops = currentState.sop_templates.filter((sop) => !sampleSopIds.has(sop.id));
+  const keptAuditSessions = currentState.audit_sessions.filter(
+    (s) => !sampleAuditSessionIds.has(s.id)
+  );
+  const keptAuditItems = currentState.audit_items.filter(
+    (it) => !sampleAuditSessionIds.has(it.session_id)
+  );
+  const keptStudyPacks = currentState.study_packs.filter(
+    (p) => !p.space_id || !sampleSpaceIds.has(p.space_id)
+  );
+
+  const removedCount =
+    currentState.spaces.length -
+    keptSpaces.length +
+    (currentState.deliverables.length - keptDeliverables.length) +
+    (currentState.notes.length - keptNotes.length) +
+    (currentState.documents.length - keptDocuments.length) +
+    (currentState.rules.length - keptRules.length) +
+    (currentState.sop_templates.length - keptSops.length) +
+    (currentState.stakeholders.length - keptStakeholders.length);
+
+  // Persist flag FIRST so reloads can never re-seed
+  await saveSampleDataClearedToSupabase(true);
+
+  // Delete from Supabase in FK-safe order (never touches Vault tables)
+  if (supabase) {
+    await safeDeleteByIds('audit_items', 'session_id', Array.from(sampleAuditSessionIds));
+    await safeDeleteByIds('audit_sessions', 'id', Array.from(sampleAuditSessionIds));
+    await safeDeleteByIds('audit_sessions', 'deliverable_id', Array.from(sampleDeliverableIds));
+
+    await safeDeleteByIds('deliverables', 'id', Array.from(sampleDeliverableIds));
+    await safeDeleteWhereIsSample('deliverables');
+
+    await safeDeleteByIds('rules', 'id', Array.from(sampleRuleIds));
+    await safeDeleteWhereIsSample('rules');
+
+    await safeDeleteByIds('notes', 'id', Array.from(sampleNoteIds));
+    await safeDeleteWhereIsSample('notes');
+
+    await safeDeleteByIds('document_chunks', 'document_id', Array.from(sampleDocIds));
+    await safeDeleteByIds('documents', 'id', Array.from(sampleDocIds));
+    await safeDeleteWhereIsSample('documents');
+
+    await safeDeleteByIds('study_packs', 'space_id', Array.from(sampleSpaceIds));
+    await safeDeleteByIds('kickoff_playbooks', 'space_id', Array.from(sampleSpaceIds));
+
+    await safeDeleteByIds('spaces', 'id', Array.from(sampleSpaceIds));
+    await safeDeleteWhereIsSample('spaces');
+
+    await safeDeleteByIds('stakeholders', 'id', Array.from(sampleStakeholderIds));
+    await safeDeleteWhereIsSample('stakeholders');
+
+    await safeDeleteByIds('sop_templates', 'id', Array.from(sampleSopIds));
+    await safeDeleteWhereIsSample('sop_templates');
+  }
+
+  const nextState: DatabaseState = {
+    ...currentState,
+    spaces: keptSpaces,
+    stakeholders: keptStakeholders,
+    documents: keptDocuments,
+    document_chunks: keptChunks,
+    study_packs: keptStudyPacks,
+    sop_templates: keptSops,
+    notes: keptNotes,
+    rules: keptRules,
+    deliverables: keptDeliverables,
+    audit_sessions: keptAuditSessions,
+    audit_items: keptAuditItems,
+  };
+
+  saveDatabase(nextState);
+  return { nextState, removedCount };
+}
+
+/**
+ * Wipes ALL working data (courses, projects, deliverables, documents, notes,
+ * rules, SOPs, study packs, AI Audit history, playbooks, and DRL) across both
+ * Supabase and localStorage while keeping the 2 empty Study/Work workspaces.
+ * NEVER touches Personal Vault encrypted tables (vault_config, vault_domains,
+ * vault_entries, vault_templates).
+ */
+export async function factoryResetWorkingData(
+  currentState: DatabaseState
+): Promise<DatabaseState> {
+  await saveSampleDataClearedToSupabase(true);
+
+  if (supabase) {
+    const ownerId = await resolveCurrentOwnerId();
+    const workspaceIds = currentState.workspaces.map((w) => w.id);
+    const spaceIds = currentState.spaces.map((s) => s.id);
+    const docIds = currentState.documents.map((d) => d.id);
+    const delivIds = currentState.deliverables.map((d) => d.id);
+    const sessionIds = currentState.audit_sessions.map((s) => s.id);
+
+    // Helper to clear all accessible rows for a working table using parameterized filters
+    const deleteAllRowsForTable = async (table: string) => {
+      if (!supabase) return;
+      try {
+        await supabase.from(table).delete().not('id', 'is', null);
+      } catch {
+        // ignore if table absent or restricted
+      }
+    };
+
+    // FK-safe deletion order across working tables ONLY (Vault tables untouched!)
+    await safeDeleteByIds('audit_items', 'session_id', sessionIds);
+    await deleteAllRowsForTable('audit_items');
+
+    await safeDeleteByIds('audit_sessions', 'id', sessionIds);
+    await safeDeleteByIds('audit_sessions', 'deliverable_id', delivIds);
+    await deleteAllRowsForTable('audit_sessions');
+
+    await safeDeleteByIds('deliverables', 'space_id', spaceIds);
+    await deleteAllRowsForTable('deliverables');
+
+    await safeDeleteByIds('rules', 'space_id', spaceIds);
+    await deleteAllRowsForTable('rules');
+
+    await safeDeleteByIds('notes', 'space_id', spaceIds);
+    await deleteAllRowsForTable('notes');
+
+    await safeDeleteByIds('document_chunks', 'document_id', docIds);
+    await deleteAllRowsForTable('document_chunks');
+
+    await safeDeleteByIds('documents', 'workspace_id', workspaceIds);
+    await deleteAllRowsForTable('documents');
+
+    await safeDeleteByIds('study_packs', 'workspace_id', workspaceIds);
+    await deleteAllRowsForTable('study_packs');
+
+    await deleteAllRowsForTable('raw_captures');
+    await deleteAllRowsForTable('kickoff_playbooks');
+
+    await safeDeleteByIds('spaces', 'workspace_id', workspaceIds);
+    await deleteAllRowsForTable('spaces');
+
+    await safeDeleteByIds('stakeholders', 'workspace_id', workspaceIds);
+    await deleteAllRowsForTable('stakeholders');
+
+    await deleteAllRowsForTable('sop_templates');
+
+    // Wipe DRL working tables (owner-scoped + fallback)
+    try {
+      await supabase.from('drl_activities').delete().eq('owner_id', ownerId);
+    } catch {
+      // ignore
+    }
+    await deleteAllRowsForTable('drl_activities');
+    try {
+      await supabase.from('drl_semesters').delete().eq('owner_id', ownerId);
+    } catch {
+      // ignore
+    }
+    await deleteAllRowsForTable('drl_semesters');
+  }
+
+  const cleanState = createCleanEmptyDatabase(currentState.workspaces);
+  saveDatabase(cleanState);
+
+  try {
+    window.localStorage.setItem(
+      DRL_LOCAL_STORAGE_KEY,
+      JSON.stringify({ semesters: [], activities: [] })
+    );
+    window.localStorage.setItem(PLAYBOOK_LOCAL_STORAGE_KEY, JSON.stringify([]));
+  } catch {
+    // ignore storage quota errors
+  }
+
+  return cleanState;
 }

@@ -37,15 +37,15 @@ import {
   deleteVaultTemplateRemote,
   exportEncryptedVaultBackup,
   fetchVaultEncryptedBundle,
+  insertVaultDomainsBatch,
+  insertVaultTemplatesBatch,
+  reorderVaultDomainsRemote,
   saveVaultConfig,
-  upsertVaultDomain,
-  upsertVaultDomainsBatch,
-  upsertVaultEntriesBatch,
-  upsertVaultEntry,
-  upsertVaultTemplate,
-  upsertVaultTemplatesBatch,
+  saveVaultDomain,
+  saveVaultEntry,
+  saveVaultTemplate,
+  updateVaultEntriesBatch,
 } from '../services/vaultStorage';
-import { generateId } from '../services/storage';
 
 export interface VaultEntryInput {
   id?: string;
@@ -307,7 +307,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         const nowIso = new Date().toISOString();
 
         const newConfig: VaultConfig = {
-          id: generateId('vcfg'),
+          id: authUserId,
           user_id: authUserId,
           salt,
           iterations: DEFAULT_PBKDF2_ITERATIONS,
@@ -323,17 +323,36 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           return { error: `Không thể lưu cấu hình Vault: ${cfgRes.error}` };
         }
 
-        const defaultDomains = createDefaultVaultDomains(authUserId);
-        await upsertVaultDomainsBatch(defaultDomains);
+        const existingBundle = await fetchVaultEncryptedBundle(authUserId);
+        let seededDomains = existingBundle.domains;
+        if (seededDomains.length === 0) {
+          const domRes = await insertVaultDomainsBatch(
+            createDefaultVaultDomains(authUserId),
+            authUserId
+          );
+          if (domRes.error) {
+            return { error: `Không thể khởi tạo miền thông tin mặc định: ${domRes.error}` };
+          }
+          seededDomains = domRes.data || [];
+        }
 
-        const defaultTemplates = createDefaultVaultTemplates(authUserId);
-        await upsertVaultTemplatesBatch(defaultTemplates);
+        let seededTemplates = existingBundle.templates;
+        if (seededTemplates.length === 0) {
+          const tplRes = await insertVaultTemplatesBatch(
+            createDefaultVaultTemplates(authUserId),
+            authUserId
+          );
+          if (tplRes.error) {
+            return { error: `Không thể khởi tạo mẫu văn bản mặc định: ${tplRes.error}` };
+          }
+          seededTemplates = tplRes.data || [];
+        }
 
         setConfig(newConfig);
-        setDomains(defaultDomains);
-        setEncryptedEntries([]);
+        setDomains(seededDomains);
+        setEncryptedEntries(existingBundle.entries);
         setDecryptedEntries([]);
-        setTemplates(defaultTemplates);
+        setTemplates(seededTemplates);
         setCryptoKey(key);
         return {};
       } catch (err) {
@@ -379,6 +398,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
               return {
                 ...rec,
                 field_key: rec.field_key || toFieldKeySlug(rec.label),
+                is_pinned: Boolean(plain.is_pinned),
                 value: plain.value,
                 note: plain.note || '',
                 expiry_date: plain.expiry_date || '',
@@ -398,14 +418,24 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
         let effectiveDomains = freshBundle.domains;
         if (effectiveDomains.length === 0) {
-          effectiveDomains = createDefaultVaultDomains(authUserId);
-          await upsertVaultDomainsBatch(effectiveDomains);
+          const domRes = await insertVaultDomainsBatch(
+            createDefaultVaultDomains(authUserId),
+            authUserId
+          );
+          if (!domRes.error && domRes.data) {
+            effectiveDomains = domRes.data;
+          }
         }
 
         let effectiveTemplates = freshBundle.templates;
         if (effectiveTemplates.length === 0) {
-          effectiveTemplates = createDefaultVaultTemplates(authUserId);
-          await upsertVaultTemplatesBatch(effectiveTemplates);
+          const tplRes = await insertVaultTemplatesBatch(
+            createDefaultVaultTemplates(authUserId),
+            authUserId
+          );
+          if (!tplRes.error && tplRes.data) {
+            effectiveTemplates = tplRes.data;
+          }
         }
 
         setConfig(freshBundle.config || config);
@@ -500,6 +530,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
             value: item.value,
             note: item.note,
             expiry_date: item.expiry_date,
+            is_pinned: item.is_pinned,
           });
           const rec: VaultEntryRecord = {
             id: item.id,
@@ -522,6 +553,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
         const nextConfig: VaultConfig = {
           ...config,
+          id: authUserId,
+          user_id: authUserId,
           salt: newSalt,
           iterations: DEFAULT_PBKDF2_ITERATIONS,
           verify_iv,
@@ -529,7 +562,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           updated_at: nowIso,
         };
 
-        const entRes = await upsertVaultEntriesBatch(reEncryptedRecords);
+        const entRes = await updateVaultEntriesBatch(reEncryptedRecords, authUserId);
         if (entRes.error) {
           return { error: `Lỗi cập nhật bản mã hóa dữ liệu: ${entRes.error}` };
         }
@@ -571,31 +604,38 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     }): Promise<{ error?: string }> => {
       if (!authUserId) return { error: 'Chưa đăng nhập.' };
       const existing = input.id ? domains.find((d) => d.id === input.id) : null;
-      const domain: VaultDomain = {
-        id: existing?.id || generateId('vdom'),
+      const sortOrder =
+        input.sort_order !== undefined
+          ? input.sort_order
+          : existing?.sort_order ?? domains.length;
+
+      const res = await saveVaultDomain({
+        id: existing?.id,
         user_id: authUserId,
         name: input.name.trim(),
         description: input.description.trim(),
         icon: input.icon,
-        sort_order:
-          input.sort_order !== undefined
-            ? input.sort_order
-            : existing?.sort_order ?? domains.length,
-        created_at: existing?.created_at || new Date().toISOString(),
-      };
+        sort_order: sortOrder,
+      });
 
+      if (res.error || !res.data) {
+        return { error: res.error || 'Không thể lưu miền thông tin.' };
+      }
+
+      const savedDomain = res.data;
       setDomains((prev) =>
         existing
-          ? prev.map((d) => (d.id === domain.id ? domain : d))
-          : [...prev, domain].sort((a, b) => a.sort_order - b.sort_order)
+          ? prev.map((d) => (d.id === savedDomain.id ? savedDomain : d))
+          : [...prev, savedDomain].sort((a, b) => a.sort_order - b.sort_order)
       );
-      return upsertVaultDomain(domain);
+      return {};
     },
     [authUserId, domains]
   );
 
   const reorderDomains = useCallback(
     async (orderedIds: string[]) => {
+      if (!authUserId) return;
       const reordered = orderedIds
         .map((id, idx) => {
           const found = domains.find((d) => d.id === id);
@@ -603,9 +643,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         })
         .filter((d): d is VaultDomain => d !== null);
       setDomains(reordered);
-      await upsertVaultDomainsBatch(reordered);
+      await reorderVaultDomainsRemote(reordered, authUserId);
     },
-    [domains]
+    [authUserId, domains]
   );
 
   const deleteDomain = useCallback(
@@ -632,6 +672,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           value: input.value,
           note: input.note,
           expiry_date: input.expiry_date,
+          is_pinned: input.is_pinned,
         });
 
         const cleanedKey = (input.field_key || toFieldKeySlug(input.label))
@@ -639,22 +680,28 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           .toLowerCase()
           .replace(/[^a-z0-9_]+/g, '_');
 
-        const record: VaultEntryRecord = {
-          id: existing?.id || generateId('vent'),
+        const res = await saveVaultEntry({
+          id: existing?.id,
           user_id: authUserId,
           domain_id: input.domain_id,
           label: input.label.trim(),
           field_key: cleanedKey || toFieldKeySlug(input.label),
           field_type: input.field_type,
+          is_sensitive: input.is_sensitive,
           iv,
           ciphertext,
-          is_sensitive: input.is_sensitive,
-          is_pinned: input.is_pinned,
           sort_order: existing?.sort_order ?? encryptedEntries.length,
-          created_at: existing?.created_at || nowIso,
           updated_at: nowIso,
-        };
+        });
 
+        if (res.error || !res.data) {
+          return { error: res.error || 'Không thể lưu mục thông tin vào Supabase.' };
+        }
+
+        const record: VaultEntryRecord = {
+          ...res.data,
+          is_pinned: input.is_pinned,
+        };
         const decrypted: VaultEntryDecrypted = {
           ...record,
           value: input.value,
@@ -669,7 +716,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           existing ? prev.map((e) => (e.id === decrypted.id ? decrypted : e)) : [...prev, decrypted]
         );
 
-        return upsertVaultEntry(record);
+        return {};
       } catch (err) {
         return {
           error: err instanceof Error ? err.message : 'Không thể mã hóa dữ liệu trước khi lưu.',
@@ -681,31 +728,49 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   const togglePinEntry = useCallback(
     async (entryId: string) => {
+      if (!authUserId || !cryptoKey) return;
       const target = decryptedEntries.find((e) => e.id === entryId);
-      if (!target) return;
+      if (!target || target.decryption_failed) return;
       const nextPinned = !target.is_pinned;
+      const nowIso = new Date().toISOString();
+
+      const { iv, ciphertext } = await encryptVaultPayload(cryptoKey, {
+        value: target.value,
+        note: target.note,
+        expiry_date: target.expiry_date,
+        is_pinned: nextPinned,
+      });
+
       const updatedRecord: VaultEntryRecord = {
+        ...target,
+        iv,
+        ciphertext,
+        is_pinned: nextPinned,
+        updated_at: nowIso,
+      };
+      setEncryptedEntries((prev) => prev.map((e) => (e.id === entryId ? updatedRecord : e)));
+      setDecryptedEntries((prev) =>
+        prev.map((e) =>
+          e.id === entryId
+            ? { ...e, iv, ciphertext, is_pinned: nextPinned, updated_at: nowIso }
+            : e
+        )
+      );
+      await saveVaultEntry({
         id: target.id,
-        user_id: target.user_id,
+        user_id: authUserId,
         domain_id: target.domain_id,
         label: target.label,
         field_key: target.field_key,
         field_type: target.field_type,
-        iv: target.iv,
-        ciphertext: target.ciphertext,
         is_sensitive: target.is_sensitive,
-        is_pinned: nextPinned,
+        iv,
+        ciphertext,
         sort_order: target.sort_order,
-        created_at: target.created_at,
-        updated_at: new Date().toISOString(),
-      };
-      setEncryptedEntries((prev) => prev.map((e) => (e.id === entryId ? updatedRecord : e)));
-      setDecryptedEntries((prev) =>
-        prev.map((e) => (e.id === entryId ? { ...e, is_pinned: nextPinned } : e))
-      );
-      await upsertVaultEntry(updatedRecord);
+        updated_at: nowIso,
+      });
     },
-    [decryptedEntries]
+    [authUserId, cryptoKey, decryptedEntries]
   );
 
   const deleteEntry = useCallback(
@@ -728,19 +793,25 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       if (!authUserId) return { error: 'Chưa đăng nhập.' };
       const nowIso = new Date().toISOString();
       const existing = input.id ? templates.find((t) => t.id === input.id) : null;
-      const tpl: VaultTemplate = {
-        id: existing?.id || generateId('vtpl'),
+
+      const res = await saveVaultTemplate({
+        id: existing?.id,
         user_id: authUserId,
         title: input.title.trim(),
         category: input.category.trim() || 'Chung',
         body: input.body,
-        created_at: existing?.created_at || nowIso,
         updated_at: nowIso,
-      };
+      });
+
+      if (res.error || !res.data) {
+        return { error: res.error || 'Không thể lưu mẫu văn bản.' };
+      }
+
+      const savedTpl = res.data;
       setTemplates((prev) =>
-        existing ? prev.map((t) => (t.id === tpl.id ? tpl : t)) : [...prev, tpl]
+        existing ? prev.map((t) => (t.id === savedTpl.id ? savedTpl : t)) : [...prev, savedTpl]
       );
-      return upsertVaultTemplate(tpl);
+      return {};
     },
     [authUserId, templates]
   );
