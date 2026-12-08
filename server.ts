@@ -2178,6 +2178,138 @@ async function startServer() {
     }
   });
 
+  // DRL Activity Auto-Classification (Hướng dẫn 1554/HD-CSII)
+  app.post('/api/drl/classify', async (req: Request, res: Response) => {
+    try {
+      const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      if (!rawText) {
+        res.status(400).json({ error: 'Vui lòng nhập tên hoặc mô tả hoạt động.' });
+        return;
+      }
+      if (rawText.length > 1500) {
+        res.status(400).json({ error: 'Mô tả hoạt động quá dài (tối đa 1500 ký tự).' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.',
+          fallbackRecommended: true,
+        });
+        return;
+      }
+
+      const validCategories = new Set(['1.1', '3.1', '3.2', '3.3', '4.2', '5.1', '5.2']);
+
+      const systemInstruction = `Bạn là trợ lý phân loại hoạt động Điểm rèn luyện sinh viên chuẩn theo Hướng dẫn 1554/HD-CSII (thang 100 điểm).
+Chỉ trả về JSON hợp lệ theo schema. Quy tắc phân loại:
+- "1.1" (Học thuật, NCKH, ngoại ngữ - trần 10đ):
+  + Hội thảo học thuật, tọa đàm chuyên môn, vòng loại cuộc thi học thuật: 2đ
+  + NCKH, thi học thuật/khởi nghiệp/kinh tế lượng cấp Trường/Thành, chứng chỉ IELTS >= 6.5 (hoặc tương đương): 5đ
+  + NCKH/thi học thuật cấp Quốc gia/Quốc tế hoặc Trưởng nhóm đề tài NCKH đạt giải: 10đ
+- "3.1" (Chính trị, xã hội, VH-VN-TT, tư vấn tuyển sinh - trần 10đ):
+  + Share bài truyền thông, lan tỏa, đổi avatar sự kiện: 0.5đ, bắt buộc is_media_share = true
+  + Tập huấn, về nguồn, văn nghệ, FTUGAMES, thể thao, giao lưu văn hóa, ICEBREAKER, tư vấn tuyển sinh, FTU's Day: 2đ (hoặc 3đ nếu vai trò nòng cốt/biểu diễn)
+- "3.2" (Công ích, tình nguyện, hỗ trợ nhà trường - trần 5đ):
+  + Hỗ trợ sự kiện, trực bàn, công tác xã hội vụ việc: 2đ
+  + Tình nguyện dài ngày, trực hỗ trợ theo học kỳ: 5đ
+- "3.3" (Tuyên truyền, phòng chống tệ nạn - trần 5đ):
+  + Tuần lễ An toàn giao thông (ATGT), Pháp luật, Biển đảo, Olympic Mác-Lênin, sức khỏe sinh sản, mẫu hình sinh viên, ký cam kết phòng chống tệ nạn: 5đ
+- "4.2" (HĐ xã hội, hiến máu, chiến dịch tình nguyện - trần 10đ):
+  + Hiến máu nhân đạo, hoạt động xã hội được biểu dương: 5đ
+  + Chiến dịch Xuân tình nguyện, Mùa hè xanh, Tiếp sức mùa thi, quyên góp thiện nguyện, Chủ nhật xanh, Thứ 7 tình nguyện, Không biên giới: 3đ
+- "5.1" (Cán bộ lớp, Đoàn-Hội, CLB - trần 10đ):
+  + BCH Đoàn/HSV, Lớp trưởng, Bí thư, Chi hội trưởng, Chủ tịch CLB: 10đ
+  + Lớp phó, Phó bí thư, Chi hội phó, Phó Chủ tịch CLB: 6đ
+  + Lớp trưởng tín chỉ, Trưởng Ban CLB/Đội/Nhóm: 4đ
+  + Ủy viên BCH Chi đoàn/Chi hội: 2đ
+- "5.2" (Thành tích đặc biệt - trần 10đ):
+  + Giấy khen, Thanh niên tiên tiến, Sinh viên 5 tốt cấp Trường, đạt giải cấp Thành: 5đ
+  + Bằng khen, SV5T cấp Thành/Trung ương, Sao Tháng Giêng, NCKH cấp Bộ/Quốc gia: 10đ
+Nếu nội dung mô tả hành vi vi phạm / trừ điểm thì đặt is_violation = true và raw_points > 0 (số điểm bị trừ).
+Trường organizer: trích xuất tên đơn vị tổ chức ngắn gọn (VD: "Đoàn Thanh niên", "Hội Sinh viên", "CLB", "Nhà trường", hoặc "" nếu không nêu rõ).
+Trường ai_reasoning: 1 câu tiếng Việt ngắn gọn nêu rõ căn cứ theo 1554/HD-CSII.`;
+
+      try {
+        const response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: `Phân loại hoạt động sau theo Hướng dẫn 1554/HD-CSII:\n"${rawText}"`,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                category_code: { type: Type.STRING },
+                raw_points: { type: Type.NUMBER },
+                is_media_share: { type: Type.BOOLEAN },
+                is_violation: { type: Type.BOOLEAN },
+                organizer: { type: Type.STRING },
+                ai_reasoning: { type: Type.STRING },
+              },
+              required: [
+                'category_code',
+                'raw_points',
+                'is_media_share',
+                'is_violation',
+                'organizer',
+                'ai_reasoning',
+              ],
+            },
+          },
+        });
+
+        const parsed = safeParseJson<{
+          category_code?: string;
+          raw_points?: number;
+          is_media_share?: boolean;
+          is_violation?: boolean;
+          organizer?: string;
+          ai_reasoning?: string;
+        }>(response.text || '{}', {});
+
+        const categoryCode =
+          parsed.category_code && validCategories.has(parsed.category_code)
+            ? parsed.category_code
+            : '3.1';
+        const rawPoints =
+          typeof parsed.raw_points === 'number' &&
+          Number.isFinite(parsed.raw_points) &&
+          parsed.raw_points >= 0 &&
+          parsed.raw_points <= 20
+            ? Math.round(parsed.raw_points * 10) / 10
+            : parsed.is_media_share
+              ? 0.5
+              : 2;
+
+        res.json({
+          category_code: categoryCode,
+          raw_points: rawPoints,
+          is_media_share: Boolean(parsed.is_media_share),
+          is_violation: Boolean(parsed.is_violation),
+          organizer: typeof parsed.organizer === 'string' ? parsed.organizer.trim().slice(0, 120) : '',
+          ai_reasoning:
+            typeof parsed.ai_reasoning === 'string' && parsed.ai_reasoning.trim()
+              ? parsed.ai_reasoning.trim().slice(0, 260)
+              : `Phân loại tự động vào Mục ${categoryCode} (${rawPoints}đ) theo 1554/HD-CSII.`,
+          engine: 'gemini',
+          engine_note: `Phân loại bằng Gemini (${GEMINI_MODEL})`,
+        });
+      } catch (geminiErr) {
+        console.error('[DRL Classify Gemini Error]', geminiErr);
+        const errCode = formatShortGeminiError(geminiErr);
+        res.status(502).json({
+          error: `Gemini API tạm gián đoạn (${errCode}).`,
+          fallbackRecommended: true,
+        });
+      }
+    } catch (err) {
+      console.error('DRL classify route error:', err);
+      res.status(500).json({ error: 'Không thể phân loại hoạt động lúc này.' });
+    }
+  });
+
   // Vite middleware in dev, static dist in prod
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

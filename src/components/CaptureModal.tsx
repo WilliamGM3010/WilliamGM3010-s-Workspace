@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -57,10 +58,19 @@ import {
   toDatetimeLocalValue,
 } from '../utils/format';
 
-type ModalTab = CaptureMode | 'search';
+export type CaptureModalTab = CaptureMode | 'search';
+type ModalTab = CaptureModalTab;
+
+export interface CaptureModalLaunchRequest {
+  id: number;
+  tab: CaptureModalTab;
+  text?: string;
+  autoAnalyze?: boolean;
+}
 
 interface CaptureModalProps {
   isOpen: boolean;
+  launchRequest?: CaptureModalLaunchRequest | null;
   workspaceId: string;
   workspaceType: WorkspaceType;
   workspaces: Workspace[];
@@ -151,6 +161,7 @@ function HighlightText({ text, query }: { text: string; query: string }) {
 
 export function CaptureModal({
   isOpen,
+  launchRequest,
   workspaceId,
   workspaceType,
   workspaces,
@@ -208,6 +219,118 @@ export function CaptureModal({
     () => new Map(deliverables.map((d) => [d.id, d])),
     [deliverables]
   );
+
+  const lastHandledLaunchIdRef = useRef<number | null>(null);
+
+  const executeAnalysis = useCallback(
+    async (textToAnalyze: string, mode: CaptureMode) => {
+      if (!textToAnalyze.trim()) return;
+      setLoading(true);
+      setErrorMsg(null);
+      setEngineNote(null);
+      setEngineType(null);
+
+      const openDeliverables = deliverables.filter(
+        (d) =>
+          d.pipeline_stage !== 'Đã hoàn thành nộp bài' &&
+          d.pipeline_stage !== 'Đã nghiệm thu (Approved)'
+      );
+
+      const applyResult = (res: Awaited<ReturnType<typeof runAiCapture>>) => {
+        setRuleDrafts(
+          (res.extracted_rules || []).map((r) => ({
+            ...r,
+            id: generateId('draft-rule'),
+            selected: true,
+          }))
+        );
+        setDeliverableDrafts(
+          (res.new_deliverables || []).map((d) => ({
+            ...d,
+            id: generateId('draft-del'),
+            selected: true,
+          }))
+        );
+        setUpdateDrafts(
+          (res.deadline_updates || []).map((u) => ({
+            ...u,
+            id: generateId('draft-upd'),
+            selected: true,
+          }))
+        );
+        setEngineNote(res.engine_note);
+        setEngineType(res.engine);
+        setHasPreview(true);
+      };
+
+      try {
+        const res = await runAiCapture({
+          rawText: textToAnalyze,
+          spaces,
+          stakeholders: workspaceStakeholders,
+          openDeliverables,
+          workspaceType,
+          captureMode: mode,
+          preferredSpaceId: preferredSpaceId || undefined,
+          preferredStakeholderId: preferredStakeholderId || undefined,
+        });
+        applyResult(res);
+      } catch (err) {
+        console.error('[AI Inbox Error]', err);
+        const shortErr = err instanceof Error ? err.message.slice(0, 70) : 'Lỗi kết nối';
+        const fallbackRes = fallbackExtractInbox(textToAnalyze, spaces, openDeliverables, {
+          workspaceType,
+          captureMode: mode,
+          stakeholders: workspaceStakeholders,
+          preferredSpaceId: preferredSpaceId || undefined,
+          preferredStakeholderId: preferredStakeholderId || undefined,
+          reasonNote: `Không gọi được AI (${shortErr}) — đang dùng bộ bóc tách nhanh cục bộ.`,
+        });
+        applyResult(fallbackRes);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [
+      deliverables,
+      preferredSpaceId,
+      preferredStakeholderId,
+      spaces,
+      workspaceStakeholders,
+      workspaceType,
+    ]
+  );
+
+  // Handle external launch requests (e.g., Hero Omni-Bar on TodayView)
+  useEffect(() => {
+    if (!isOpen || !launchRequest) return;
+    if (lastHandledLaunchIdRef.current === launchRequest.id) return;
+    lastHandledLaunchIdRef.current = launchRequest.id;
+
+    const incomingText = launchRequest.text ?? '';
+    setActiveTab(launchRequest.tab);
+    setErrorMsg(null);
+
+    if (launchRequest.tab === 'search') {
+      if (incomingText) {
+        setSearchQuery(incomingText);
+      }
+    } else {
+      setLastAiTab(launchRequest.tab);
+      setHasPreview(false);
+      setRuleDrafts([]);
+      setDeliverableDrafts([]);
+      setUpdateDrafts([]);
+      setEngineNote(null);
+      setEngineType(null);
+      if (incomingText) {
+        setRawText(incomingText);
+        if (launchRequest.autoAnalyze) {
+          void executeAnalysis(incomingText, launchRequest.tab);
+        }
+      }
+    }
+  }, [isOpen, launchRequest, executeAnalysis]);
 
   // Focus appropriate input when opened / tab switches
   useEffect(() => {
@@ -362,71 +485,7 @@ export function CaptureModal({
 
   const handleAnalyze = async () => {
     if (!rawText.trim() || activeTab === 'search') return;
-    setLoading(true);
-    setErrorMsg(null);
-    setEngineNote(null);
-    setEngineType(null);
-
-    const openDeliverables = deliverables.filter(
-      (d) =>
-        d.pipeline_stage !== 'Đã hoàn thành nộp bài' &&
-        d.pipeline_stage !== 'Đã nghiệm thu (Approved)'
-    );
-
-    const applyResult = (res: Awaited<ReturnType<typeof runAiCapture>>) => {
-      setRuleDrafts(
-        (res.extracted_rules || []).map((r) => ({
-          ...r,
-          id: generateId('draft-rule'),
-          selected: true,
-        }))
-      );
-      setDeliverableDrafts(
-        (res.new_deliverables || []).map((d) => ({
-          ...d,
-          id: generateId('draft-del'),
-          selected: true,
-        }))
-      );
-      setUpdateDrafts(
-        (res.deadline_updates || []).map((u) => ({
-          ...u,
-          id: generateId('draft-upd'),
-          selected: true,
-        }))
-      );
-      setEngineNote(res.engine_note);
-      setEngineType(res.engine);
-      setHasPreview(true);
-    };
-
-    try {
-      const res = await runAiCapture({
-        rawText,
-        spaces,
-        stakeholders: workspaceStakeholders,
-        openDeliverables,
-        workspaceType,
-        captureMode: activeTab,
-        preferredSpaceId: preferredSpaceId || undefined,
-        preferredStakeholderId: preferredStakeholderId || undefined,
-      });
-      applyResult(res);
-    } catch (err) {
-      console.error('[AI Inbox Error]', err);
-      const shortErr = err instanceof Error ? err.message.slice(0, 70) : 'Lỗi kết nối';
-      const fallbackRes = fallbackExtractInbox(rawText, spaces, openDeliverables, {
-        workspaceType,
-        captureMode: activeTab,
-        stakeholders: workspaceStakeholders,
-        preferredSpaceId: preferredSpaceId || undefined,
-        preferredStakeholderId: preferredStakeholderId || undefined,
-        reasonNote: `Không gọi được AI (${shortErr}) — đang dùng bộ bóc tách nhanh cục bộ.`,
-      });
-      applyResult(fallbackRes);
-    } finally {
-      setLoading(false);
-    }
+    await executeAnalysis(rawText, activeTab);
   };
 
   const handleCommit = () => {

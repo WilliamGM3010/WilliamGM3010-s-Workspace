@@ -43,6 +43,7 @@ import {
   formatVnDateTime,
   isDeliverableDone,
 } from '../utils/format';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 
 interface NotesTabProps {
   space: Space;
@@ -87,6 +88,7 @@ export function NotesTab({
   onExtractDeliverable,
 }: NotesTabProps) {
   // === 100% React Hooks unconditionally at top ===
+  const { flags } = useFeatureFlags();
   const [activeNoteId, setActiveNoteId] = useState<string>(notes[0]?.id || '');
   const lastInsertedIdRef = useRef<number>(0);
   const lastTimerTriggerRef = useRef<number>(0);
@@ -783,40 +785,44 @@ export function NotesTab({
                     ))}
                   </select>
 
-                  <button
-                    type="button"
-                    onClick={() => setSplitScreen((v) => !v)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                      splitScreen
-                        ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-                        : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
-                    }`}
-                  >
-                    <Columns2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    Chia đôi
-                  </button>
+                  {flags.toolSplitScreen && (
+                    <button
+                      type="button"
+                      onClick={() => setSplitScreen((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                        splitScreen
+                          ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                          : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      <Columns2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Chia đôi
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleRecording()}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                      isRecording
-                        ? 'bg-[#B42318] text-white border-[#B42318]'
-                        : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
-                    }`}
-                  >
-                    {isRecording ? (
-                      <>
-                        <Square className="w-3 h-3" strokeWidth={1.5} />
-                        Dừng ({formatSecondsMmSs(recordingSeconds)})
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        Ghi âm mốc
-                      </>
-                    )}
-                  </button>
+                  {flags.toolAudioBookmark && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleRecording()}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                        isRecording
+                          ? 'bg-[#B42318] text-white border-[#B42318]'
+                          : 'bg-white text-[#1A1A1A] border-[#E2DFD7] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      {isRecording ? (
+                        <>
+                          <Square className="w-3 h-3" strokeWidth={1.5} />
+                          Dừng ({formatSecondsMmSs(recordingSeconds)})
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          Ghi âm mốc
+                        </>
+                      )}
+                    </button>
+                  )}
 
                   <button
                     type="button"

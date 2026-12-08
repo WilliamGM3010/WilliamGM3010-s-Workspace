@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Pencil,
   Plus,
+  Search,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -38,6 +39,7 @@ import type {
   Workspace,
 } from '../types/schema';
 import { generateId } from '../services/storage';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import {
   addDaysToDateKey,
   buildDeliverableIcs,
@@ -70,6 +72,11 @@ interface TodayViewProps {
   onSelectDeliverable: (deliverableId: string) => void;
   onTriggerWeeklyReview: () => void;
   onOpenCapture: () => void;
+  onLaunchOmniBar?: (options: {
+    tab: 'search' | 'quick';
+    text?: string;
+    autoAnalyze?: boolean;
+  }) => void;
   onSelectSpace: (
     spaceId: string,
     tab?: 'notes' | 'documents' | 'rules' | 'deliverables'
@@ -236,6 +243,7 @@ export function TodayView({
   onSelectDeliverable,
   onTriggerWeeklyReview,
   onOpenCapture,
+  onLaunchOmniBar,
   onSelectSpace,
   onOpenAuditor,
   onOpenRepository,
@@ -247,6 +255,8 @@ export function TodayView({
   onUpdateSpace,
 }: TodayViewProps) {
   // === 100% React Hooks declared unconditionally at top ===
+  const { flags } = useFeatureFlags();
+  const [omniInput, setOmniInput] = useState('');
   const [weekOffset, setWeekOffset] = useState(0);
   const [quickAddQuadrant, setQuickAddQuadrant] = useState<EisenhowerQuadrant | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
@@ -304,6 +314,11 @@ export function TodayView({
   const totalOpenCount = useMemo(() => {
     return deliverables.filter((d) => !isDeliverableDone(d.pipeline_stage)).length;
   }, [deliverables]);
+
+  const isMacPlatform = useMemo(() => {
+    if (typeof navigator === 'undefined') return true;
+    return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  }, []);
 
   // Khối B: 2-Week Calendar Grid starting on Monday of current week + weekOffset
   const calendarWindow = useMemo(() => {
@@ -465,6 +480,42 @@ export function TodayView({
   }, [notes]);
 
   // === Handlers ===
+  const triggerOmniBar = (tab: 'search' | 'quick', autoAnalyze = false) => {
+    const trimmed = omniInput.trim();
+    if (onLaunchOmniBar) {
+      onLaunchOmniBar({
+        tab,
+        text: trimmed || undefined,
+        autoAnalyze: autoAnalyze && Boolean(trimmed),
+      });
+    } else {
+      onOpenCapture();
+    }
+    if (trimmed) {
+      setOmniInput('');
+    }
+  };
+
+  const handleOmniSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = omniInput.trim();
+    if (!trimmed) {
+      triggerOmniBar('search', false);
+      return;
+    }
+    const looksLikeAiPayload =
+      trimmed.length > 65 ||
+      trimmed.includes('\n') ||
+      /(hạn|deadline|nộp bài|dời hạn|gia hạn|bắt buộc|tuyệt đối|cấm |lưu ý:|phản hồi|feedback|thứ [2-7]|chủ nhật|\d{1,2}h\d{0,2})/i.test(
+        trimmed
+      );
+    if (looksLikeAiPayload) {
+      triggerOmniBar('quick', true);
+    } else {
+      triggerOmniBar('search', false);
+    }
+  };
+
   const handleToggleDone = (del: Deliverable) => {
     const currentlyDone = isDeliverableDone(del.pipeline_stage);
     const nextStage = currentlyDone
@@ -975,15 +1026,17 @@ export function TodayView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onTriggerWeeklyReview}
-              disabled={weeklyReviewLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#111111] bg-white border-[1.5px] border-[#111111] rounded-lg hover:bg-[#111111] hover:text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
-            >
-              <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-              {weeklyReviewLoading ? 'Đang tổng kết...' : 'Tổng kết tuần (AI)'}
-            </button>
+            {flags.aiWeeklyReview && (
+              <button
+                type="button"
+                onClick={onTriggerWeeklyReview}
+                disabled={weeklyReviewLoading}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#111111] bg-white border-[1.5px] border-[#111111] rounded-lg hover:bg-[#111111] hover:text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {weeklyReviewLoading ? 'Đang tổng kết...' : 'Tổng kết tuần (AI)'}
+              </button>
+            )}
 
             {deliverables.length > 0 && (
               <button
@@ -996,19 +1049,70 @@ export function TodayView({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onOpenCapture}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${accentBtn}`}
-            >
-              <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
-              Nạp nhanh
-            </button>
+            {flags.aiCaptureModal && (
+              <button
+                type="button"
+                onClick={onOpenCapture}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${accentBtn}`}
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                Nạp nhanh
+              </button>
+            )}
           </div>
         </div>
+
+        {/* HERO OMNI-BAR (Large Monochrome Search & AI Capture Bar) */}
+        {flags.aiCaptureModal && (
+          <form onSubmit={handleOmniSubmit} className="w-full pt-1">
+            <div className="w-full min-h-[56px] py-2.5 px-5 bg-white border-[1.5px] border-[#111111] rounded-xl flex items-center gap-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[#111111]/10">
+              <Search
+                className="w-5 h-5 text-[#111111] shrink-0"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={omniInput}
+                onChange={(e) => setOmniInput(e.target.value)}
+                placeholder="Tìm tài liệu, quy tắc, đầu việc hoặc dán tin nhắn giao bài..."
+                aria-label="Tìm kiếm hoặc dán tin nhắn giao bài"
+                className="flex-1 min-w-0 bg-transparent text-base text-[#111111] placeholder:text-[#71717A] focus:outline-none"
+              />
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => triggerOmniBar('search', false)}
+                    className="px-2 py-1 rounded-md text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Tìm kiếm
+                  </button>
+                  <span className="h-3.5 w-px bg-[#E4E4E7]" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => triggerOmniBar('quick', true)}
+                    className="px-2 py-1 rounded-md text-[#71717A] hover:text-[#111111] hover:bg-[#F4F4F5] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Bóc tách AI
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => triggerOmniBar('search', false)}
+                  title="Mở hộp thoại tìm kiếm & AI Inbox đầy đủ"
+                  className="font-mono text-xs border border-[#E4E4E7] bg-[#F9F9F9] hover:border-[#111111] hover:text-[#111111] px-2 py-1 rounded-md text-[#71717A] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {isMacPlatform ? '⌘K' : 'Ctrl K'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* KHỐI A — THANH TIẾN ĐỘ NĂM (Year Progress Bar) */}
+      {flags.homeYearProgress && (
       <section className="bg-white border border-[#E4E4E7] rounded-xl p-6 space-y-3.5">
         <div className="flex items-baseline justify-between gap-4">
           <div className="text-2xl font-bold tracking-tight text-[#111111]">
@@ -1044,8 +1148,10 @@ export function TodayView({
           <span>còn {yearProgress.remainingDays} ngày</span>
         </div>
       </section>
+      )}
 
       {/* KHỐI B — LỊCH 2 TUẦN & RADAR TRÙNG DEADLINE (2-Week Calendar Grid) */}
+      {flags.homeTwoWeekCalendar && (
       <section className="bg-white border border-[#E4E4E7] rounded-xl p-6 space-y-4">
         {/* Calendar Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1279,8 +1385,10 @@ export function TodayView({
           </div>
         </div>
       </section>
+      )}
 
       {/* KHỐI C — MA TRẬN EISENHOWER 4 Ô (2×2 Grid) */}
+      {flags.homeEisenhowerMatrix && (
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1516,8 +1624,10 @@ export function TodayView({
           })}
         </div>
       </section>
+      )}
 
       {/* COLLAPSIBLE WAITING-FOR TRACKER (Preserved below Matrix) */}
+      {flags.homeWaitingFor && (
       <section className="bg-white border border-[#E2DFD7] rounded-md overflow-hidden">
         <button
           type="button"
@@ -1692,6 +1802,7 @@ export function TodayView({
           </div>
         )}
       </section>
+      )}
 
       {/* Collapsible Secondary Desk Reference (Spaces, Recent Notes & Stakeholders) */}
       <section className="pt-1">

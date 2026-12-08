@@ -24,6 +24,7 @@ export interface Space {
   calendar_keyword: string;
   semester_or_client: string;
   is_sensitive?: boolean;
+  is_sample?: boolean;
 }
 
 export interface Stakeholder {
@@ -33,6 +34,7 @@ export interface Stakeholder {
   role: string;
   contact_info: string;
   unspoken_rules_text: string;
+  is_sample?: boolean;
 }
 
 export type DocumentFileType = 'pdf' | 'docx' | 'pptx' | 'image' | 'link' | 'txt';
@@ -50,6 +52,7 @@ export interface DocumentItem {
   summary_text: string;
   content_text: string;
   is_sensitive?: boolean;
+  is_sample?: boolean;
   created_at: string;
 }
 
@@ -118,6 +121,7 @@ export interface NoteItem {
   attached_document_id: string | null;
   audio_bookmarks_json?: AudioBookmark[];
   updated_at: string;
+  is_sample?: boolean;
   created_at: string;
 }
 
@@ -144,6 +148,7 @@ export interface AtomicRule {
   check_mode: RuleCheckMode;
   scope: RuleScope;
   visibility: RuleVisibility;
+  is_sample?: boolean;
   created_at: string;
 }
 
@@ -206,6 +211,7 @@ export interface Deliverable {
   proof_note: string;
   deadline_history_json?: DeadlineHistoryEntry[];
   is_sensitive?: boolean;
+  is_sample?: boolean;
   created_at: string;
 }
 
@@ -239,7 +245,51 @@ export interface SopTemplate {
   rules_json: SopRuleTemplate[];
   created_at: string;
   updated_at?: string;
+  is_sample?: boolean;
 }
+
+export interface FeatureFlags {
+  // Nhóm 1: Khối Trang chủ (Hôm nay)
+  homeYearProgress: boolean;
+  homeTwoWeekCalendar: boolean;
+  homeEisenhowerMatrix: boolean;
+  homeWaitingFor: boolean;
+  // Nhóm 2: Công cụ Học tập & Công việc
+  toolMasterplanSheet: boolean;
+  toolSopTemplates: boolean;
+  toolSplitScreen: boolean;
+  toolAudioBookmark: boolean;
+  toolStudyStudio: boolean;
+  enable_drl_tracker: boolean;
+  enable_personal_vault: boolean;
+  enable_vault_utilities: boolean;
+  // Nhóm 3: Trợ lý AI & Quyền riêng tư
+  show_ai_launchpad: boolean;
+  aiCaptureModal: boolean;
+  aiPreflightAuditor: boolean;
+  aiWeeklyReview: boolean;
+  privacyPiiMasking: boolean;
+}
+
+export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  homeYearProgress: true,
+  homeTwoWeekCalendar: true,
+  homeEisenhowerMatrix: true,
+  homeWaitingFor: true,
+  toolMasterplanSheet: true,
+  toolSopTemplates: true,
+  toolSplitScreen: true,
+  toolAudioBookmark: true,
+  toolStudyStudio: true,
+  enable_drl_tracker: true,
+  enable_personal_vault: true,
+  enable_vault_utilities: true,
+  show_ai_launchpad: true,
+  aiCaptureModal: true,
+  aiPreflightAuditor: true,
+  aiWeeklyReview: true,
+  privacyPiiMasking: true,
+};
 
 export interface WeeklyReviewStats {
   completedLast7Days: number;
@@ -335,3 +385,123 @@ export const WORK_PIPELINE_STAGES: WorkPipelineStage[] = [
   'Đang sửa đổi (Revision)',
   'Đã nghiệm thu (Approved)',
 ];
+
+// ============================================================================
+// ĐRL TRACKER (HƯỚNG DẪN 1554/HD-CSII)
+// ============================================================================
+
+export type DrlDisciplineLevel = 'none' | 'reprimand' | 'warning' | 'suspended';
+
+export type DrlCategoryCode = '1.1' | '3.1' | '3.2' | '3.3' | '4.2' | '5.1' | '5.2';
+
+export interface DrlSemester {
+  id: string;
+  owner_id: string;
+  name: string;
+  academic_year: string;
+  gpa_4: number;
+  is_financial_aid: boolean;
+  v_2_1_count: number;
+  v_2_2_count: number;
+  v_4_1_count: number;
+  discipline_level: DrlDisciplineLevel;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface DrlActivity {
+  id: string;
+  semester_id: string;
+  owner_id: string;
+  title: string;
+  category_code: DrlCategoryCode;
+  raw_points: number;
+  is_media_share: boolean;
+  is_violation: boolean;
+  organizer: string;
+  activity_date: string;
+  proof_url: string;
+  proof_note: string;
+  ai_reasoning: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+// ============================================================================
+// PERSONAL VAULT (AES-256-GCM ZERO-KNOWLEDGE & UTILITIES SUITE)
+// ============================================================================
+
+export type VaultDomainIcon =
+  | 'User'
+  | 'GraduationCap'
+  | 'CreditCard'
+  | 'FileBadge'
+  | 'Link2'
+  | 'Building2'
+  | 'Shield'
+  | 'FolderLock';
+
+export type VaultFieldType = 'text' | 'number' | 'date' | 'url' | 'multiline';
+
+export interface VaultConfig {
+  id: string;
+  user_id: string;
+  salt: string;
+  iterations: number;
+  verify_iv: string;
+  verify_ciphertext: string;
+  auto_lock_minutes: number;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface VaultDomain {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  icon: VaultDomainIcon;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface VaultEntryRecord {
+  id: string;
+  user_id: string;
+  domain_id: string;
+  label: string;
+  field_key: string;
+  field_type: VaultFieldType;
+  iv: string;
+  ciphertext: string;
+  is_sensitive: boolean;
+  is_pinned: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface VaultDecryptedPayload {
+  value: string;
+  note?: string;
+  expiry_date?: string;
+}
+
+export interface VaultEntryDecrypted extends VaultEntryRecord {
+  value: string;
+  note: string;
+  expiry_date: string;
+  decryption_failed?: boolean;
+}
+
+export interface VaultTemplate {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string;
+  body: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+

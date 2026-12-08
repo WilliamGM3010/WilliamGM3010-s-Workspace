@@ -7,7 +7,9 @@ import {
   ExternalLink,
   History,
   Image as ImageIcon,
+  KeyRound,
   LayoutList,
+  Lock,
   Plus,
   ShieldCheck,
   Table2,
@@ -38,6 +40,9 @@ import {
 } from '../utils/format';
 import { StudyStudio } from './StudyStudio';
 import { MasterplanSheetView } from './MasterplanSheetView';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
+import { useVault } from '../contexts/VaultContext';
+import { toNoAccentCompact } from '../utils/vaultCrypto';
 
 interface DeliverablesTabProps {
   workspaceId: string;
@@ -58,6 +63,8 @@ interface DeliverablesTabProps {
   onOpenAuditor: (deliverableId: string) => void;
   onSaveStudyPack: (pack: StudyPack, isNew: boolean) => void;
   onDeleteStudyPack: (packId: string) => void;
+  onOpenVault?: () => void;
+  onShowToast?: (message: string) => void;
 }
 
 type DeliverablesSubTab = 'list' | 'study_studio';
@@ -81,8 +88,12 @@ export function DeliverablesTab({
   onOpenAuditor,
   onSaveStudyPack,
   onDeleteStudyPack,
+  onOpenVault,
+  onShowToast,
 }: DeliverablesTabProps) {
   // 100% Hooks unconditionally at top
+  const { flags } = useFeatureFlags();
+  const vault = useVault();
   const [subTab, setSubTab] = useState<DeliverablesSubTab>('list');
   const [taskViewMode, setTaskViewMode] = useState<'list' | 'masterplan'>(
     workspaceType === 'work' ? 'masterplan' : 'list'
@@ -227,7 +238,10 @@ export function DeliverablesTab({
 
   const accentBtn = 'bg-[#111111] hover:bg-[#27272A] text-white';
 
-  const effectiveSubTab: DeliverablesSubTab = isWork ? 'list' : subTab;
+  const effectiveSubTab: DeliverablesSubTab =
+    isWork || !flags.toolStudyStudio ? 'list' : subTab;
+  const effectiveTaskViewMode: 'list' | 'masterplan' =
+    flags.toolMasterplanSheet ? taskViewMode : 'list';
 
   return (
     <div className="space-y-5">
@@ -248,7 +262,7 @@ export function DeliverablesTab({
               ({sortedDeliverables.length})
             </span>
           </button>
-          {!isWork && (
+          {!isWork && flags.toolStudyStudio && (
             <button
               type="button"
               onClick={() => setSubTab('study_studio')}
@@ -266,13 +280,13 @@ export function DeliverablesTab({
         </div>
 
         {/* View Mode Switcher: Danh sách | Bảng Masterplan */}
-        {effectiveSubTab === 'list' && (
+        {effectiveSubTab === 'list' && flags.toolMasterplanSheet && (
           <div className="inline-flex items-center p-0.5 bg-[#F4F4F5] border border-[#E4E4E7] rounded-md">
             <button
               type="button"
               onClick={() => setTaskViewMode('list')}
               className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                taskViewMode === 'list'
+                effectiveTaskViewMode === 'list'
                   ? 'bg-[#111111] text-white'
                   : 'text-[#71717A] hover:text-[#111111]'
               }`}
@@ -284,7 +298,7 @@ export function DeliverablesTab({
               type="button"
               onClick={() => setTaskViewMode('masterplan')}
               className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                taskViewMode === 'masterplan'
+                effectiveTaskViewMode === 'masterplan'
                   ? 'bg-[#111111] text-white'
                   : 'text-[#71717A] hover:text-[#111111]'
               }`}
@@ -296,7 +310,7 @@ export function DeliverablesTab({
         )}
       </div>
 
-      {effectiveSubTab === 'study_studio' && !isWork ? (
+      {effectiveSubTab === 'study_studio' && !isWork && flags.toolStudyStudio ? (
         <StudyStudio
           workspaceId={workspaceId}
           space={space}
@@ -307,7 +321,7 @@ export function DeliverablesTab({
           onSaveStudyPack={onSaveStudyPack}
           onDeleteStudyPack={onDeleteStudyPack}
         />
-      ) : taskViewMode === 'masterplan' ? (
+      ) : effectiveTaskViewMode === 'masterplan' ? (
         <MasterplanSheetView
           space={space}
           workspaceType={workspaceType}
@@ -576,11 +590,77 @@ export function DeliverablesTab({
                             </span>
                           )}
                           {del.naming_pattern && (
-                            <span>
-                              Regex tên tệp:{' '}
-                              <span className="font-mono text-[#1A1A1A]">
-                                {del.naming_pattern}
+                            <span className="inline-flex flex-wrap items-center gap-2">
+                              <span>
+                                Regex tên tệp:{' '}
+                                <span className="font-mono text-[#1A1A1A]">
+                                  {del.naming_pattern}
+                                </span>
                               </span>
+                              {flags.enable_personal_vault && flags.enable_vault_utilities && (
+                                vault.isUnlocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const map = vault.fieldValuesMap;
+                                      const mssv =
+                                        map.mssv || map.student_id || map.ma_sinh_vien || 'MSSV';
+                                      const fullName =
+                                        map.ho_ten || map.full_name || map.ten || 'HoTen';
+                                      const noAccentName =
+                                        map.ho_ten_khong_dau || toNoAccentCompact(fullName) || 'HoTen';
+                                      const courseCode = (space.code || 'MON').replace(/\s+/g, '');
+                                      const taskSlug = toNoAccentCompact(del.title || 'BaiNop').slice(0, 28);
+                                      const now = new Date();
+                                      const yyyy = String(now.getFullYear());
+                                      const mm = String(now.getMonth() + 1).padStart(2, '0');
+                                      const dd = String(now.getDate()).padStart(2, '0');
+
+                                      let result = del.naming_pattern
+                                        .replace(/\{\{\s*mssv\s*\}\}/gi, mssv)
+                                        .replace(/\{\{\s*ho_ten_khong_dau\s*\}\}/gi, noAccentName)
+                                        .replace(/\{\{\s*ho_ten\s*\}\}/gi, noAccentName)
+                                        .replace(/\[MSSV\]/gi, mssv)
+                                        .replace(/\[HoTen\]|\[HoVaTen\]/gi, noAccentName)
+                                        .replace(/\[MaMon\]|\[MaHP\]/gi, courseCode)
+                                        .replace(/\[TenBai\]|\[Task\]/gi, taskSlug)
+                                        .replace(/\[YYYYMMDD\]/gi, `${yyyy}${mm}${dd}`)
+                                        .replace(/\[ddmmyyyy\]/gi, `${dd}${mm}${yyyy}`)
+                                        .replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (_, k: string) => {
+                                          const val = map[k.toLowerCase()];
+                                          return val ? toNoAccentCompact(val) : `[${k}]`;
+                                        });
+
+                                      if (
+                                        del.required_format &&
+                                        del.required_format.startsWith('.') &&
+                                        !result.toLowerCase().endsWith(del.required_format.toLowerCase())
+                                      ) {
+                                        result = `${result}${del.required_format}`;
+                                      }
+                                      void vault.copySecretWithAutoClear(result);
+                                      onShowToast?.(`Đã tạo & sao chép tên file: ${result}`);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#111111] bg-[#F9F9F9] hover:bg-[#111111] hover:text-white border border-[#111111]/30 rounded transition-colors cursor-pointer"
+                                  >
+                                    <KeyRound className="w-3 h-3" strokeWidth={1.5} />
+                                    Tạo tên file từ Vault
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenVault?.();
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#71717A] hover:text-[#111111] bg-[#F9F9F9] border border-[#E4E4E7] hover:border-[#111111] rounded transition-colors cursor-pointer"
+                                  >
+                                    <Lock className="w-3 h-3" strokeWidth={1.5} />
+                                    Mở khóa Vault để tạo tên file
+                                  </button>
+                                )
+                              )}
                             </span>
                           )}
                           {del.submission_url && (

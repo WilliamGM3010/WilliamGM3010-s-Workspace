@@ -63,7 +63,9 @@ export type SidecarMainView =
   | 'auditor'
   | 'space'
   | 'contacts'
-  | 'sop';
+  | 'sop'
+  | 'drl'
+  | 'vault';
 
 interface SmartSidecarProps {
   desktopOpen: boolean;

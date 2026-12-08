@@ -77,6 +77,8 @@ interface SpaceWorkspaceProps {
   onOpenAuditor: (deliverableId?: string, prefillDoc?: DocumentItem) => void;
   onBackToSpaces?: () => void;
   onOpenDrawer?: () => void;
+  onOpenVault?: () => void;
+  onShowToast?: (message: string) => void;
 }
 
 export function SpaceWorkspace({
@@ -128,6 +130,8 @@ export function SpaceWorkspace({
   onOpenAuditor,
   onBackToSpaces,
   onOpenDrawer,
+  onOpenVault,
+  onShowToast,
 }: SpaceWorkspaceProps) {
   // 100% Hooks unconditionally at top
   const [showStakeholder, setShowStakeholder] = useState(false);
@@ -446,6 +450,8 @@ export function SpaceWorkspace({
             onOpenAuditor={(delId) => onOpenAuditor(delId)}
             onSaveStudyPack={onSaveStudyPack}
             onDeleteStudyPack={onDeleteStudyPack}
+            onOpenVault={onOpenVault}
+            onShowToast={onShowToast}
           />
         )}
       </div>

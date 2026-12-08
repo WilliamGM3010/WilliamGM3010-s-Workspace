@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   Briefcase,
   Eye,
@@ -9,6 +10,7 @@ import {
   FolderKanban,
   GraduationCap,
   Home,
+  KeyRound,
   Layers,
   Lock,
   LogIn,
@@ -20,6 +22,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   User,
   Users,
   X,
@@ -81,10 +84,16 @@ import { isDeliverableDone, resolveDeliverableQuadrant } from './utils/format';
 import { TodayView } from './components/TodayView';
 import { DocumentRepository } from './components/DocumentRepository';
 import { SpaceWorkspace, type SpaceTabKey } from './components/SpaceWorkspace';
-import { CaptureModal } from './components/CaptureModal';
+import { CaptureModal, type CaptureModalLaunchRequest } from './components/CaptureModal';
 import { AuditorView } from './components/AuditorView';
 import { SopTemplatesView } from './components/SopTemplatesView';
+import { DrlTrackerView } from './components/DrlTrackerView';
+import { PersonalVaultView } from './components/PersonalVaultView';
 import { SmartSidecar, type SidecarMainView } from './components/SmartSidecar';
+import { AiLaunchpadBar } from './components/AiLaunchpadBar';
+import { SettingsDrawer } from './components/SettingsDrawer';
+import { useFeatureFlags } from './contexts/FeatureFlagsContext';
+import { useVault } from './contexts/VaultContext';
 
 type MainView = SidecarMainView;
 
@@ -108,6 +117,11 @@ export default function App() {
   const [focusMode, setFocusMode] = useState(false);
   const [privacyMode, setPrivacyMode] = useState(false);
 
+  // Feature Flags & Settings Drawer
+  const { flags, aiLaunchpadAlwaysVisible, setAiLaunchpadAlwaysVisible } = useFeatureFlags();
+  const { isUnlocked: vaultIsUnlocked, lockVault } = useVault();
+  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
+
   // Account Popover & Auth session (optional Supabase Google Auth)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
@@ -123,6 +137,8 @@ export default function App() {
 
   // Modals & Auditor launch states
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureLaunchRequest, setCaptureLaunchRequest] =
+    useState<CaptureModalLaunchRequest | null>(null);
   const [auditorDeliverableId, setAuditorDeliverableId] = useState<string | undefined>(
     undefined
   );
@@ -251,6 +267,7 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (!flags.aiCaptureModal) return;
         e.preventDefault();
         setCaptureOpen((prev) => !prev);
       } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
@@ -261,11 +278,53 @@ export default function App() {
         setShowNewSpaceModal(false);
         setDrawerOpen(false);
         setAccountMenuOpen(false);
+        setSettingsDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [flags.aiCaptureModal]);
+
+  // Immediately lock Personal Vault and wipe decrypted RAM whenever Privacy Mode is enabled
+  useEffect(() => {
+    if (privacyMode && vaultIsUnlocked) {
+      lockVault();
+      showToast('Đã tự động khóa Kho cá nhân khi bật Chống nhìn trộm.');
+    }
+  }, [privacyMode, vaultIsUnlocked, lockVault, showToast]);
+
+  // Fallback activeView safely when a feature flag hides the currently active view
+  useEffect(() => {
+    if (activeView === 'auditor' && !flags.aiPreflightAuditor) {
+      setActiveView('today');
+    } else if (activeView === 'sop' && !flags.toolSopTemplates) {
+      setActiveView('today');
+    } else if (activeView === 'drl' && !flags.enable_drl_tracker) {
+      setActiveView('today');
+    } else if (activeView === 'vault' && !flags.enable_personal_vault) {
+      setActiveView('today');
+    }
+  }, [
+    activeView,
+    flags.aiPreflightAuditor,
+    flags.toolSopTemplates,
+    flags.enable_drl_tracker,
+    flags.enable_personal_vault,
+  ]);
+
+  const handleLaunchOmniBar = useCallback(
+    (options: { tab: 'search' | 'quick'; text?: string; autoAnalyze?: boolean }) => {
+      if (!flags.aiCaptureModal) return;
+      setCaptureLaunchRequest({
+        id: Date.now(),
+        tab: options.tab,
+        text: options.text,
+        autoAnalyze: options.autoAnalyze,
+      });
+      setCaptureOpen(true);
+    },
+    [flags.aiCaptureModal]
+  );
 
   const activeWorkspace = useMemo(
     () => db.workspaces.find((w) => w.id === activeWorkspaceId) || db.workspaces[0],
@@ -788,14 +847,16 @@ export default function App() {
     showToast(`Đã cập nhật trạng thái đầu việc sang "${nextStage}".`);
   };
 
-  // 5 Primary Navigation Icons (Top-Nav Desktop + Bottom Bar Mobile)
-  const navItems: Array<{
-    key: 'today' | 'spaces' | 'repository' | 'auditor' | 'sop';
+  // Primary Navigation Icons (Top-Nav Desktop + Bottom Bar Mobile)
+  type NavItemEntry = {
+    key: 'today' | 'spaces' | 'repository' | 'auditor' | 'sop' | 'drl' | 'vault';
     label: string;
     icon: typeof Home;
     isActive: boolean;
     onClick: () => void;
-  }> = [
+  };
+
+  const allNavItems: NavItemEntry[] = [
     {
       key: 'today',
       label: 'Hôm nay',
@@ -831,7 +892,34 @@ export default function App() {
       isActive: activeView === 'sop',
       onClick: () => setActiveView('sop'),
     },
+    {
+      key: 'drl',
+      label: 'Điểm rèn luyện (ĐRL)',
+      icon: Award,
+      isActive: activeView === 'drl',
+      onClick: () => setActiveView('drl'),
+    },
+    {
+      key: 'vault',
+      label: 'Kho cá nhân (Vault)',
+      icon: KeyRound,
+      isActive: activeView === 'vault',
+      onClick: () => setActiveView('vault'),
+    },
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (item.key === 'auditor') return flags.aiPreflightAuditor;
+    if (item.key === 'sop') return flags.toolSopTemplates;
+    if (item.key === 'drl') return flags.enable_drl_tracker;
+    if (item.key === 'vault') return flags.enable_personal_vault;
+    return true;
+  });
+
+  const shouldShowAiLaunchpad =
+    !focusMode &&
+    flags.show_ai_launchpad &&
+    (aiLaunchpadAlwaysVisible || activeView === 'today' || activeView === 'contacts');
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F9F9F9] text-[#111111]">
@@ -930,21 +1018,23 @@ export default function App() {
               })}
             </nav>
 
-            {/* Right: Crisp Black-Bordered Search Trigger + Account Menu */}
+            {/* Right: Crisp Black-Bordered Search Trigger (hidden on Today view to avoid duplication with Hero Omni-Bar) + Account Menu */}
             <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCaptureOpen(true)}
-                className="border-[1.5px] border-[#111111] rounded-lg px-3 py-1.5 bg-transparent hover:bg-white transition-colors flex items-center justify-between gap-2 w-36 sm:w-56 md:w-64 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  <Search className="w-3.5 h-3.5 text-[#111111] shrink-0" strokeWidth={1.75} />
-                  <span className="truncate">Tìm kiếm hoặc dán...</span>
-                </span>
-                <kbd className="hidden sm:inline-block font-mono text-[10px] text-[#111111] shrink-0">
-                  ⌘K
-                </kbd>
-              </button>
+              {flags.aiCaptureModal && activeView !== 'today' && (
+                <button
+                  type="button"
+                  onClick={() => setCaptureOpen(true)}
+                  className="border-[1.5px] border-[#111111] rounded-lg px-3 py-1.5 bg-transparent hover:bg-white transition-colors flex items-center justify-between gap-2 w-36 sm:w-56 md:w-64 text-xs text-[#71717A] hover:text-[#111111] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Search className="w-3.5 h-3.5 text-[#111111] shrink-0" strokeWidth={1.75} />
+                    <span className="truncate">Tìm kiếm hoặc dán...</span>
+                  </span>
+                  <kbd className="hidden sm:inline-block font-mono text-[10px] text-[#111111] shrink-0">
+                    ⌘K
+                  </kbd>
+                </button>
+              )}
 
               {/* Account Popover Trigger */}
               <div className="relative" ref={accountMenuRef}>
@@ -1003,14 +1093,31 @@ export default function App() {
                     </button>
 
                     {/* Weekly Review */}
+                    {flags.aiWeeklyReview && (
+                      <button
+                        type="button"
+                        onClick={handleTriggerWeeklyReview}
+                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          Tổng kết tuần (AI)
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Settings & Feature Flags */}
                     <button
                       type="button"
-                      onClick={handleTriggerWeeklyReview}
+                      onClick={() => {
+                        setSettingsDrawerOpen(true);
+                        setAccountMenuOpen(false);
+                      }}
                       className="w-full flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[#F4F4F5] text-[#111111] cursor-pointer"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        Tổng kết tuần (AI)
+                        <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        Cài đặt &amp; Feature Flags
                       </span>
                     </button>
 
@@ -1166,6 +1273,29 @@ export default function App() {
         </div>
       )}
 
+      {/* AI Launchpad Quick Access Strip (Gemini · Claude · ChatGPT) */}
+      {shouldShowAiLaunchpad && (
+        <AiLaunchpadBar
+          workspaceType={activeWorkspace.type}
+          activeSpace={activeView === 'space' ? currentSpace : null}
+          spaceRules={
+            activeView === 'space' && currentSpace
+              ? db.rules.filter((r) => r.space_id === currentSpace.id)
+              : []
+          }
+          spaceDeliverables={
+            activeView === 'space' && currentSpace
+              ? db.deliverables.filter((d) => d.space_id === currentSpace.id)
+              : []
+          }
+          alwaysVisible={aiLaunchpadAlwaysVisible}
+          onToggleAlwaysVisible={() =>
+            setAiLaunchpadAlwaysVisible(!aiLaunchpadAlwaysVisible)
+          }
+          onShowToast={showToast}
+        />
+      )}
+
       {/* Spacious Centered Main Content Canvas */}
       <main className="flex-1 w-full pb-20 md:pb-12">
         {(activeView === 'today' || activeView === 'contacts') && (
@@ -1186,6 +1316,7 @@ export default function App() {
             onSelectDeliverable={handleSelectHomeDeliverable}
             onTriggerWeeklyReview={handleTriggerWeeklyReview}
             onOpenCapture={() => setCaptureOpen(true)}
+            onLaunchOmniBar={handleLaunchOmniBar}
             onSelectSpace={handleSelectSpace}
             onOpenAuditor={(delId) => handleOpenAuditor(delId)}
             onOpenRepository={() => setActiveView('repository')}
@@ -1411,6 +1542,20 @@ export default function App() {
           />
         )}
 
+        {activeView === 'drl' && flags.enable_drl_tracker && (
+          <DrlTrackerView
+            ownerId={activeWorkspace.owner_id}
+            onShowToast={showToast}
+          />
+        )}
+
+        {activeView === 'vault' && flags.enable_personal_vault && (
+          <PersonalVaultView
+            onRequestGoogleSignIn={handleGoogleSignIn}
+            onShowToast={showToast}
+          />
+        )}
+
         {activeView === 'space' && currentSpace && (
           <SpaceWorkspace
             workspaceId={activeWorkspace.id}
@@ -1507,6 +1652,8 @@ export default function App() {
               void syncDeleteDeliverable(delId);
             }}
             onOpenAuditor={(delId, prefillDoc) => handleOpenAuditor(delId, prefillDoc)}
+            onOpenVault={() => setActiveView('vault')}
+            onShowToast={showToast}
           />
         )}
       </main>
@@ -1626,39 +1773,49 @@ export default function App() {
       )}
 
       {/* Unified AI Inbox & Semantic Search Modal (Ctrl+K) */}
-      <CaptureModal
-        isOpen={captureOpen}
-        workspaceId={activeWorkspace.id}
-        workspaceType={activeWorkspace.type}
-        workspaces={db.workspaces}
-        spaces={workspaceSpaces}
-        allSpaces={db.spaces}
-        stakeholders={workspaceStakeholders}
-        deliverables={workspaceDeliverables}
-        documents={workspaceDocuments}
-        allDocuments={db.documents}
-        documentChunks={db.document_chunks}
-        notes={workspaceNotes}
-        allNotes={db.notes}
-        onClose={() => setCaptureOpen(false)}
-        onCommitCapture={handleCommitCapture}
-        onQuickJump={(target) => {
-          if (target.workspaceId && target.workspaceId !== activeWorkspace.id) {
-            setActiveWorkspaceId(target.workspaceId);
-          }
-          if (target.docId) {
-            setPreviewDocId(target.docId);
-            setPreviewHighlightPage(target.highlightPage ?? null);
-            handleSelectPreviewDoc(target.docId, target.highlightPage ?? null, '');
-          }
-          if (target.view === 'space' && target.spaceId) {
-            handleSelectSpace(target.spaceId, target.tab || 'notes');
-          } else if (target.view === 'repository') {
-            setActiveView('repository');
-          } else if (target.view === 'auditor') {
-            setActiveView('auditor');
-          }
-        }}
+      {flags.aiCaptureModal && (
+        <CaptureModal
+          isOpen={captureOpen}
+          launchRequest={captureLaunchRequest}
+          workspaceId={activeWorkspace.id}
+          workspaceType={activeWorkspace.type}
+          workspaces={db.workspaces}
+          spaces={workspaceSpaces}
+          allSpaces={db.spaces}
+          stakeholders={workspaceStakeholders}
+          deliverables={workspaceDeliverables}
+          documents={workspaceDocuments}
+          allDocuments={db.documents}
+          documentChunks={db.document_chunks}
+          notes={workspaceNotes}
+          allNotes={db.notes}
+          onClose={() => setCaptureOpen(false)}
+          onCommitCapture={handleCommitCapture}
+          onQuickJump={(target) => {
+            if (target.workspaceId && target.workspaceId !== activeWorkspace.id) {
+              setActiveWorkspaceId(target.workspaceId);
+            }
+            if (target.docId) {
+              setPreviewDocId(target.docId);
+              setPreviewHighlightPage(target.highlightPage ?? null);
+              handleSelectPreviewDoc(target.docId, target.highlightPage ?? null, '');
+            }
+            if (target.view === 'space' && target.spaceId) {
+              handleSelectSpace(target.spaceId, target.tab || 'notes');
+            } else if (target.view === 'repository') {
+              setActiveView('repository');
+            } else if (target.view === 'auditor') {
+              setActiveView('auditor');
+            }
+          }}
+        />
+      )}
+
+      {/* Settings & Feature Flags Drawer */}
+      <SettingsDrawer
+        isOpen={settingsDrawerOpen}
+        onClose={() => setSettingsDrawerOpen(false)}
+        onShowToast={showToast}
       />
 
       {/* New Course / Project Modal */}
